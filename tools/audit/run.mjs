@@ -88,6 +88,7 @@ for (const [w, h, vp] of VPS) {
       const story = document.querySelector('.story');
       const coda = document.querySelector('.coda');
       return {
+        top: story.getBoundingClientRect().top + scrollY,
         range: Math.max(0, story.getBoundingClientRect().height - innerHeight),
         codaTop: coda ? coda.getBoundingClientRect().top + scrollY : 0,
         codaH: coda ? coda.getBoundingClientRect().height : 0,
@@ -97,7 +98,7 @@ for (const [w, h, vp] of VPS) {
     for (const [pt, expChap, expTurn] of SHOWCASE) {
       const id = expChap || `turn-${expTurn.toLowerCase()}`;
       const run = async (reloaded) => {
-        await page.evaluate((y) => window.scrollTo(0, y), Math.round(geo.range * pt));
+        await page.evaluate(({ top, range, pt }) => window.scrollTo(0, Math.round(top + range * pt)), { top: geo.top, range: geo.range, pt });
         await page.waitForTimeout(900);
         const info = await page.evaluate(({ expTurn }) => {
           const SH = document.querySelector('.view--showcase') || document;

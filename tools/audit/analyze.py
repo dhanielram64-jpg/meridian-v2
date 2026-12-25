@@ -89,7 +89,7 @@ def main():
         if r['section'] == 'atelier' and (not r.get('hasGl') or r.get('glLost')):
             viol.append(f"{tag}: no usable GL (hasGl={r.get('hasGl')} glLost={r.get('glLost')})")
         if r['section'] == 'showcase':
-            if r.get('act') != 1:
+            if not r.get('expTurn') and r.get('act') != 1:
                 viol.append(f"{tag}: active chapters = {r.get('act')}")
             if r.get('expChap') and r.get('beat') != r['expChap']:
                 viol.append(f"{tag}: beat {r.get('beat')} != {r['expChap']}")

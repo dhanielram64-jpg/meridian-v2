@@ -508,7 +508,7 @@ html.js .view.is-current { display: flex; }
 }
 .intertitle.is-on { opacity: 1; }
 /* soft field-coloured plate behind the title so the dissolve cloud never sits under the type */
-.intertitle::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(80% 70% at 50% 50%, var(--field) 0%, var(--field) 72%, transparent 100%); }
+.intertitle::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(82% 72% at 50% 50%, var(--field) 0%, var(--field) 86%, transparent 100%); }
 .intertitle .it-kicker { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent-text); }
 .intertitle .it-name { font-family: var(--font-display); font-variation-settings: 'wdth' 125; font-weight: 700; font-size: clamp(3rem, 13vw, 12rem); line-height: 0.85; letter-spacing: -0.04em; text-transform: uppercase; }
 .intertitle .it-line { font-size: clamp(1rem, 1.4vw, 1.3rem); color: var(--fg-dim); }

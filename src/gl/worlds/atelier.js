@@ -239,12 +239,11 @@ export function createWorld(stage) {
      beside the text block and pull back until it fits (desktop + portrait alike) */
   const TAN = Math.tan((15 * Math.PI) / 180);
   const WATCH_R = 1.4; // nominal radius of the bench subject (origin case + lugs)
-  let bandKey = '', curBand = { x: 0, y: 0, r: 240 }, prevBand = { ...curBand }, lastBand = { ...curBand }, bandAt = -9;
-  function bandFor(pg, W, H) {
+  let bandKey = '', curBand = { x: 0, y: 0, r: 240 };
+  function bandFor(W, H) {
     const act = document.querySelector('.view--atelier .chapter.is-active');
     const key = `${act?.dataset.chapter ?? '-'}|${W}x${H}`;
     if (key !== bandKey) {
-      prevBand = { ...lastBand };
       const r = act?.querySelector('.ch-text')?.getBoundingClientRect();
       if (r && r.width > 1) {
         const bands = [
@@ -256,11 +255,9 @@ export function createWorld(stage) {
         const b = bands.reduce((m, q) => (q.span > m.span ? q : m));
         curBand = { x: clamp(b.x, -0.62, 0.62), y: clamp(b.y, -0.6, 0.6), r: clamp(Math.min(0.42 * b.span, 0.3 * H), 60, 420) };
       } else curBand = { x: 0, y: 0, r: Math.min(0.3 * H, 420) };
-      bandKey = key; bandAt = pg;
+      bandKey = key;
     }
-    const k = smoothstep(0, 1, clamp((pg - bandAt) / 0.012));
-    lastBand = { x: prevBand.x + (curBand.x - prevBand.x) * k, y: prevBand.y + (curBand.y - prevBand.y) * k, r: prevBand.r + (curBand.r - prevBand.r) * k };
-    return lastBand;
+    return curBand;
   }
 
   const look = new THREE.Vector3();
@@ -270,7 +267,7 @@ export function createWorld(stage) {
     const W = window.innerWidth || 1, H = window.innerHeight || 1;
     const dx = s.px - s.lx, dy = s.py - s.ly, dz = s.pz - s.lz;
     const d0 = Math.hypot(dx, dy, dz) || 1;
-    const b = bandFor(pg, W, H);
+    const b = bandFor(W, H);
     window.__at = { p: +pg.toFixed(3), x: +b.x.toFixed(2), y: +b.y.toFixed(2), r: Math.round(b.r), key: bandKey };
     const radiusPx = (WATCH_R / (d0 * TAN)) * (H / 2);
     const dist = d0 * clamp(radiusPx / b.r, 1, 2.4);
