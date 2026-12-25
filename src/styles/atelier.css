@@ -1,0 +1,129 @@
+/* Atelier route: The Bench + Fifty Years On (V2.7 / V2.8) */
+
+.view--atelier { padding-top: 0; }
+
+/* one scroll timeline for 6 chapters + the epilogue */
+html.js .view--atelier .story { height: 880vh; }
+html.js .view--atelier .story-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
+html.js .view--atelier .chapters { z-index: 1; }
+
+html.js .view--atelier .chapter--intro .ch-h { font-size: clamp(3rem, 10vw, 7.5rem); max-width: 15ch; }
+html.js .view--atelier .chapter--intro .sub { max-width: 52ch; }
+html.js .view--atelier .chapter--finale .ch-h { font-size: clamp(2.2rem, 6vw, 4.4rem); }
+
+.at-links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 10px; }
+.at-links .arrow-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* the year, ghosted behind the epilogue copy */
+.at-ghost {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-variation-settings: 'wdth' 125;
+  font-weight: 700;
+  font-size: clamp(5rem, 24vw, 22rem);
+  line-height: 0.8;
+  letter-spacing: -0.04em;
+  color: color-mix(in srgb, var(--fg) 9%, transparent);
+  opacity: 0;
+  transition: opacity 260ms var(--ease-out);
+  pointer-events: none;
+  user-select: none;
+}
+.at-ghost.is-on { opacity: 1; }
+
+/* HUD readout sits top-right and only shows while the timing machine settles (bab 05) */
+.at-readout {
+  position: fixed;
+  top: calc(var(--header-h) + 10px);
+  right: var(--pad-x);
+  z-index: 14;
+  max-width: 44ch;
+  text-align: right;
+  color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 200ms var(--ease-out);
+  pointer-events: none;
+}
+.at-readout.is-on { opacity: 1; }
+
+/* chapter titles: the deep-dive scale from V2.7 */
+.view--atelier .chapter .ch-h { font-size: clamp(2.4rem, 6vw, 6.4rem); }
+
+/* micro-interactions: hairline sweep above the copy + kicker underline, both on active */
+.view--atelier .chapter .ch-text::before {
+  content: '';
+  display: block;
+  width: 0;
+  height: 1px;
+  background: var(--accent);
+  transition: width 520ms var(--ease-out);
+}
+.view--atelier .chapter.is-active .ch-text::before { width: 100%; }
+.view--atelier .chapter .kicker { position: relative; align-self: flex-start; }
+.view--atelier .chapter .kicker::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 0;
+  height: 1px;
+  background: var(--accent);
+  transition: width 620ms 80ms var(--ease-out);
+}
+.view--atelier .chapter.is-active .kicker::after { width: 100%; }
+.view--atelier .chapter[data-layout='center'] .kicker { align-self: center; }
+
+/* mono labels pinned to points on the watch by 3D projection */
+.at-labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.at-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 2px 0 0 10px;
+  border-left: 1px solid var(--accent);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  color: var(--fg-dim);
+  visibility: hidden;
+  transition: opacity 220ms var(--ease-out);
+}
+
+@media (max-width: 900px), (orientation: portrait) {
+  html.js .view--atelier .story { height: 820vh; }
+  html.js .view--atelier .chapter--intro .ch-h { font-size: clamp(2.6rem, 12vw, 4rem); }
+  .at-ghost { font-size: clamp(4rem, 34vw, 12rem); }
+  .at-readout {
+    top: calc(var(--header-h) + 46px);
+    left: var(--pad-x);
+    right: var(--pad-x);
+    max-width: none;
+    text-align: left;
+    font-size: 0.6rem;
+  }
+  .at-label { font-size: 0.55rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* static document: every chapter readable without scrubbing */
+  html.js .view--atelier .story { height: auto; }
+  html.js .view--atelier .story-stage { position: static; height: auto; overflow: visible; }
+  html.js .view--atelier .chapters { position: static; }
+  html.js .view--atelier .chapter {
+    position: relative;
+    inset: auto;
+    min-height: 100svh;
+    opacity: 1;
+    visibility: visible;
+    padding: calc(var(--header-h) + 24px) var(--pad-x) clamp(44px, 8vh, 84px);
+    transition: none;
+  }
+  .at-ghost { transition: none; }
+  .hud--atelier { display: none; }
+}

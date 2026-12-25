@@ -1,0 +1,43 @@
+// Showcase timeline + structural data for the 5 models (V2.4). Copy lives in index.html.
+export const INTRO_END = 0.04;
+export const FINALE_START = 0.948;
+
+export const MODELS = [
+  { id: 'origin', num: '01', name: 'Origin', theme: 'origin', start: 0.04, end: 0.204 },
+  { id: 'depth', num: '02', name: 'Depth', theme: 'depth', start: 0.226, end: 0.390 },
+  { id: 'orbit', num: '03', name: 'Orbit', theme: 'orbit', start: 0.412, end: 0.576 },
+  { id: 'split', num: '04', name: 'Split', theme: 'split', start: 0.598, end: 0.762 },
+  { id: 'veil', num: '05', name: 'Veil', theme: 'veil', start: 0.784, end: 0.948 },
+];
+
+// The Turn: between model i and i+1 (intertitle copy)
+export const TURNS = [
+  { from: 0, to: 1, start: 0.204, end: 0.226, line: 'For the part of the world that will not stay dry.' },
+  { from: 1, to: 2, start: 0.390, end: 0.412, line: 'A month, told in fifty-nine teeth.' },
+  { from: 2, to: 3, start: 0.576, end: 0.598, line: 'For the moments you want to keep.' },
+  { from: 3, to: 4, start: 0.762, end: 0.784, line: 'Time with nothing left to hide.' },
+];
+
+// Chapter ranges inside a model segment: S + offset (S = model start, L = 0.164)
+export const CHAPTER_OFFSETS = [
+  [0.004, 0.040],
+  [0.044, 0.080],
+  [0.084, 0.120],
+  [0.124, 0.160],
+];
+export const TEASER_OFFSET = [0.150, 0.164];
+
+// Layout per chapter (V2.4 table)
+export const LAYOUTS = {
+  origin: ['left', 'center', 'right', 'bottom'],
+  depth: ['left', 'right', 'bottom', 'corner'],
+  orbit: ['center', 'right', 'left', 'bottom'],
+  split: ['left', 'corner', 'right', 'bottom'],
+  veil: ['center', 'left', 'right', 'bottom'],
+};
+
+export function chapterRange(modelIndex, chapterIndex) {
+  const S = MODELS[modelIndex].start;
+  const [a, b] = CHAPTER_OFFSETS[chapterIndex];
+  return [S + a, S + b];
+}

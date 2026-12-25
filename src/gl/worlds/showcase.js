@@ -1,0 +1,491 @@
+import * as THREE from 'three';
+import { createEnv } from '../env.js';
+import { createMaterials } from '../materials.js';
+import { createOrigin } from '../models/origin.js';
+import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
+import { sampleCloud, createDissolve } from '../particles.js';
+import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS } from '../../config/showcase.js';
+import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+
+const TAN = Math.tan((15 * Math.PI) / 180);
+
+// V2.4 chapter layouts → where the subject sits on screen (NDC x, y, size mul).
+// desktop text owns its column; the watch gets the free side. portrait: subject up top.
+function frameTarget(layout, port) {
+  if (port) {
+    switch (layout) {
+      case 'bottom': return [0, 0.30, 1];
+      case 'left': return [0.20, 0.34, 1];
+      case 'right': return [-0.20, 0.34, 1];
+      case 'corner': return [-0.16, 0.30, 1];
+      default: return [0, 0.34, 0.85];
+    }
+  }
+  switch (layout) {
+    case 'left': return [0.36, 0.02, 1];
+    case 'right': return [-0.36, 0.02, 1];
+    case 'bottom': return [0.34, 0.06, 0.60];
+    case 'corner': return [-0.30, 0.24, 0.8];
+    default: return [0, 0.49, 0.49];
+  }
+}
+
+// base pose = camera direction + lens + subject nominal radius + fill + layout target
+const POSES = {
+  intro: { pos: [2.6, 2.2, 7.6], look: [0, 0.2, 0.1], r: 1.35, fill: 0.26, nt: [0.53, -0.40] },
+  finale: { pos: [0, 1.2, 16], look: [0, 0, 0], r: 4.5, fill: 0.9, nt: [0, 0], lineup: true },
+  origin: [
+    { pos: [3.7, 0.9, 3.3], look: [0.35, 0, 0.05], r: 1.35, fill: 0.62 },
+    { pos: [0.5, 0.85, 3.3], look: [0, 0.12, 0.2], r: 1.0, fill: 0.40 },
+    { pos: [-2.9, 0.9, -4.6], look: [0, 0, -0.45], r: 0.95, fill: 0.6 },
+    { pos: [2.8, 1.6, 4.4], look: [0, -0.35, -0.45], r: 1.3, fill: 0.58 },
+  ],
+  depth: [
+    { pos: [2.4, 1.2, 5.4], look: [0, 0, 0], r: 1.3, fill: 0.55 },
+    { pos: [3.5, 0.9, 3.2], look: [0.3, 0, 0.1], r: 1.0, fill: 0.42 },
+    { pos: [0.4, 0.5, 3.4], look: [0, 0.1, 0.2], r: 0.95, fill: 0.58 },
+    { pos: [2.8, 0.6, 3.4], look: [0.4, -0.1, 0.1], r: 1.0, fill: 0.40 },
+  ],
+  orbit: [
+    { pos: [2.4, 1.3, 5.5], look: [0, 0, 0], r: 1.3, fill: 0.42, nty: 0.62 },
+    { pos: [0.4, -0.35, 3.2], look: [0, -0.42, 0.22], r: 0.85, fill: 0.30 },
+    { pos: [-1.8, 0.6, -4.8], look: [0, 0, -0.3], r: 1.2, fill: 0.5 },
+    { pos: [0.5, 1.0, 4.6], look: [0, -0.15, 0.1], r: 1.3, fill: 0.55 },
+  ],
+  split: [
+    { pos: [2.4, 1.3, 5.5], look: [0, 0, 0], r: 1.3, fill: 0.55 },
+    { pos: [2.9, 0.5, 2.4], look: [0.75, 0.15, -0.02], r: 0.9, fill: 0.42 },
+    { pos: [-1.2, -0.4, -5.0], look: [0, 0, -0.3], r: 1.2, fill: 0.5 },
+    { pos: [2.6, 0.3, 3.6], look: [0.3, 0, 0.05], r: 1.1, fill: 0.46 },
+  ],
+  veil: [
+    { pos: [1.8, 1.0, 5.2], look: [0, 0, 0], r: 1.3, fill: 0.17, nty: 0.56 },
+    { pos: [0.4, 0.8, 3.6], look: [0, 0.05, 0.12], r: 1.0, fill: 0.42 },
+    { pos: [-0.9, -0.7, 3.3], look: [-0.42, -0.28, 0.1], r: 0.8, fill: 0.22, ntx: -0.42 },
+    { pos: [2.8, 1.2, 5.8], look: [0, 0, -0.2], r: 1.3, fill: 0.55 },
+  ],
+};
+
+const BUILDERS = { origin: createOrigin, depth: createDepth, orbit: createOrbit, split: createSplit, veil: createVeil };
+const ENV_OF = { origin: 'bright', depth: 'deep', orbit: 'night', split: 'bright', veil: 'bright' };
+// V2.5 per-pair dissolve character
+const TURN_FX = [
+  { swirl: 0.18, additive: true, a: 0xa87c3b, b: 0x58a6ff },
+  { swirl: 0.45, additive: true, a: 0x58a6ff, b: 0xd9b36c },
+  { swirl: 0.95, additive: false, a: 0xd9b36c, b: 0xff4a1c },
+  { swirl: 0.5, additive: false, a: 0xff4a1c, b: 0x2f6b66 },
+];
+
+export function createWorld(stage) {
+  const { scene, camera, renderer } = stage;
+  const rt = createEnv(renderer, scene, 'bright');
+  const envs = { bright: rt };
+  const matBag = createMaterials(renderer);
+  const mats = matBag.mats;
+  const reduced = prefersReducedMotion();
+
+  const key = new THREE.DirectionalLight(0xffe7c4, 2.1);
+  key.position.set(-4, 4, 3);
+  const rim = new THREE.DirectionalLight(0xb9d2ff, 1.4);
+  rim.position.set(5, 1.5, -2.5);
+  const fill = new THREE.DirectionalLight(0xfff1dc, 0.7);
+  fill.position.set(1.5, -3, 4);
+  const hemi = new THREE.HemisphereLight(0xf4f1e8, 0x1a1c19, 0.5);
+  scene.add(key, rim, fill, hemi);
+
+  let p = 0;
+  let active = false;
+  let mode = '';
+  let cloudTick = 0;
+
+  const models = {};
+  const dissolves = {};
+  const cloudCount = typeof window !== 'undefined' && window.innerWidth < 900 ? 10000 : 24000;
+
+  function ensureModel(id) {
+    if (!models[id]) {
+      const m = BUILDERS[id](mats);
+      m.root.visible = mode === 'finale' || mode === id;
+      scene.add(m.root);
+      models[id] = { m, cloud: null };
+    }
+    return models[id];
+  }
+  ensureModel('origin');
+
+  function useEnv(theme) {
+    if (!envs[theme]) envs[theme] = createEnv(renderer, scene, theme);
+    if (scene.environment !== envs[theme].texture) scene.environment = envs[theme].texture;
+  }
+
+  function ensureCloud(id) {
+    const r = ensureModel(id);
+    if (!r.cloud) r.cloud = sampleCloud(r.m.root, cloudCount);
+    return r.cloud;
+  }
+  function ensureDissolve(i) {
+    if (dissolves[i]) return dissolves[i];
+    const a = ensureCloud(MODELS[i].id);
+    const b = ensureCloud(MODELS[i + 1].id);
+    const fx = TURN_FX[i];
+    const d = createDissolve(a, b, { additive: fx.additive });
+    d.uniforms.uAccentA.value.setHex(fx.a);
+    d.uniforms.uAccentB.value.setHex(fx.b);
+    scene.add(d.points);
+    dissolves[i] = d;
+    return d;
+  }
+
+  // background build: one model every 350 ms, then one particle cloud every 700 ms
+  function buildNext(now) {
+    if (now - cloudTick < 350) return;
+    for (const d of MODELS) {
+      if (!models[d.id]) {
+        ensureModel(d.id);
+        cloudTick = now;
+        return;
+      }
+    }
+    if (now - cloudTick < 700) return;
+    for (const d of MODELS) {
+      if (!models[d.id].cloud) {
+        ensureCloud(d.id);
+        cloudTick = now;
+        return;
+      }
+    }
+  }
+
+  /* ---------- camera helpers ---------- */
+  const camA = { pos: [0, 0, 0], look: [0, 0, 0], r: 1, fill: 0.5, nt: [0, 0] };
+  const camB = { pos: [0, 0, 0], look: [0, 0, 0], r: 1, fill: 0.5, nt: [0, 0] };
+
+  function copyPose(o, src) {
+    for (let i = 0; i < 3; i++) { o.pos[i] = src.pos[i]; o.look[i] = src.look[i]; }
+    o.r = src.r; o.fill = src.fill;
+    const nt = src.nt || [0, 0];
+    o.nt[0] = nt[0]; o.nt[1] = nt[1];
+  }
+  function lerpPose(o, a, b, t) {
+    for (let i = 0; i < 3; i++) {
+      o.pos[i] = lerp(a.pos[i], b.pos[i], t);
+      o.look[i] = lerp(a.look[i], b.look[i], t);
+    }
+    o.r = lerp(a.r, b.r, t); o.fill = lerp(a.fill, b.fill, t);
+    o.nt[0] = lerp(a.nt[0], b.nt[0], t); o.nt[1] = lerp(a.nt[1], b.nt[1], t);
+  }
+  function withLayout(pose, layout, port) {
+    const [x, y, fm] = frameTarget(layout, port);
+    return { ...pose, fill: pose.fill * fm, nt: [port ? x : pose.ntx ?? x, port ? y : pose.nty ?? y] };
+  }
+
+  /* active copy box in px, cached per chapter+viewport (used to keep sky/moon/lineup off the text) */
+  let rectKey = '';
+  let rectVal = null;
+  function textRect() {
+    const act = document.querySelector('.chapter.is-active');
+    if (!act) return null;
+    const key = act.dataset.chapter + '|' + window.innerWidth + 'x' + window.innerHeight;
+    if (key === rectKey) return rectVal;
+    rectKey = key;
+    const r = act.querySelector('.ch-text')?.getBoundingClientRect();
+    rectVal = r ? { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom } : null;
+    return rectVal;
+  }
+  const moonV = new THREE.Vector3();
+  const moonTgt = new THREE.Vector3();
+  const starClipOff = new THREE.Vector4(2, 2, -2, -2);
+
+  function modelPose(idx, progress, port) {
+    const id = MODELS[idx].id;
+    const lay = LAYOUTS[id];
+    const O = POSES[id];
+    let ci = 0;
+    for (let c = 0; c < 4; c++) {
+      const [a] = chapterRange(idx, c);
+      if (progress >= a - (c ? 0.006 : 0)) ci = c;
+    }
+    const [a] = chapterRange(idx, ci);
+    const cur = withLayout(O[ci], lay[ci], port);
+    const blend = ci === 0 ? 1 : smoothstep(a - 0.006, a, progress);
+    if (ci > 0 && blend < 1) {
+      copyPose(camA, withLayout(O[ci - 1], lay[ci - 1], port));
+      copyPose(camB, cur);
+      lerpPose(camA, camA, camB, blend);
+      return camA;
+    }
+    copyPose(camA, cur);
+    return camA;
+  }
+
+  function turnPose(i, t, port) {
+    const idA = MODELS[i].id, idB = MODELS[i + 1].id;
+    copyPose(camA, withLayout(POSES[idA][3], LAYOUTS[idA][3], port));
+    copyPose(camB, withLayout(POSES[idB][0], LAYOUTS[idB][0], port));
+    const k = smoothstep(0.12, 0.88, t);
+    lerpPose(camA, camA, camB, k);
+    // arc: pull back and orbit ~28 deg around the subject mid-turn
+    const arc = Math.sin(Math.PI * k);
+    const mul = 1 + 0.22 * arc;
+    const ang = 0.5 * arc;
+    const x = camA.pos[0] * mul, z = camA.pos[2] * mul;
+    camA.pos[0] = x * Math.cos(ang) - z * Math.sin(ang);
+    camA.pos[2] = x * Math.sin(ang) + z * Math.cos(ang);
+    camA.pos[1] *= mul;
+    return camA;
+  }
+
+  function applyCamera(pose, aspect) {
+    const port = aspect < 1.05;
+    const [px, py, pz] = pose.pos;
+    const [lx, ly, lz] = pose.look;
+    const dx = px - lx, dy = py - ly, dz = pz - lz;
+    const d0 = Math.hypot(dx, dy, dz) || 1;
+    if (pose.lineup) {
+      camera.position.set(px, py, pz);
+      camera.lookAt(lx, ly, lz);
+      return;
+    }
+    const [tx, ty] = pose.nt;
+    const fill = pose.fill * (port ? 1.05 : 1);
+    const fillH = port ? 0.44 : 0.82;
+    // portrait: r alone under-measures the strap span, so frame a fixed world span instead
+    const d = port
+      ? Math.max(4.4 / (2 * 0.46 * TAN), d0)
+      : Math.max(pose.r / (fill * TAN * Math.min(aspect, 1.8)), pose.r / (fillH * TAN), d0);
+    const k = Math.max(1, d / d0);
+    const fl = Math.hypot(dx, dy, dz) || 1;
+    const fx = dx / fl, fy = dy / fl, fz = dz / fl;
+    const rx = -fz, rz = fx;
+    const rl = Math.hypot(rx, rz) || 1;
+    const halfW = d * TAN * aspect, halfH = d * TAN;
+    const ox = lx + rx * (tx * halfW) / rl;
+    const oz = lz + rz * (tx * halfW) / rl;
+    const oy = ly - ty * halfH;
+    camera.position.set(ox + dx * k, oy + dy * k, oz + dz * k);
+    camera.lookAt(ox, oy, oz);
+  }
+
+  /* ---------- per-model animation state ---------- */
+  function ck(idx, c, progress) {
+    const [a, b] = chapterRange(idx, c);
+    return clamp((progress - a) / (b - a));
+  }
+  function chapterOf(idx, progress) {
+    let r = 0;
+    for (let c = 0; c < 4; c++) {
+      const [a] = chapterRange(idx, c);
+      if (progress >= a - (c ? 0.006 : 0.004)) r = c;
+    }
+    return r;
+  }
+
+  function buildState(idx, progress, time) {
+    const id = MODELS[idx].id;
+    const q = clamp((progress - INTRO_END) / (FINALE_START - INTRO_END));
+    const st = {
+      watchSeconds: 36540 + 102 * q,
+      explode: 0, reserve: 42 * q, strapT: 1, showStrap: true,
+      time, reduced,
+    };
+    const c = chapterOf(idx, progress);
+    const k = [0, 1, 2, 3].map((i) => ck(idx, i, progress));
+    if (id === 'origin') {
+      st.showStrap = progress > 0.162;
+      st.strapT = smoothstep(0.162, 0.206, progress);
+      const [b3a, b3b] = chapterRange(0, 2);
+      if (progress >= b3a - 0.006 && progress <= b3b + 0.004) {
+        const r = clamp((progress - (b3a - 0.006)) / (b3b - b3a + 0.01));
+        st.explode = smoothstep(0, 0.34, r) * (1 - smoothstep(0.72, 1, r));
+      }
+    } else if (id === 'depth') {
+      st.bezelDeg = Math.min(60, Math.floor(k[1] * 60)) * 2;
+      st.lume = c === 0 ? 0.2 : c === 1 ? 0.3 : c === 2 ? lerp(0.3, 1.6, k[2]) : 1.2;
+      st.dark = c === 2 ? smoothstep(0, 0.6, k[2]) : c === 3 ? 1 : 0;
+      st.waterT = c === 2 ? smoothstep(0.02, 0.8, k[2]) : c === 3 ? 1 : 0;
+      st.depthM = c === 3 ? 300 * k[3] : 0;
+    } else if (id === 'orbit') {
+      st.moonT = c === 0 ? 0 : c === 1 ? 0.2 * k[1] : c === 2 ? 0.2 + 0.8 * k[2] : 1;
+      st.stars = c === 0 ? 0.55 : c === 1 ? 0.2 : c === 2 ? 0.15 : 0.85;
+    } else if (id === 'split') {
+      st.chrono = c === 2 ? 30 * k[2] : c === 3 ? 30 * (1 - smoothstep(0.55, 0.62, k[3])) : 0;
+      st.pushTop = c === 1 ? smoothstep(0, 0.25, k[1]) * (1 - smoothstep(0.45, 0.8, k[1])) : 0;
+      st.pushBottom = c === 3 ? smoothstep(0.5, 0.58, k[3]) * (1 - smoothstep(0.75, 0.95, k[3])) : 0;
+    } else if (id === 'veil') {
+      st.explode = c === 3 ? 0.24 * smoothstep(0, 0.3, k[3]) * (1 - smoothstep(0.7, 1, k[3])) : 0;
+    }
+    return st;
+  }
+
+  /* ---------- mode / visibility ---------- */
+  function classify(progress) {
+    if (progress < INTRO_END) return { kind: 'intro' };
+    if (progress >= FINALE_START) return { kind: 'finale' };
+    for (let i = 0; i < MODELS.length; i++) {
+      const m = MODELS[i];
+      if (progress >= m.start && progress < m.end) return { kind: 'model', idx: i };
+    }
+    for (let i = 0; i < TURNS.length; i++) {
+      const t = TURNS[i];
+      if (progress >= t.start && progress < t.end) {
+        return { kind: 'turn', idx: i, t: (progress - t.start) / (t.end - t.start) };
+      }
+    }
+    return { kind: 'intro' };
+  }
+
+  function setMode(next) {
+    if (next === mode) return;
+    mode = next;
+    for (const id in models) {
+      models[id].m.root.visible = next === 'finale' ? true : id === next;
+      if (next !== 'finale') {
+        models[id].m.root.position.set(0, 0, 0);
+        models[id].m.root.scale.setScalar(1);
+        models[id].m.root.rotation.y = 0;
+      }
+    }
+    for (const k in dissolves) dissolves[k].points.visible = false;
+    if (next !== 'turn' && next !== 'finale' && ENV_OF[next]) useEnv(ENV_OF[next]);
+  }
+
+
+  return {
+    setProgress(v) { p = clamp(v); },
+    activate() {
+      active = true;
+      mode = '';
+      for (const id in models) { models[id].m.root.visible = id === 'origin'; }
+      renderer.toneMappingExposure = 1.05;
+      key.intensity = 2.1; rim.intensity = 1.4; fill.intensity = 0.7; hemi.intensity = 0.5;
+      cloudTick = 0;
+    },
+    deactivate() {
+      active = false;
+      mode = '';
+      for (const id in models) models[id].m.root.visible = false;
+      for (const k in dissolves) dissolves[k].points.visible = false;
+      // coda's wrist world owns the stage while it is active — no double lighting
+      key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
+    },
+    fly() {},
+    update(time) {
+      if (!active) return;
+      buildNext(performance.now());
+      const aspect = camera.aspect || 1;
+      const port = aspect < 1.05;
+      const cls = classify(p);
+      let dark = 0;
+
+      if (cls.kind === 'intro') {
+        setMode('origin');
+        copyPose(camA, POSES.intro);
+        if (port) { camA.nt[0] = 0.08; camA.nt[1] = -0.26; }
+        applyCamera(camA, aspect);
+        const st = buildState(0, INTRO_END * 0.5, time);
+        st.watchSeconds = 36540;
+        models.origin.m.update(st);
+      } else if (cls.kind === 'model') {
+        const idx = cls.idx;
+        const id = MODELS[idx].id;
+        setMode(id);
+        applyCamera(modelPose(idx, p, port), aspect);
+        const st = buildState(idx, p, time);
+        const m = ensureModel(id);
+        const r = textRect();
+        const orb = id === 'orbit' ? m.m.root.userData.orbit : null;
+        if (r) {
+          const W = window.innerWidth, H = window.innerHeight;
+          const M = 0;
+          const n = [(2 * r.x0) / W - 1 - M, (1 - (2 * r.y1) / H) - M, (2 * r.x1) / W - 1 + M, 1 - (2 * r.y0) / H + M];
+          const clip = orb ? orb.starClip : id === 'depth' ? m.m.root.userData.depth?.waterClip : null;
+          if (clip) clip.value.set(n[0], n[1], n[2], n[3]);
+          if (orb) {
+            const cx = (n[0] + n[2]) / 2, cy = (n[1] + n[3]) / 2;
+            let bx = 0, by = 0.62, bd = -1;
+            for (const [ux, uy] of [[-0.62, 0.6], [0.62, 0.6], [0.62, -0.5], [-0.62, -0.5], [0, 0.66], [0.68, 0], [-0.68, 0], [0, -0.62]]) {
+              const d = Math.hypot(ux - cx, uy - cy);
+              if (d > bd) { bd = d; bx = ux; by = uy; }
+            }
+            camera.updateMatrixWorld();
+            moonV.set(bx, by, 0.5).unproject(camera).sub(camera.position).normalize();
+            moonTgt.copy(camera.position).addScaledVector(moonV, camera.position.length() * 1.5);
+            orb.bigMoon.position.lerp(moonTgt, 0.15);
+            orb.bigMoon.scale.setScalar(camera.position.length() * 0.075); // constant apparent size (~15% half-height)
+          }
+        }
+        if (!r && orb) orb.starClip.value.copy(starClipOff);
+        m.m.update(st);
+        dark = st.dark || 0;
+      } else if (cls.kind === 'turn') {
+        const i = cls.idx;
+        const t = cls.t;
+        setMode('turn');
+        const d = ensureDissolve(i);
+        const fx = TURN_FX[i];
+        d.points.visible = true;
+        d.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+        d.uniforms.uSize.value = fx.additive ? 5.5 : 6.5;
+        d.set(t, time, null, null, fx.swirl);
+        models[MODELS[i].id].m.root.visible = t < 0.12;
+        models[MODELS[i + 1].id].m.root.visible = t > 0.88;
+        useEnv(t < 0.5 ? ENV_OF[MODELS[i].id] : ENV_OF[MODELS[i + 1].id]);
+        applyCamera(turnPose(i, t, port), aspect);
+      } else {
+        // finale: five models in a row, neutral gallery light
+        setMode('finale');
+        // lineup fills the band under the finale copy (text rect drives scale/spacing per viewport)
+        const W = window.innerWidth, H = window.innerHeight;
+        const D = port ? 20 : 16;
+        const r = textRect();
+        const topPx = r ? Math.max(H * 0.34, r.y1 + 34) : H * 0.62;
+        const bandH = Math.max(60, H - (port ? 16 : 24) - topPx);
+        const kpx = H / 2 / (D * TAN);
+        const sc = Math.min((bandH * 0.94) / (3.5 * kpx), port ? 0.42 : 0.8);
+        const spacing = Math.min(sc * 4.2, ((W - 2 * (port ? 18 : 64)) / kpx - 2.35 * sc) / 4);
+        const yOff = (1 - (2 * (topPx + bandH / 2)) / H) * D * TAN;
+        MODELS.forEach((d, i) => {
+          const r = ensureModel(d.id);
+          r.m.root.visible = true;
+          r.m.root.position.set((i - 2) * spacing, yOff, 0);
+          r.m.root.scale.setScalar(sc);
+          r.m.root.rotation.y = (i - 2) * 0.12;
+        });
+        useEnv('bright');
+        const pose = POSES.finale;
+        pose.pos[1] = 0;
+        pose.pos[2] = D;
+        applyCamera(pose, aspect);
+        for (let i = 0; i < MODELS.length; i++) {
+          const s = buildState(i, MODELS[i].start + 0.03, time);
+          s.showStrap = true;
+          s.strapT = 1;
+          s.explode = 0;
+          s.stars = 0; // no Orbit sky/moon behind the finale copy
+          ensureModel(MODELS[i].id).m.update(s);
+        }
+      }
+
+      // studio light drift + depth dimming
+      const a = time * 0.12;
+      key.intensity = 2.1 * (1 - 0.5 * dark);
+      hemi.intensity = 0.5 * (1 - 0.4 * dark);
+      rim.intensity = 1.4 * (1 - 0.3 * dark);
+      key.position.set(Math.cos(a) * 4.4, 4, Math.sin(a) * 3.2);
+      rim.position.set(Math.cos(a + 2) * 5, 1.5 + Math.sin(a) * 0.8, -2.5);
+    },
+    dispose() {
+      scene.remove(key, rim, fill, hemi);
+      for (const id in models) {
+        scene.remove(models[id].m.root);
+        models[id].m.dispose();
+      }
+      for (const k in dissolves) {
+        scene.remove(dissolves[k].points);
+        dissolves[k].dispose();
+      }
+      for (const t in envs) envs[t].dispose?.();
+      matBag.dispose();
+    },
+  };
+}

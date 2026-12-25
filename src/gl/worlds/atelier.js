@@ -1,0 +1,413 @@
+import * as THREE from 'three';
+import { createEnv } from '../env.js';
+import { createMaterials } from '../materials.js';
+import { createOrigin } from '../models/origin.js';
+import { clamp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+
+// V2.7/V2.8: The Bench. One Origin, assembled across six chapters, then aged
+// fifty years in the epilogue. The world reads its own scroll progress from the
+// story element, so it never inherits the Showcase story's number on a route swap.
+const EPI_START = 0.885;
+const EPI_END = 0.995;
+
+// camera poses keyed on page progress p: [p, posX, posY, posZ, lookX, lookY, lookZ]
+const K = [
+  [0.0, 0.3, 1.7, 6.2, 0, 0.1, 0],
+  [0.055, 1.3, 1.2, 5.3, 0, 0, 0],
+  [0.185, 1.8, 1.0, 4.8, 0, 0, 0],
+  [0.2, 2.5, 0.8, 3.3, 0.2, 0, 0],
+  [0.33, 3.0, 0.7, 2.9, 0.38, 0, 0],
+  [0.345, 0.5, 1.0, 3.1, 0, 0.05, 0.2],
+  [0.475, 0.3, 0.8, 2.5, 0, 0.05, 0.25],
+  [0.49, -2.7, 0.8, -3.3, 0, 0, -0.45],
+  [0.62, -1.5, 0.6, -3.1, 0, 0, -0.45],
+  [0.635, -1.2, 0.5, -2.9, 0, 0, -0.45],
+  [0.765, -1.0, 0.4, -2.6, 0, 0, -0.45],
+  [0.775, 2.3, 1.6, 4.7, 0, -0.2, 0],
+  [0.875, 2.7, 1.8, 5.5, 0, -0.1, 0],
+  [0.885, 2.3, 1.4, 5.6, 0, 0, 0],
+  [0.9, 1.6, 1.1, 4.6, 0, 0, 0],
+  [0.915, -2.4, 0.9, 4.8, 0, -0.25, 0],
+  [0.932, 3.4, 0.9, 3.4, 0.3, 0, 0],
+  [0.947, -2.6, 0.7, 4.6, 0, -0.3, -0.1],
+  [0.963, -1.8, 0.7, -4.9, 0, 0, -0.3],
+  [0.976, 1.6, 1.1, 5.4, 0, 0, 0],
+  [1.0, 2.3, 1.4, 5.6, 0, 0, 0],
+];
+
+const C = (hex) => new THREE.Color(hex);
+const AGE = {
+  leatherNew: C(0x7a4e2e), leatherOld: C(0x3e2618),
+  brushNew: C(0xc6cacd), brushOld: C(0xbfb8a8),
+  polishNew: C(0xd8dcde), polishOld: C(0xc9c2b2),
+  bone: C(0xede6d6), wet: C(0x8a6a3a), aged: C(0xe8dcc0),
+  giltNew: C(0xdcbb80), giltOld: C(0xc9b98a),
+};
+const tmpC = new THREE.Color();
+
+function paperTex() {
+  const s = 1024;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#e9e1d0';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = `rgba(${120 + Math.random() * 60 | 0},${105 + Math.random() * 50 | 0},${80 + Math.random() * 40 | 0},${0.03 + Math.random() * 0.05})`;
+    g.fillRect(Math.random() * s, Math.random() * s, 1.6, 1.6);
+  }
+  g.strokeStyle = 'rgba(20,19,15,0.10)';
+  g.lineWidth = 1;
+  for (let i = 0; i <= 16; i++) {
+    const x = (i / 16) * s;
+    g.beginPath(); g.moveTo(x, 0); g.lineTo(x, s); g.stroke();
+  }
+  g.strokeStyle = 'rgba(20,19,15,0.16)';
+  for (let i = 0; i <= 10; i++) {
+    const y = (i / 10) * s;
+    g.beginPath(); g.moveTo(0, y); g.lineTo(s, y); g.stroke();
+  }
+  // drafting arcs, like a sketch left on the bench
+  g.strokeStyle = 'rgba(20,19,15,0.22)';
+  g.lineWidth = 1.4;
+  g.beginPath(); g.arc(s * 0.5, s * 0.5, s * 0.2, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(s * 0.5, s * 0.5, s * 0.11, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.moveTo(s * 0.5, s * 0.24); g.lineTo(s * 0.5, s * 0.3); g.stroke();
+  g.beginPath(); g.moveTo(s * 0.24, s * 0.5); g.lineTo(s * 0.3, s * 0.5); g.stroke();
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function blobTex(alpha) {
+  const s = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(s / 2, s / 2, 4, s / 2, s / 2, s / 2);
+  gr.addColorStop(0, `rgba(20,19,15,${alpha})`);
+  gr.addColorStop(0.55, `rgba(20,19,15,${alpha * 0.4})`);
+  gr.addColorStop(1, 'rgba(20,19,15,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, s, s);
+  return new THREE.CanvasTexture(cv);
+}
+
+function scratchTex() {
+  const s = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = s;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * s, y = Math.random() * s, a = Math.random() * Math.PI, l = 12 + Math.random() * 70;
+    g.strokeStyle = `rgba(255,255,255,${0.25 + Math.random() * 0.6})`;
+    g.lineWidth = 0.6 + Math.random() * 0.8;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+    g.stroke();
+  }
+  return new THREE.CanvasTexture(cv);
+}
+
+export function createWorld(stage) {
+  const { scene, camera, renderer } = stage;
+  const reduced = prefersReducedMotion();
+  const matBag = createMaterials(renderer);
+  const mats = matBag.mats;
+  const env = createEnv(renderer, scene, 'bright');
+
+  /* ---------- lights (start dark; the shared scene may still belong to another world) ---------- */
+  const key = new THREE.DirectionalLight(0xffe7c4, 0);
+  key.position.set(3.4, 4.6, 3.2);
+  const fill = new THREE.DirectionalLight(0xbfd4ff, 0);
+  fill.position.set(-4, 1.6, 2.4);
+  const hemi = new THREE.HemisphereLight(0xf6f0e4, 0x2a2318, 0);
+  const fire = new THREE.PointLight(0xffb066, 0, 4.5, 2);
+  fire.position.set(0, 0.1, 1.1);
+  scene.add(key, fill, hemi, fire);
+
+  /* ---------- bench ---------- */
+  const root = new THREE.Group();
+  scene.add(root);
+  const benchTex = paperTex();
+  const bench = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 22),
+    new THREE.MeshStandardMaterial({ map: benchTex, roughness: 0.94, metalness: 0 })
+  );
+  bench.rotation.x = -Math.PI / 2;
+  bench.position.set(0, -1.95, -1.2);
+  root.add(bench);
+
+  const blobTexA = blobTex(0.5), blobTexB = blobTex(0.28);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.2), new THREE.MeshBasicMaterial({ map: blobTexA, transparent: true, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.set(0, -1.93, 0);
+  root.add(blob);
+  const blob2 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshBasicMaterial({ map: blobTexB, transparent: true, depthWrite: false }));
+  blob2.rotation.x = -Math.PI / 2;
+  blob2.position.set(-3.4, -1.93, -2.6);
+  root.add(blob2);
+
+  /* ---------- the watch ---------- */
+  const watch = createOrigin(mats);
+  root.add(watch.root);
+  watch.update({ watchSeconds: 36540, explode: 0, reserve: 42, strapT: 1, showStrap: true, time: 0, reduced: true });
+
+  // sketch: edges of the case, crystal, dial and rehaut, captured at zero explode
+  const wire = (() => {
+    const pts = [];
+    watch.root.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    watch.root.traverse((o) => {
+      if (!o.isMesh || !o.name || !['case', 'crystal', 'dial', 'dialPrint', 'rehaut'].includes(o.name)) return;
+      const e = new THREE.EdgesGeometry(o.geometry, 26);
+      const p = e.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        pts.push(v.x, v.y, v.z);
+      }
+      e.dispose();
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.9 }));
+    lines.visible = false;
+    lines.frustumCulled = false;
+    root.add(lines);
+    return lines;
+  })();
+
+  // steel billet that presses down into the case
+  const billet = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.42, 56, 1), mats.steelBrushed);
+  billet.rotation.x = Math.PI / 2;
+  billet.visible = false;
+  root.add(billet);
+
+  // copper blank under the enamel
+  const copper = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.82, 0.82, 0.03, 48, 1),
+    new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.42, metalness: 1, transparent: true })
+  );
+  copper.rotation.x = Math.PI / 2;
+  copper.visible = false;
+  root.add(copper);
+
+  // timing rings around the movement (chapter 05)
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x9a6b2f, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const rings = [0.98, 1.16, 1.34].map((r, i) => {
+    const m = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.008, 96), ringMat);
+    m.position.z = -0.72;
+    m.visible = false;
+    m.userData.dir = i % 2 ? -1 : 1;
+    root.add(m);
+    return m;
+  });
+
+  // crystal micro-scratches: a roughness map whose strength is driven by age
+  const scratch = scratchTex();
+  mats.sapphire.roughnessMap = scratch;
+  mats.sapphire.needsUpdate = true;
+
+  /* ---------- progress: measured from the story element, never from the router ---------- */
+  let span = { top: 0, range: 1 };
+  function measure() {
+    const el = document.querySelector('[data-atelier-story]');
+    if (!el) return;
+    span = { top: el.offsetTop, range: Math.max(1, el.offsetHeight - window.innerHeight) };
+  }
+  function readP() {
+    return clamp((window.scrollY - span.top) / span.range);
+  }
+  addEventListener('resize', measure, { passive: true });
+
+  let active = false;
+
+  function poseAt(pg) {
+    let i = 0;
+    while (i < K.length - 2 && pg >= K[i + 1][0]) i++;
+    const a = K[i], b = K[i + 1];
+    const k = smoothstep(0, 1, clamp((pg - a[0]) / Math.max(1e-4, b[0] - a[0])));
+    const mix = (j) => a[j] + (b[j] - a[j]) * k;
+    return { px: mix(1), py: mix(2), pz: mix(3), lx: mix(4), ly: mix(5), lz: mix(6) };
+  }
+
+  const look = new THREE.Vector3();
+  function applyCamera(pg, aspect) {
+    const s = poseAt(pg);
+    const port = aspect < 1.05;
+    const dx = s.px - s.lx, dy = s.py - s.ly, dz = s.pz - s.lz;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    const dist = d * (port ? 1.42 : 1);
+    const up = port ? 0.62 : 0;
+    camera.position.set(s.lx + (dx / d) * dist, s.ly + (dy / d) * dist + up, s.lz + (dz / d) * dist);
+    look.set(s.lx, s.ly + (port ? 0.42 : 0), s.lz);
+    camera.lookAt(look);
+  }
+
+  // mono labels: anchors in the watch's own space, projected to screen pixels
+  const ANCHORS = {
+    '01': [0.55, 0.62, 0.1],
+    '02': [0.88, -0.46, 0.16],
+    '03': [-0.34, 0.42, 0.16],
+    '04': [0.22, -0.32, -0.28],
+    '05': [-0.42, 0.46, -0.3],
+    '06': [-0.14, -0.92, 0.12],
+  };
+  const lv = new THREE.Vector3();
+  function projectLabels() {
+    if (!active) return [];
+    const W = window.innerWidth, H = window.innerHeight;
+    const out = [];
+    for (const id in ANCHORS) {
+      const a = ANCHORS[id];
+      lv.set(a[0], a[1], a[2]).project(camera);
+      const x = (lv.x * 0.5 + 0.5) * W;
+      const y = (-lv.y * 0.5 + 0.5) * H;
+      out.push({ id, x, y, visible: lv.z < 1 && x > W * 0.04 && x < W * 0.88 && y > H * 0.1 && y < H * 0.94 });
+    }
+    return out;
+  }
+
+  const epilogueAge = (e) => {
+    if (e < 0.14) return 0;
+    if (e < 0.29) return 0.05 * clamp((e - 0.14) / 0.14);
+    if (e < 0.43) return 0.05 + 0.2 * clamp((e - 0.29) / 0.13);
+    if (e < 0.57) return 0.25 + 0.25 * clamp((e - 0.43) / 0.13);
+    if (e < 0.71) return 0.5 + 0.3 * clamp((e - 0.57) / 0.13);
+    return 1;
+  };
+
+  return {
+    activate() {
+      active = true;
+      measure();
+      scene.environment = env.texture;
+      renderer.toneMappingExposure = 1.02;
+      key.intensity = 2.2; fill.intensity = 0.55; hemi.intensity = 0.55;
+      root.visible = true;
+    },
+    deactivate() {
+      active = false;
+      key.intensity = fill.intensity = hemi.intensity = fire.intensity = 0;
+      root.visible = false;
+    },
+    // the router hands us the Showcase story's number on a route swap — ignore it
+    setProgress() {},
+    projectLabels,
+    update(time) {
+      if (!active) return;
+      const p = readP();
+      const e = clamp((p - EPI_START) / (EPI_END - EPI_START));
+      const age = epilogueAge(e);
+      const inEpi = p >= EPI_START;
+
+      /* --- assembly schedule --- */
+      let explode = 0;
+      if (p >= 0.2 && p < 0.345) explode = 1 - 0.38 * smoothstep(0, 1, (p - 0.2) / 0.145);
+      else if (p >= 0.345 && p < 0.49) explode = 0.62 - 0.17 * smoothstep(0, 1, (p - 0.345) / 0.145);
+      else if (p >= 0.49 && p < 0.62) explode = 0.45 * (1 - smoothstep(0, 1, (p - 0.49) / 0.13));
+      const strapT = p < 0.775 ? 0 : smoothstep(0, 1, (p - 0.775) / 0.1);
+      const watchOn = p >= 0.2;
+
+      /* --- sketch wireframe: draws on in 01, hides at 02, returns faint at the very end --- */
+      const q1 = clamp((p - 0.055) / (0.185 - 0.055));
+      const finalWire = smoothstep(0.83, 0.9, e);
+      wire.visible = p < 0.2 || finalWire > 0.001;
+      if (p < 0.2) {
+        const total = wire.geometry.attributes.position.count;
+        wire.geometry.setDrawRange(0, Math.floor((total * smoothstep(0.05, 0.95, q1)) / 2) * 2);
+        wire.material.opacity = 0.9 * (1 - smoothstep(0.185, 0.2, p));
+        wire.position.set(0, 0, 0);
+        wire.scale.setScalar(1);
+      } else {
+        wire.geometry.setDrawRange(0, Infinity);
+        wire.material.opacity = 0.25 * finalWire;
+        wire.position.set(0.06, -0.05, -0.9);
+        wire.scale.setScalar(1.04);
+      }
+
+      /* --- 02 billet --- */
+      const q2 = clamp((p - 0.2) / 0.145);
+      billet.visible = p >= 0.2 && p < 0.345;
+      if (billet.visible) {
+        const k = smoothstep(0.1, 0.8, q2);
+        billet.scale.setScalar(1 - 0.92 * k);
+        billet.position.set(0, 0.1 + 0.85 * (1 - k), 0.05);
+        billet.rotation.z = reduced ? 0 : time * 0.4;
+      }
+
+      /* --- 03 enamel firing --- */
+      const q3 = clamp((p - 0.345) / 0.13);
+      const firing = p >= 0.345 && p < 0.49;
+      copper.visible = firing;
+      if (firing) {
+        copper.position.set(0, 0, -0.06);
+        copper.material.opacity = 1 - smoothstep(0.05, 0.55, q3);
+        copper.scale.setScalar(0.96 + 0.04 * q3);
+      }
+      fire.intensity = firing && !reduced ? 7 * Math.abs(Math.sin(q3 * Math.PI * 3)) * (1 - smoothstep(0.82, 1, q3)) : 0;
+      mats.dialPrint.opacity = p < 0.345 ? 0 : p < 0.49 ? 0.85 * smoothstep(0.45, 0.95, q3) : 0.85;
+
+      /* --- 05 timing rings --- */
+      const q5 = clamp((p - 0.635) / 0.13);
+      const timing = p >= 0.635 && p < 0.775;
+      ringMat.opacity = timing ? 0.5 * Math.sin(Math.PI * q5) : 0;
+      for (const r of rings) {
+        r.visible = timing;
+        r.rotation.z = reduced ? 0 : time * 0.25 * r.userData.dir;
+        r.scale.setScalar(0.92 + 0.1 * q5);
+      }
+
+      /* --- ageing: leather, steel, enamel, crystal, gilt --- */
+      watch.update({
+        watchSeconds: 36540,
+        explode,
+        reserve: 42,
+        strapT,
+        showStrap: strapT > 0.001,
+        time,
+        reduced,
+        strapHex: '#' + tmpC.lerpColors(AGE.leatherNew, AGE.leatherOld, age).getHexString(),
+        lume: 0.18,
+      });
+      watch.root.visible = watchOn;
+
+      mats.leather.roughness = 0.62 + 0.24 * age;
+      mats.steelBrushed.color.lerpColors(AGE.brushNew, AGE.brushOld, age);
+      mats.steelBrushed.roughness = 0.32 + 0.18 * age;
+      mats.steelPolished.color.lerpColors(AGE.polishNew, AGE.polishOld, age);
+      mats.steelPolished.roughness = 0.07 + 0.2 * age;
+      mats.gilt.color.lerpColors(AGE.giltNew, AGE.giltOld, age);
+      // enamel: wet → bone while firing, then bone → aged in the epilogue
+      const boneT = firing ? smoothstep(0, 0.9, q3) : p < 0.345 ? 0 : 1;
+      tmpC.lerpColors(AGE.wet, AGE.bone, boneT).lerp(AGE.aged, age);
+      mats.enamel.color.copy(tmpC);
+      mats.sapphire.roughness = 0.02 + 0.5 * age;
+      mats.sapphire.envMapIntensity = 1.8 - 0.4 * age;
+
+      // the room warms with the years
+      key.color.setHex(inEpi ? 0xffd9ae : 0xffe7c4);
+      hemi.color.setHex(inEpi ? 0xf3e6cf : 0xf6f0e4);
+      renderer.toneMappingExposure = 1.02 - 0.04 * age;
+
+      applyCamera(p, camera.aspect || 1);
+    },
+    fly() {},
+    dispose() {
+      removeEventListener('resize', measure);
+      scene.remove(key, fill, hemi, fire, root);
+      root.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+      benchTex.dispose();
+      blobTexA.dispose();
+      blobTexB.dispose();
+      scratch.dispose();
+      watch.dispose();
+      env.dispose?.();
+      matBag.dispose();
+    },
+  };
+}

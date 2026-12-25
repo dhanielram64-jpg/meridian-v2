@@ -1,0 +1,230 @@
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import gsap from 'gsap';
+import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START } from '../config/showcase.js';
+import { applyTheme, lerpTheme, THEMES } from '../core/theme.js';
+import { clamp, smoothstep } from '../core/motion.js';
+
+const pad3 = (n) => String(Math.round(n)).padStart(3, '0');
+
+// DOM-side director for the Showcase story: chapters, themes, HUD, rail, intertitle.
+export function createShowcaseStory({ scroll, onProgress }) {
+  const root = document.querySelector('.view--showcase');
+  const story = root?.querySelector('.story');
+  const intertitle = root?.querySelector('.intertitle');
+  const hud = root?.querySelector('.hud');
+  const rail = root?.querySelector('.rail');
+  const chapters = new Map();
+  root?.querySelectorAll('.chapter').forEach((el) => chapters.set(el.dataset.chapter, el));
+  const railBtns = rail ? [...rail.querySelectorAll('[data-model-go]')] : [];
+  const hudNum = hud?.querySelector('[data-hud-num]');
+  const hudName = hud?.querySelector('[data-hud-name]');
+  const hudReadout = hud?.querySelector('[data-hud-readout]');
+  const html = document.documentElement;
+  let trigger = null;
+  let enabled = false;
+  let lastChapter = null;
+  let lastModel = -1;
+  let lastTheme = '';
+  let lastIt = '';
+  let lastReadout = '';
+
+  function activeChapterAt(p) {
+    if (p < INTRO_END) return 'intro';
+    if (p >= FINALE_START) return 'finale';
+    for (let i = 0; i < MODELS.length; i++) {
+      for (let c = 0; c < 4; c++) {
+        const [a, b] = chapterRange(i, c);
+        if (p >= a && p < b) return `${MODELS[i].id}-${c + 1}`;
+      }
+    }
+    return null;
+  }
+
+  function modelAt(p) {
+    for (let i = 0; i < MODELS.length; i++) {
+      if (p >= MODELS[i].start && p < MODELS[i].end) return i;
+    }
+    for (const t of TURNS) {
+      if (p >= t.start && p < t.end) return p < (t.start + t.end) / 2 ? t.from : t.to;
+    }
+    if (p >= FINALE_START) return -1; // finale: all together
+    return 0;
+  }
+
+  function setChapter(id) {
+    if (id === lastChapter) return;
+    for (const [key, el] of chapters) {
+      const on = key === id;
+      el.classList.toggle('is-active', on);
+      el.setAttribute('aria-hidden', on ? 'false' : 'true');
+    }
+    lastChapter = id;
+  }
+
+  function setThemeFor(p) {
+    let key = 'origin';
+    let mixB = null;
+    if (p >= FINALE_START) key = 'finale';
+    else {
+      for (const t of TURNS) {
+        if (p >= t.start && p < t.end) {
+          const k = (p - t.start) / (t.end - t.start);
+          mixB = [MODELS[t.from].theme, MODELS[t.to].theme, smoothstep(0.1, 0.9, k)];
+          break;
+        }
+      }
+      if (!mixB) {
+        const i = modelAt(p);
+        key = i >= 0 ? MODELS[i].theme : 'origin';
+      }
+    }
+    const sig = mixB ? `mix:${mixB[0]}:${mixB[1]}:${mixB[2].toFixed(3)}` : key;
+    if (sig === lastTheme) return;
+    lastTheme = sig;
+    if (mixB) lerpTheme(mixB[0], mixB[1], mixB[2]);
+    else applyTheme(key);
+  }
+
+  function setIntertitle(p) {
+    for (let i = 0; i < TURNS.length; i++) {
+      const t = TURNS[i];
+      if (p >= t.start && p < t.end) {
+        const k = (p - t.start) / (t.end - t.start);
+        const next = MODELS[t.to];
+        const sig = `turn${i}`;
+        if (sig !== lastIt) {
+          lastIt = sig;
+          intertitle.querySelector('.it-kicker').textContent = `${next.num} / 05`;
+          intertitle.querySelector('.it-name').textContent = next.name.toUpperCase();
+          intertitle.querySelector('.it-line').textContent = t.line;
+        }
+        const op = smoothstep(0.02, 0.08, k) * (1 - smoothstep(0.92, 0.98, k)); // full strength across the whole turn
+        intertitle.style.opacity = op.toFixed(3);
+        intertitle.style.setProperty('--it', k.toFixed(3));
+        intertitle.classList.toggle('is-on', op > 0.01);
+        return;
+      }
+    }
+    if (lastIt !== '') {
+      lastIt = '';
+      intertitle.style.opacity = '0';
+      intertitle.classList.remove('is-on');
+    }
+  }
+
+  function setHud(p, chapterId, modelIdx) {
+    const m = modelIdx >= 0 ? MODELS[modelIdx] : null;
+    if (hud) {
+      hud.classList.toggle('is-hidden', !m || chapterId === 'intro' || chapterId === 'finale');
+      if (m) {
+        if (hudNum) hudNum.textContent = m.num;
+        if (hudName) hudName.textContent = m.name.toUpperCase();
+      }
+      // readout: only chapters that declare one
+      let text = '';
+      const el = chapterId ? chapters.get(chapterId)?.querySelector('[data-readout]') : null;
+      if (el && modelIdx >= 0) {
+        const raw = el.dataset.readout;
+        const [a, b] = chapterId ? chapterRange(modelIdx, Number(el.dataset.ch) - 1) : [0, 1];
+        const q = clamp((p - a) / (b - a));
+        if (raw === 'BEZEL') text = `BEZEL ${pad3(120 * q)}°`;
+        else if (raw === 'DEPTH') text = `DEPTH ${(300 * q).toFixed(1).padStart(5, '0')} M`;
+        else if (raw === 'LUNAR') text = `LUNAR CYCLE ${(29.5 * (1 - q)).toFixed(1).padStart(4, '0')} / 29.5 D`;
+        else if (raw === 'CHRONO') {
+          const sec = modelIdx === 3 && chapterId === 'split-4' ? 30.0 * Math.sin(Math.PI * clamp((p - a) / (b - a))) * 0.0 + 30 * (modelIdx === 3 ? clamp((p - a) / (b - a)) : 0) : 0;
+          const s = Math.min(30 * 60, Math.round(sec * 10)) / 10;
+          text = `CHRONO ${pad3(Math.floor(s / 60))}:${String(Math.floor(s % 60)).padStart(2, '0')}.${Math.floor((s * 10) % 10)}`;
+        } else text = raw;
+      }
+      if (hudReadout && text !== lastReadout) {
+        lastReadout = text;
+        hudReadout.textContent = text;
+        hudReadout.classList.toggle('is-on', !!text);
+      }
+    }
+    if (rail) {
+      const hide = !m || chapterId === 'intro' || chapterId === 'finale';
+      rail.classList.toggle('is-hidden', hide);
+      railBtns.forEach((b, i) => {
+        const on = i === modelIdx && !hide;
+        b.classList.toggle('is-active', on);
+        if (on) b.setAttribute('aria-current', 'true');
+        else b.removeAttribute('aria-current');
+      });
+    }
+  }
+
+  function onUpdate(self) {
+    const p = clamp(self.progress);
+    const modelIdx = modelAt(p);
+    const chapterId = activeChapterAt(p);
+    setChapter(chapterId);
+    setThemeFor(p);
+    setIntertitle(p);
+    setHud(p, chapterId, modelIdx);
+    onProgress?.(p);
+  }
+
+  function scrollToModel(i) {
+    if (!story) return;
+    const p = MODELS[i].start + 0.002;
+    const top = story.offsetTop + p * (story.offsetHeight - window.innerHeight);
+    if (scroll.reduced) window.scrollTo({ top });
+    else
+      scroll.scrollTo(top, {
+        duration: 1.0,
+        easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+      });
+  }
+
+  railBtns.forEach((b) => b.addEventListener('click', () => scrollToModel(Number(b.dataset.modelGo))));
+  if (rail) {
+    // drag / swipe rail: snap one model per 1/5 of rail width
+    let sx = 0, sw = 1, startIdx = 0, dragging = false, moved = false;
+    rail.addEventListener('pointerdown', (e) => {
+      dragging = true; moved = false; sx = e.clientX; sw = rail.getBoundingClientRect().width;
+      startIdx = Math.max(0, railBtns.findIndex((b) => b.classList.contains('is-active')));
+      rail.setPointerCapture?.(e.pointerId);
+    });
+    rail.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - sx;
+      if (Math.abs(dx) > 10) moved = true;
+    });
+    const end = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      if (!moved) return;
+      const dx = e.clientX - sx;
+      const steps = Math.round((-dx / sw) * railBtns.length) || Math.sign(-dx) || 0;
+      const target = clamp(startIdx + steps, 0, MODELS.length - 1);
+      scrollToModel(target);
+    };
+    rail.addEventListener('pointerup', end);
+    rail.addEventListener('pointercancel', () => { dragging = false; });
+  }
+
+  function enable() {
+    if (enabled) return;
+    enabled = true;
+    lastChapter = null; lastModel = -1; lastTheme = ''; lastIt = ''; lastReadout = '';
+    trigger = ScrollTrigger.create({
+      trigger: story,
+      start: 'top top',
+      end: 'bottom bottom',
+      scrub: scroll.reduced ? true : 0.5,
+      onUpdate,
+      onRefresh: onUpdate,
+    });
+    onUpdate(trigger);
+    requestAnimationFrame(() => ScrollTrigger.refresh());
+  }
+  function disable() {
+    if (!enabled) return;
+    enabled = false;
+    trigger?.kill();
+    trigger = null;
+  }
+
+  return { enable, disable, scrollToModel, setProgress(p) { onProgress?.(clamp(p)); }, get progress() { return trigger ? clamp(trigger.progress) : 0; } };
+}

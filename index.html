@@ -1,0 +1,685 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>MERIDIAN — Five Ways to Keep Time</title>
+    <meta name="description" content="Five mechanical watches, one scroll. Move between Origin, Depth, Orbit, Split and Veil as each one dissolves into particles and becomes the next. No battery. No app. No notifications." />
+    <meta name="theme-color" content="#F1EFE9" />
+    <meta property="og:title" content="MERIDIAN — Five Ways to Keep Time" />
+    <meta property="og:description" content="One house. Five ways to keep time." />
+    <meta property="og:type" content="website" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/Archivo[wdth,wght].woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/IBMPlexMono-400.woff2" crossorigin />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>document.documentElement.classList.add('js');</script>
+  </head>
+  <body id="top" data-view="showcase">
+    <a class="skip" href="#page-layer">Skip to the story</a>
+    <canvas id="gl" class="stage" aria-hidden="true"></canvas>
+    <div class="coda-veil" id="coda-veil" aria-hidden="true"></div>
+    <div class="poster" aria-hidden="true">
+      <svg class="poster-svg" viewBox="0 0 640 760" role="presentation" aria-hidden="true" focusable="false">
+      <circle cx="320" cy="360" r="280"/><circle cx="320" cy="360" r="262"/><circle cx="320" cy="360" r="236"/>
+      <line x1="320.0" y1="160.0" x2="320.0" y2="124.0" class="t12"/>
+      <line x1="342.6" y1="145.2" x2="344.7" y2="125.3"/>
+      <line x1="364.9" y1="148.7" x2="369.1" y2="129.2"/>
+      <line x1="386.7" y1="154.6" x2="392.9" y2="135.6"/>
+      <line x1="407.9" y1="162.7" x2="416.0" y2="144.4"/>
+      <line x1="420.0" y1="186.8" x2="438.0" y2="155.6"/>
+      <line x1="447.0" y1="185.3" x2="458.7" y2="169.1"/>
+      <line x1="464.5" y1="199.5" x2="477.9" y2="184.6"/>
+      <line x1="480.5" y1="215.5" x2="495.4" y2="202.1"/>
+      <line x1="494.7" y1="233.0" x2="510.9" y2="221.3"/>
+      <line x1="493.2" y1="260.0" x2="524.4" y2="242.0"/>
+      <line x1="517.3" y1="272.1" x2="535.6" y2="264.0"/>
+      <line x1="525.4" y1="293.3" x2="544.4" y2="287.1"/>
+      <line x1="531.3" y1="315.1" x2="550.8" y2="310.9"/>
+      <line x1="534.8" y1="337.4" x2="554.7" y2="335.3"/>
+      <line x1="520.0" y1="360.0" x2="556.0" y2="360.0"/>
+      <line x1="534.8" y1="382.6" x2="554.7" y2="384.7"/>
+      <line x1="531.3" y1="404.9" x2="550.8" y2="409.1"/>
+      <line x1="525.4" y1="426.7" x2="544.4" y2="432.9"/>
+      <line x1="517.3" y1="447.9" x2="535.6" y2="456.0"/>
+      <line x1="493.2" y1="460.0" x2="524.4" y2="478.0"/>
+      <line x1="494.7" y1="487.0" x2="510.9" y2="498.7"/>
+      <line x1="480.5" y1="504.5" x2="495.4" y2="517.9"/>
+      <line x1="464.5" y1="520.5" x2="477.9" y2="535.4"/>
+      <line x1="447.0" y1="534.7" x2="458.7" y2="550.9"/>
+      <line x1="420.0" y1="533.2" x2="438.0" y2="564.4"/>
+      <line x1="407.9" y1="557.3" x2="416.0" y2="575.6"/>
+      <line x1="386.7" y1="565.4" x2="392.9" y2="584.4"/>
+      <line x1="364.9" y1="571.3" x2="369.1" y2="590.8"/>
+      <line x1="342.6" y1="574.8" x2="344.7" y2="594.7"/>
+      <line x1="320.0" y1="560.0" x2="320.0" y2="596.0"/>
+      <line x1="297.4" y1="574.8" x2="295.3" y2="594.7"/>
+      <line x1="275.1" y1="571.3" x2="270.9" y2="590.8"/>
+      <line x1="253.3" y1="565.4" x2="247.1" y2="584.4"/>
+      <line x1="232.1" y1="557.3" x2="224.0" y2="575.6"/>
+      <line x1="220.0" y1="533.2" x2="202.0" y2="564.4"/>
+      <line x1="193.0" y1="534.7" x2="181.3" y2="550.9"/>
+      <line x1="175.5" y1="520.5" x2="162.1" y2="535.4"/>
+      <line x1="159.5" y1="504.5" x2="144.6" y2="517.9"/>
+      <line x1="145.3" y1="487.0" x2="129.1" y2="498.7"/>
+      <line x1="146.8" y1="460.0" x2="115.6" y2="478.0"/>
+      <line x1="122.7" y1="447.9" x2="104.4" y2="456.0"/>
+      <line x1="114.6" y1="426.7" x2="95.6" y2="432.9"/>
+      <line x1="108.7" y1="404.9" x2="89.2" y2="409.1"/>
+      <line x1="105.2" y1="382.6" x2="85.3" y2="384.7"/>
+      <line x1="120.0" y1="360.0" x2="84.0" y2="360.0"/>
+      <line x1="105.2" y1="337.4" x2="85.3" y2="335.3"/>
+      <line x1="108.7" y1="315.1" x2="89.2" y2="310.9"/>
+      <line x1="114.6" y1="293.3" x2="95.6" y2="287.1"/>
+      <line x1="122.7" y1="272.1" x2="104.4" y2="264.0"/>
+      <line x1="146.8" y1="260.0" x2="115.6" y2="242.0"/>
+      <line x1="145.3" y1="233.0" x2="129.1" y2="221.3"/>
+      <line x1="159.5" y1="215.5" x2="144.6" y2="202.1"/>
+      <line x1="175.5" y1="199.5" x2="162.1" y2="184.6"/>
+      <line x1="193.0" y1="185.3" x2="181.3" y2="169.1"/>
+      <line x1="220.0" y1="186.8" x2="202.0" y2="155.6"/>
+      <line x1="232.1" y1="162.7" x2="224.0" y2="144.4"/>
+      <line x1="253.3" y1="154.6" x2="247.1" y2="135.6"/>
+      <line x1="275.1" y1="148.7" x2="270.9" y2="129.2"/>
+      <line x1="297.4" y1="145.2" x2="295.3" y2="125.3"/>
+      <circle cx="320" cy="360" r="200"/>
+      <line x1="320.0" y1="164.0" x2="320.0" y2="200.0" stroke-width="10" class="idx"/>
+      <line x1="418.0" y1="190.3" x2="400.0" y2="221.4" stroke-width="6" class="idx"/>
+      <line x1="489.7" y1="262.0" x2="458.6" y2="280.0" stroke-width="6" class="idx"/>
+      <line x1="516.0" y1="360.0" x2="480.0" y2="360.0" stroke-width="10" class="idx"/>
+      <line x1="489.7" y1="458.0" x2="458.6" y2="440.0" stroke-width="6" class="idx"/>
+      <line x1="418.0" y1="529.7" x2="400.0" y2="498.6" stroke-width="6" class="idx"/>
+      <line x1="320.0" y1="556.0" x2="320.0" y2="520.0" stroke-width="10" class="idx"/>
+      <line x1="222.0" y1="529.7" x2="240.0" y2="498.6" stroke-width="6" class="idx"/>
+      <line x1="150.3" y1="458.0" x2="181.4" y2="440.0" stroke-width="6" class="idx"/>
+      <line x1="124.0" y1="360.0" x2="160.0" y2="360.0" stroke-width="10" class="idx"/>
+      <line x1="150.3" y1="262.0" x2="181.4" y2="280.0" stroke-width="6" class="idx"/>
+      <line x1="222.0" y1="190.3" x2="240.0" y2="221.4" stroke-width="6" class="idx"/>
+      <circle cx="320" cy="510" r="48"/>
+      <line x1="320.0" y1="470.0" x2="320.0" y2="462.0" stroke-width="0.8"/>
+      <line x1="324.6" y1="466.2" x2="325.0" y2="462.3" stroke-width="0.8"/>
+      <line x1="329.1" y1="467.0" x2="330.0" y2="463.0" stroke-width="0.8"/>
+      <line x1="333.6" y1="468.2" x2="334.8" y2="464.3" stroke-width="0.8"/>
+      <line x1="337.9" y1="469.8" x2="339.5" y2="466.1" stroke-width="0.8"/>
+      <line x1="340.0" y1="475.4" x2="344.0" y2="468.4" stroke-width="0.8"/>
+      <line x1="345.9" y1="474.4" x2="348.2" y2="471.2" stroke-width="0.8"/>
+      <line x1="349.4" y1="477.3" x2="352.1" y2="474.3" stroke-width="0.8"/>
+      <line x1="352.7" y1="480.6" x2="355.7" y2="477.9" stroke-width="0.8"/>
+      <line x1="355.6" y1="484.1" x2="358.8" y2="481.8" stroke-width="0.8"/>
+      <line x1="354.6" y1="490.0" x2="361.6" y2="486.0" stroke-width="0.8"/>
+      <line x1="360.2" y1="492.1" x2="363.9" y2="490.5" stroke-width="0.8"/>
+      <line x1="361.8" y1="496.4" x2="365.7" y2="495.2" stroke-width="0.8"/>
+      <line x1="363.0" y1="500.9" x2="367.0" y2="500.0" stroke-width="0.8"/>
+      <line x1="363.8" y1="505.4" x2="367.7" y2="505.0" stroke-width="0.8"/>
+      <line x1="360.0" y1="510.0" x2="368.0" y2="510.0" stroke-width="0.8"/>
+      <line x1="363.8" y1="514.6" x2="367.7" y2="515.0" stroke-width="0.8"/>
+      <line x1="363.0" y1="519.1" x2="367.0" y2="520.0" stroke-width="0.8"/>
+      <line x1="361.8" y1="523.6" x2="365.7" y2="524.8" stroke-width="0.8"/>
+      <line x1="360.2" y1="527.9" x2="363.9" y2="529.5" stroke-width="0.8"/>
+      <line x1="354.6" y1="530.0" x2="361.6" y2="534.0" stroke-width="0.8"/>
+      <line x1="355.6" y1="535.9" x2="358.8" y2="538.2" stroke-width="0.8"/>
+      <line x1="352.7" y1="539.4" x2="355.7" y2="542.1" stroke-width="0.8"/>
+      <line x1="349.4" y1="542.7" x2="352.1" y2="545.7" stroke-width="0.8"/>
+      <line x1="345.9" y1="545.6" x2="348.2" y2="548.8" stroke-width="0.8"/>
+      <line x1="340.0" y1="544.6" x2="344.0" y2="551.6" stroke-width="0.8"/>
+      <line x1="337.9" y1="550.2" x2="339.5" y2="553.9" stroke-width="0.8"/>
+      <line x1="333.6" y1="551.8" x2="334.8" y2="555.7" stroke-width="0.8"/>
+      <line x1="329.1" y1="553.0" x2="330.0" y2="557.0" stroke-width="0.8"/>
+      <line x1="324.6" y1="553.8" x2="325.0" y2="557.7" stroke-width="0.8"/>
+      <line x1="320.0" y1="550.0" x2="320.0" y2="558.0" stroke-width="0.8"/>
+      <line x1="315.4" y1="553.8" x2="315.0" y2="557.7" stroke-width="0.8"/>
+      <line x1="310.9" y1="553.0" x2="310.0" y2="557.0" stroke-width="0.8"/>
+      <line x1="306.4" y1="551.8" x2="305.2" y2="555.7" stroke-width="0.8"/>
+      <line x1="302.1" y1="550.2" x2="300.5" y2="553.9" stroke-width="0.8"/>
+      <line x1="300.0" y1="544.6" x2="296.0" y2="551.6" stroke-width="0.8"/>
+      <line x1="294.1" y1="545.6" x2="291.8" y2="548.8" stroke-width="0.8"/>
+      <line x1="290.6" y1="542.7" x2="287.9" y2="545.7" stroke-width="0.8"/>
+      <line x1="287.3" y1="539.4" x2="284.3" y2="542.1" stroke-width="0.8"/>
+      <line x1="284.4" y1="535.9" x2="281.2" y2="538.2" stroke-width="0.8"/>
+      <line x1="285.4" y1="530.0" x2="278.4" y2="534.0" stroke-width="0.8"/>
+      <line x1="279.8" y1="527.9" x2="276.1" y2="529.5" stroke-width="0.8"/>
+      <line x1="278.2" y1="523.6" x2="274.3" y2="524.8" stroke-width="0.8"/>
+      <line x1="277.0" y1="519.1" x2="273.0" y2="520.0" stroke-width="0.8"/>
+      <line x1="276.2" y1="514.6" x2="272.3" y2="515.0" stroke-width="0.8"/>
+      <line x1="280.0" y1="510.0" x2="272.0" y2="510.0" stroke-width="0.8"/>
+      <line x1="276.2" y1="505.4" x2="272.3" y2="505.0" stroke-width="0.8"/>
+      <line x1="277.0" y1="500.9" x2="273.0" y2="500.0" stroke-width="0.8"/>
+      <line x1="278.2" y1="496.4" x2="274.3" y2="495.2" stroke-width="0.8"/>
+      <line x1="279.8" y1="492.1" x2="276.1" y2="490.5" stroke-width="0.8"/>
+      <line x1="285.4" y1="490.0" x2="278.4" y2="486.0" stroke-width="0.8"/>
+      <line x1="284.4" y1="484.1" x2="281.2" y2="481.8" stroke-width="0.8"/>
+      <line x1="287.3" y1="480.6" x2="284.3" y2="477.9" stroke-width="0.8"/>
+      <line x1="290.6" y1="477.3" x2="287.9" y2="474.3" stroke-width="0.8"/>
+      <line x1="294.1" y1="474.4" x2="291.8" y2="471.2" stroke-width="0.8"/>
+      <line x1="300.0" y1="475.4" x2="296.0" y2="468.4" stroke-width="0.8"/>
+      <line x1="302.1" y1="469.8" x2="300.5" y2="466.1" stroke-width="0.8"/>
+      <line x1="306.4" y1="468.2" x2="305.2" y2="464.3" stroke-width="0.8"/>
+      <line x1="310.9" y1="467.0" x2="310.0" y2="463.0" stroke-width="0.8"/>
+      <line x1="315.4" y1="466.2" x2="315.0" y2="462.3" stroke-width="0.8"/>
+      <line x1="320" y1="520" x2="320" y2="476" stroke="#C8A061" stroke-width="1.6"/>
+      <line x1="320" y1="360" x2="221.1" y2="292.0" stroke-width="7" stroke-linecap="round"/>
+      <line x1="320" y1="360" x2="469.7" y2="251.3" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="320" cy="360" r="7" fill="#EDE6D6" stroke="none" opacity="0.7"/>
+      <rect x="194" y="30" width="44" height="86" rx="14"/>
+      <rect x="402" y="30" width="44" height="86" rx="14"/>
+      <rect x="194" y="604" width="44" height="86" rx="14"/>
+      <rect x="402" y="604" width="44" height="86" rx="14"/>
+      <rect x="602" y="340" width="40" height="40" rx="8"/>
+      <line x1="608" y1="340" x2="608" y2="380" stroke-width="1"/>
+      <line x1="614" y1="340" x2="614" y2="380" stroke-width="1"/>
+      <line x1="620" y1="340" x2="620" y2="380" stroke-width="1"/>
+      <line x1="626" y1="340" x2="626" y2="380" stroke-width="1"/>
+      <line x1="632" y1="340" x2="632" y2="380" stroke-width="1"/>
+      <line x1="638" y1="340" x2="638" y2="380" stroke-width="1"/>
+      <line x1="320" y1="10" x2="320" y2="730" stroke-dasharray="2 8"/>
+      <line x1="10" y1="360" x2="630" y2="360" stroke-dasharray="2 8"/>
+      <text x="40" y="46" class="p-label">MERIDIAN 01</text>
+      <text x="40" y="722" class="p-label">CAL. M-01 · 21,600 VPH</text>
+      <text x="600" y="722" class="p-label" text-anchor="end">SCALE 1:1</text>
+    </svg>
+    </div>
+    <div class="grain" aria-hidden="true"></div>
+
+    <header class="site-head">
+      <a class="wordmark" href="/" data-link>MERIDIAN<span class="wordmark-tag">FIVE</span></a>
+      <nav class="head-nav" aria-label="Primary">
+        <a href="/" data-nav="showcase">Showcase</a>
+        <a href="/studio" data-nav="studio">Studio</a>
+        <a href="/atelier" data-nav="atelier">Atelier</a>
+      </nav>
+      <div class="head-actions">
+        <button class="tray-btn" type="button" data-open-tray>Tray (<span data-tray-count>0</span>)</button>
+        <button class="index-btn" type="button" aria-expanded="false" aria-controls="index-overlay" data-open-index>Index</button>
+      </div>
+    </header>
+
+    <div id="index-overlay" class="index-overlay" role="dialog" aria-modal="true" aria-labelledby="index-title" hidden>
+      <div class="index-top">
+        <p class="mono index-title" id="index-title">Index — MERIDIAN</p>
+        <button type="button" class="index-close" data-close-index>Close ×</button>
+      </div>
+      <nav class="index-pages" aria-label="Pages">
+        <a href="/" data-nav="showcase">Showcase</a>
+        <a href="/studio" data-nav="studio">Studio</a>
+        <a href="/atelier" data-nav="atelier">Atelier</a>
+      </nav>
+      <div class="index-models" data-overlay-models hidden>
+        <p class="mono kicker">The five</p>
+        <div class="index-model-list">
+          <button type="button" data-model-jump="0">01 Origin</button>
+          <button type="button" data-model-jump="1">02 Depth</button>
+          <button type="button" data-model-jump="2">03 Orbit</button>
+          <button type="button" data-model-jump="3">04 Split</button>
+          <button type="button" data-model-jump="4">05 Veil</button>
+        </div>
+      </div>
+      <button class="tray-btn index-tray" type="button" data-open-tray>Tray (<span data-tray-count>0</span>)</button>
+    </div>
+
+    <main id="page-layer" class="page-layer" tabindex="-1">
+      <section class="view view--showcase" data-view="showcase" aria-labelledby="showcase-title">
+        <div class="story" data-story>
+          <div class="story-stage">
+            <div class="chapters">
+              <article class="chapter chapter--intro" data-chapter="intro" data-layout="center">
+                <div class="ch-text">
+                  <p class="kicker">MERIDIAN — FIVE PIECES · ONE HOUSE</p>
+                  <h1 id="showcase-title" class="ch-h" tabindex="-1">Time, without the noise.</h1>
+                  <p class="sub">Five mechanical watches. No battery, no app, no notifications. Scroll to move between them — or swipe the index to choose one.</p>
+                  <p class="cue mono">Scroll to enter the vitrine ↓</p>
+                  <p class="strip mono" aria-hidden="true">01 Origin · 02 Depth · 03 Orbit · 04 Split · 05 Veil</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="origin-1" data-model="origin" data-ch="1" data-layout="left">
+                <span class="ch-num" aria-hidden="true">01</span>
+                <div class="ch-text">
+                  <p class="kicker">01 — ORIGIN</p>
+                  <h2 class="ch-h">Forty-two millimetres of quiet.</h2>
+                  <p class="ch-body">One billet of 316L steel, pressed nine times and brushed in a single direction. Nothing on it is there for show.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="origin-2" data-model="origin" data-ch="2" data-layout="center">
+                <span class="ch-num" aria-hidden="true">02</span>
+                <div class="ch-text">
+                  <p class="kicker">ORIGIN · FIRED ENAMEL</p>
+                  <h2 class="ch-h">Nothing on it needs to glow.</h2>
+                  <p class="ch-body">Grand feu enamel fired three times, twelve applied indices, and a seconds hand that steps six times a second — not for show, but because that is how an escapement breathes.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="origin-3" data-model="origin" data-ch="3" data-layout="right">
+                <span class="ch-num" aria-hidden="true">03</span>
+                <div class="ch-text">
+                  <p class="kicker">ORIGIN · CALIBRE M-01</p>
+                  <h2 class="ch-h">Open the back and the argument ends.</h2>
+                  <p class="ch-body">Twenty-one jewels, fourteen bridges, one balance wheel swinging six times a second. Two hundred and fourteen parts that only know how to keep going.</p>
+                  <p class="ch-readout mono" data-readout="21 JEWELS · 21,600 VPH · 42H · 214 PARTS" data-ch="3">21 JEWELS · 21,600 VPH · 42H · 214 PARTS</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="origin-4" data-model="origin" data-ch="4" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">04</span>
+                <div class="ch-text">
+                  <p class="kicker">ORIGIN · VEGETABLE-TANNED LEATHER</p>
+                  <h2 class="ch-h">It starts the colour of honey.</h2>
+                  <p class="ch-body">One hide, saddle-stitched with two needles and one thread. It ends the colour of every day you wore it.</p>
+                  <p class="ch-teaser mono">NEXT — 02 DEPTH ↓</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="depth-1" data-model="depth" data-ch="1" data-layout="left">
+                <span class="ch-num" aria-hidden="true">01</span>
+                <div class="ch-text">
+                  <p class="kicker">02 — DEPTH</p>
+                  <h2 class="ch-h">Three hundred metres is a promise, not a feature.</h2>
+                  <p class="ch-body">A 44 mm steel case rated to 300 metres, with a unidirectional bezel that clicks in one direction and refuses politely in the other.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="depth-2" data-model="depth" data-ch="2" data-layout="right">
+                <span class="ch-num" aria-hidden="true">02</span>
+                <div class="ch-text">
+                  <p class="kicker">DEPTH · CERAMIC BEZEL</p>
+                  <h2 class="ch-h">Sixty clicks. One way only.</h2>
+                  <p class="ch-body">A ceramic insert on a steel ratchet, machined to sixty positions. Turn it and it never lets go of your time.</p>
+                  <p class="ch-readout mono" data-readout="BEZEL" data-ch="2">BEZEL</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="depth-3" data-model="depth" data-ch="3" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">03</span>
+                <div class="ch-text">
+                  <p class="kicker">DEPTH · LUMINOUS DIAL</p>
+                  <h2 class="ch-h">At 300 metres, light is a memory.</h2>
+                  <p class="ch-body">Luminous compound on the twelve indices and the hands, charged by one minute of daylight and good for the whole night — or the whole dive.</p>
+                  <p class="ch-readout mono" data-readout="LUME 100%" data-ch="3">LUME 100%</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="depth-4" data-model="depth" data-ch="4" data-layout="corner">
+                <span class="ch-num" aria-hidden="true">04</span>
+                <div class="ch-text">
+                  <p class="kicker">DEPTH · DEPTH GAUGE</p>
+                  <h2 class="ch-h">A small hand that tells the truth.</h2>
+                  <p class="ch-body">A depth gauge at nine o&#x27;clock, rated to 300 metres. It does not need charging. It does not lose signal. Neither do you.</p>
+                  <p class="ch-readout mono" data-readout="DEPTH" data-ch="4">DEPTH</p>
+                  <p class="ch-teaser mono">NEXT — 03 ORBIT ↓</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="orbit-1" data-model="orbit" data-ch="1" data-layout="center">
+                <span class="ch-num" aria-hidden="true">01</span>
+                <div class="ch-text">
+                  <p class="kicker">03 — ORBIT</p>
+                  <h2 class="ch-h">The sky, scaled down to a wrist.</h2>
+                  <p class="ch-body">A moonphase aperture that follows the real lunar month to within one day every one hundred and twenty-two years.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="orbit-2" data-model="orbit" data-ch="2" data-layout="right">
+                <span class="ch-num" aria-hidden="true">02</span>
+                <div class="ch-text">
+                  <p class="kicker">ORBIT · THE DIAL</p>
+                  <h2 class="ch-h">A dark dial with room for the night.</h2>
+                  <p class="ch-body">Midnight lacquer, applied silver indices, two hands, and one small moon that crosses the aperture once every twenty-nine days, twelve hours and forty-four minutes.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="orbit-3" data-model="orbit" data-ch="3" data-layout="left">
+                <span class="ch-num" aria-hidden="true">03</span>
+                <div class="ch-text">
+                  <p class="kicker">ORBIT · THE MECHANISM</p>
+                  <h2 class="ch-h">Every month, the moon has to count.</h2>
+                  <p class="ch-body">A fifty-nine-tooth cam under the dial advances once a day. When a month runs short, the cam carries the error into the next month — by design.</p>
+                  <p class="ch-readout mono" data-readout="LUNAR" data-ch="3">LUNAR</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="orbit-4" data-model="orbit" data-ch="4" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">04</span>
+                <div class="ch-text">
+                  <p class="kicker">ORBIT · THE APERTURE</p>
+                  <h2 class="ch-h">A watch that makes you look up.</h2>
+                  <p class="ch-body">At night the aperture matches the sky above you to within a day. Wear it for a month and you stop needing to check.</p>
+                  <p class="ch-teaser mono">NEXT — 04 SPLIT ↓</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="split-1" data-model="split" data-ch="1" data-layout="left">
+                <span class="ch-num" aria-hidden="true">01</span>
+                <div class="ch-text">
+                  <p class="kicker">04 — SPLIT</p>
+                  <h2 class="ch-h">A machine for measuring moments.</h2>
+                  <p class="ch-body">A manual column-wheel chronograph: two pushers, two registers, one sweeping hand that can start, stop and return to zero as many times as you ask.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="split-2" data-model="split" data-ch="2" data-layout="corner">
+                <span class="ch-num" aria-hidden="true">02</span>
+                <div class="ch-text">
+                  <p class="kicker">SPLIT · THE PUSHER</p>
+                  <h2 class="ch-h">One push turns everything.</h2>
+                  <p class="ch-body">Press the upper pusher and a column wheel rotates through sixty degrees. The click you feel is not a spring — it is precision.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="split-3" data-model="split" data-ch="3" data-layout="right">
+                <span class="ch-num" aria-hidden="true">03</span>
+                <div class="ch-text">
+                  <p class="kicker">SPLIT · THE COLUMN WHEEL</p>
+                  <h2 class="ch-h">The brain of the chronograph.</h2>
+                  <p class="ch-body">Eight columns of polished steel decide who moves and who waits. No lever drags, no wheel touches. It is a traffic light made of brass.</p>
+                  <p class="ch-readout mono" data-readout="CHRONO" data-ch="3">CHRONO</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="split-4" data-model="split" data-ch="4" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">04</span>
+                <div class="ch-text">
+                  <p class="kicker">SPLIT · THE COUNTERS</p>
+                  <h2 class="ch-h">Thirty minutes, counted to the beat.</h2>
+                  <p class="ch-body">The sweep hand measures each second down to a sixth; the thirty-minute counter remembers the rest. Stop the interval and both wait until you return to zero.</p>
+                  <p class="ch-readout mono" data-readout="CHRONO" data-ch="4">CHRONO</p>
+                  <p class="ch-teaser mono">NEXT — 05 VEIL ↓</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="veil-1" data-model="veil" data-ch="1" data-layout="center">
+                <span class="ch-num" aria-hidden="true">01</span>
+                <div class="ch-text">
+                  <p class="kicker">05 — VEIL</p>
+                  <h2 class="ch-h">We removed everything except the reason.</h2>
+                  <p class="ch-body">A skeletonised case, 5.8 mm thin. Bridges filed by hand to a curve, every wheel open to the light, nothing left to hide behind a dial.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="veil-2" data-model="veil" data-ch="2" data-layout="left">
+                <span class="ch-num" aria-hidden="true">02</span>
+                <div class="ch-text">
+                  <p class="kicker">VEIL · THE BRIDGES</p>
+                  <h2 class="ch-h">Taken from one slab, filed into arches.</h2>
+                  <p class="ch-body">Geneva stripes and bevelled edges by hand, until a bridge catches light like a horizon. There are seven, and no two are the same shape.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="veil-3" data-model="veil" data-ch="3" data-layout="right">
+                <span class="ch-num" aria-hidden="true">03</span>
+                <div class="ch-text">
+                  <p class="kicker">VEIL · THE ESCAPEMENT</p>
+                  <h2 class="ch-h">The beat you can see.</h2>
+                  <p class="ch-body">Seen from the front, the balance swings at three hertz — six beats a second, in an arc thinner than a hair. There is no caseback to open.</p>
+                  <p class="ch-readout mono" data-readout="3 HZ · 6 BEATS / S" data-ch="3">3 HZ · 6 BEATS / S</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="veil-4" data-model="veil" data-ch="4" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">04</span>
+                <div class="ch-text">
+                  <p class="kicker">VEIL · THE LIGHT</p>
+                  <h2 class="ch-h">A watch that lets the room in.</h2>
+                  <p class="ch-body">Without a dial, light passes straight through the calibre and out the other side. It changes with every room you walk into.</p>
+                  <p class="ch-teaser mono">ALL FIVE — TOGETHER ↓</p>
+                </div>
+              </article>
+              <article class="chapter chapter--finale" data-chapter="finale" data-layout="center">
+                <div class="ch-text">
+                  <p class="kicker">MERIDIAN — FIVE WAYS TO KEEP TIME</p>
+                  <h2 class="ch-h">One house. Five ways to keep time.</h2>
+                  <p class="sub">Every MERIDIAN is mechanical, serviceable, and built to be worn for fifty years. No battery. No app. No notifications.</p>
+                  <p class="cue mono">On the wrist ↓</p>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <section class="coda" data-coda aria-labelledby="coda-title">
+          <div class="coda-stage">
+            <div class="coda-poster" aria-hidden="true">
+              <svg viewBox="0 0 400 260" role="presentation" focusable="false">
+                <rect x="16" y="96" width="368" height="80" rx="40" fill="#1B1C1A"/>
+                <rect x="152" y="72" width="96" height="128" rx="16" fill="#1B1C1A"/>
+                <circle cx="200" cy="136" r="46" fill="#F1EFE9"/>
+                <circle cx="200" cy="136" r="46" fill="none" stroke="#1B1C1A" stroke-width="10"/>
+                <circle cx="200" cy="136" r="30" fill="none" stroke="#A87C3B" stroke-width="2"/>
+                <line x1="200" y1="136" x2="200" y2="108" stroke="#0D0E0C" stroke-width="4" stroke-linecap="round"/>
+                <line x1="200" y1="136" x2="221" y2="147" stroke="#0D0E0C" stroke-width="4" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="coda-beats">
+              <article class="coda-beat chapter" data-layout="left" data-beat="0">
+                <div class="ch-text">
+                  <p class="kicker">01 ORIGIN · ON THE WRIST</p>
+                  <h2 class="ch-h" id="coda-title">Precision, before it becomes one piece.</h2>
+                  <p class="ch-body">Case, enamel dial, calibre, strap — laid open in the air. Nothing hidden, nothing extra.</p>
+                </div>
+              </article>
+              <article class="coda-beat chapter" data-layout="left" data-beat="1">
+                <div class="ch-text">
+                  <p class="kicker">THE TRANSITION</p>
+                  <h2 class="ch-h">Then it becomes a watch.</h2>
+                  <p class="ch-body">Parts close into a case. The strap draws open. A wrist arrives — not a hand, just the place the watch was made for.</p>
+                </div>
+              </article>
+              <article class="coda-beat chapter" data-layout="left" data-beat="2">
+                <div class="ch-text">
+                  <p class="kicker">FIT</p>
+                  <h2 class="ch-h">It closes the way a good door does.</h2>
+                  <p class="ch-body">The strap bends around the wrist and the clasp meets its catch. A small pull, a soft click, and it sits where it will sit for the next fifty years.</p>
+                  <p class="ch-readout">21,600 VPH · 6 BEATS / S</p>
+                </div>
+              </article>
+              <article class="coda-beat chapter" data-layout="left" data-beat="3">
+                <div class="ch-text">
+                  <p class="kicker">THE WRIST</p>
+                  <h2 class="ch-h">Turn it to the light.</h2>
+                  <p class="ch-body">A slight turn of the wrist, and the crystal gives the room back as a thin bright line. This is how it is meant to be seen.</p>
+                </div>
+              </article>
+            </div>
+            <div class="coda-hud" aria-hidden="true">
+              <p class="mono coda-label">ON THE WRIST — 01 ORIGIN</p>
+              <p class="mono coda-readout">21,600 VPH · 6 BEATS / S</p>
+            </div>
+            <div class="coda-cta">
+              <a class="arrow-link" href="/studio" data-link>Make it yours in the studio →</a>
+              <a class="arrow-link" href="/atelier" data-link>Visit the bench →</a>
+              <a class="arrow-link back-top" href="#top">Replay from the top ↑</a>
+            </div>
+          </div>
+        </section>
+
+        <div class="intertitle" aria-hidden="true">
+          <p class="mono it-kicker"></p>
+          <p class="display it-name"></p>
+          <p class="it-line"></p>
+        </div>
+        <aside class="hud" aria-hidden="true">
+          <p class="mono hud-count"><span data-hud-num>01</span> / 05</p>
+          <p class="mono hud-name" data-hud-name>ORIGIN</p>
+          <p class="mono hud-readout" data-hud-readout></p>
+        </aside>
+        <nav class="rail is-hidden" aria-label="Models">
+          <button type="button" data-model-go="0" aria-label="Go to 01 Origin">01</button>
+          <button type="button" data-model-go="1" aria-label="Go to 02 Depth">02</button>
+          <button type="button" data-model-go="2" aria-label="Go to 03 Orbit">03</button>
+          <button type="button" data-model-go="3" aria-label="Go to 04 Split">04</button>
+          <button type="button" data-model-go="4" aria-label="Go to 05 Veil">05</button>
+        </nav>
+      </section>
+
+      <section class="view view--studio" data-view="studio" aria-labelledby="studio-title">
+        <div class="view-inner studio-inner">
+          <div class="hero hero--studio" data-layout="left">
+            <p class="kicker">THE STUDIO — 360° · MATERIALS · SPECS</p>
+            <h1 id="studio-title" class="display page-title" tabindex="-1">Make it yours.</h1>
+            <p class="sub">Choose a piece, turn it in your hand, and change what it is made of. Nothing here needs a form; the watch stays in view while you decide.</p>
+          </div>
+          <div class="studio-side">
+            <div class="studio-models" role="group" aria-label="Choose a piece" data-studio-models></div>
+            <div class="studio-panel" data-studio-panel></div>
+          </div>
+          <div class="studio-viewer" tabindex="0" role="application"
+            aria-label="3D watch viewer — drag or use the arrow keys to rotate" data-studio-drag>
+            <p class="mono studio-viewer-hint" aria-hidden="true">DRAG TO TURN · ARROW KEYS TO NUDGE</p>
+          </div>
+          <div class="studio-hotspots" data-studio-hotspots></div>
+          <div class="studio-card" data-studio-card hidden></div>
+          <p class="studio-fallback">This piece turns in three dimensions. Your browser has 3D switched off — every option below still applies, and the tray still works.</p>
+        </div>
+      </section>
+
+      <section class="view view--atelier" data-view="atelier" aria-labelledby="atelier-title">
+        <div class="story" data-atelier-story>
+          <div class="story-stage">
+            <p class="at-ghost display" aria-hidden="true" data-ghost-year></p>
+            <div class="chapters">
+              <article class="chapter chapter--intro" data-chapter="hero" data-layout="center">
+                <div class="ch-text">
+                  <p class="kicker">ATELIER — HOW IT IS MADE</p>
+                  <h1 id="atelier-title" class="ch-h" tabindex="-1">The bench.</h1>
+                  <p class="sub">Six steps between a line on paper and a watch that keeps time. Scroll to assemble one.</p>
+                  <p class="cue mono">Scroll to begin ↓</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="01" data-layout="left">
+                <span class="ch-num" aria-hidden="true">01</span>
+                <div class="ch-text">
+                  <p class="kicker">01 — THE SKETCH</p>
+                  <h2 class="ch-h">It begins as a line.</h2>
+                  <p class="ch-body">Before steel there is a drawing: forty-two millimetres across, twelve and a half thin, every curve chosen so the eye has nowhere to trip.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="02" data-layout="right">
+                <span class="ch-num" aria-hidden="true">02</span>
+                <div class="ch-text">
+                  <p class="kicker">02 — THE CASE</p>
+                  <h2 class="ch-h">Steel arrives as a billet.</h2>
+                  <p class="ch-body">One block of 316L, pressed nine times into shape, then brushed in a single direction — never across. Forty-two millimetres of quiet, taken from four hundred grams of noise.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="03" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">03</span>
+                <div class="ch-text">
+                  <p class="kicker">03 — THE DIAL</p>
+                  <h2 class="ch-h">Fired until it stops changing.</h2>
+                  <p class="ch-body">Enamel is laid wet on a copper blank and fired three times at eight hundred degrees. It comes out the colour of bone, and it will look the same in fifty years.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="04" data-layout="left">
+                <span class="ch-num" aria-hidden="true">04</span>
+                <div class="ch-text">
+                  <p class="kicker">04 — THE CALIBRE</p>
+                  <h2 class="ch-h">Two hundred and fourteen parts, one order.</h2>
+                  <p class="ch-body">Main plate, gear train, barrel, escapement, bridges, jewels, screws. Each has one place, and the order they arrive in matters. We build it twice: once to check, once to keep.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="05" data-layout="right">
+                <span class="ch-num" aria-hidden="true">05</span>
+                <div class="ch-text">
+                  <p class="kicker">05 — REGULATION</p>
+                  <h2 class="ch-h">Then we listen.</h2>
+                  <p class="ch-body">On the timing machine a movement shows its honesty: rate, amplitude, beat error. We turn the regulator until the numbers settle, then let it run for two weeks before the case is closed.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="06" data-layout="bottom">
+                <span class="ch-num" aria-hidden="true">06</span>
+                <div class="ch-text">
+                  <p class="kicker">06 — THE STRAP</p>
+                  <h2 class="ch-h">Finished by hand, then worn in by you.</h2>
+                  <p class="ch-body">One hide, cut so the grain runs the length of the wrist, saddle-stitched with two needles and one thread. The bench is done. The rest is yours.</p>
+                  <p class="ch-teaser mono">FIFTY YEARS LATER ↓</p>
+                </div>
+              </article>
+
+              <article class="chapter" data-chapter="e0" data-epi="0" data-layout="center">
+                <div class="ch-text">
+                  <p class="kicker">FIFTY YEARS ON — MERIDIAN 01</p>
+                  <h2 class="ch-h">Bought once. Worn for fifty years.</h2>
+                  <p class="sub">A watch is not a device. It does not get replaced; it gets kept. Scroll to see what time does to one.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="e1" data-epi="1" data-layout="left">
+                <div class="ch-text">
+                  <p class="kicker">2026 · NEW</p>
+                  <h3 class="ch-h">The first morning.</h3>
+                  <p class="ch-body">Honey-coloured leather, cold steel, an enamel dial the colour of a clean sheet of paper. It is 10:09, and the day has not touched it yet.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="e2" data-epi="2" data-layout="right">
+                <div class="ch-text">
+                  <p class="kicker">2031 · EVERY DAY</p>
+                  <h3 class="ch-h">The first scratches.</h3>
+                  <p class="ch-body">The glass collects tiny lines, one for each door handle and desk edge. The leather warms from honey toward tobacco. Nothing is damaged; everything is being used.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="e3" data-epi="3" data-layout="bottom">
+                <div class="ch-text">
+                  <p class="kicker">2040 · RAIN AND WORK</p>
+                  <h3 class="ch-h">The steel learns your hand.</h3>
+                  <p class="ch-body">Patina settles into the brushed flank, a soft grey-gold sheen where your wrist keeps it. The bezel has met a wall or two. The enamel has only grown warmer.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="e4" data-epi="4" data-layout="left">
+                <div class="ch-text">
+                  <p class="kicker">2055 · PASSED ON</p>
+                  <h3 class="ch-h">It stops being your watch.</h3>
+                  <p class="ch-body">The strap is dark and soft as an old belt, the stitches faded to cream. A movement serviced three times, a case opened and closed by someone who now knows it by sound. You hand it to someone who was not born when it was made.</p>
+                </div>
+              </article>
+              <article class="chapter" data-chapter="e5" data-epi="5" data-layout="right">
+                <div class="ch-text">
+                  <p class="kicker">2076 · FIFTY YEARS</p>
+                  <h3 class="ch-h">It still only needs winding.</h3>
+                  <p class="ch-body">Fifty years later the movement is the same three hertz, six beats a second, and the dial still says MERIDIAN. Nothing here is obsolete. It never needed an update.</p>
+                  <p class="ch-readout mono">50 YEARS · 3 SERVICES · 0 BATTERIES · STILL TICKING</p>
+                </div>
+              </article>
+              <article class="chapter chapter--finale" data-chapter="e6" data-epi="6" data-layout="center">
+                <div class="ch-text">
+                  <p class="kicker">MERIDIAN — SINCE 2026</p>
+                  <h2 class="ch-h">Buy once. Keep it for fifty years.</h2>
+                  <p class="ch-body">Then hand it on.</p>
+                  <p class="at-links">
+                    <a class="arrow-link" href="/" data-link>Back to the collection →</a>
+                    <a class="arrow-link" href="/studio" data-link>Make it yours in the studio →</a>
+                  </p>
+                </div>
+              </article>
+            </div>
+          </div>
+          <aside class="hud hud--atelier" aria-hidden="true">
+            <p class="mono hud-count">ATELIER — <span data-at-num>00</span> / 06</p>
+            <p class="mono hud-name" data-at-name></p>
+          </aside>
+          <p class="mono at-readout" data-at-readout aria-hidden="true"></p>
+          <div class="at-labels" data-at-labels aria-hidden="true">
+            <p class="mono at-label" data-label="01">Ø 42.0 MM · 12.5 THIN</p>
+            <p class="mono at-label" data-label="02">CHAMFER · 0.4 MM</p>
+            <p class="mono at-label" data-label="03">ENAMEL · 800 °C ×3</p>
+            <p class="mono at-label" data-label="04">CAL. 214 · 3 HZ</p>
+            <p class="mono at-label" data-label="05">AMPLITUDE 284°</p>
+            <p class="mono at-label" data-label="06">SADDLE STITCH · 0.6 MM</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="view view--lost" data-view="lost" aria-labelledby="lost-title">
+        <div class="view-inner">
+          <div class="hero lost-inner">
+            <p class="ghost-num display" aria-hidden="true">404</p>
+            <p class="kicker">404 — LOST TIME</p>
+            <h1 id="lost-title" class="display lost-title" tabindex="-1">Even a stopped watch is right twice a day.</h1>
+            <p class="sub">This page does not exist. The collection is still keeping time.</p>
+            <p class="lost-links">
+              <a class="arrow-link" href="/" data-link>Enter the showcase →</a>
+              <a class="arrow-link" href="/studio" data-link>Open the studio →</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot" id="site-foot">
+      <div class="foot-inner">
+        <p class="foot-mark display" aria-hidden="true">MERIDIAN</p>
+        <div class="foot-grid">
+          <p class="foot-tag">Time, without the noise.</p>
+          <nav class="foot-links" aria-label="Footer">
+            <a href="/" data-nav="showcase">Showcase</a>
+            <a href="/studio" data-nav="studio">Studio</a>
+            <a href="/atelier" data-nav="atelier">Atelier</a>
+          </nav>
+          <p class="foot-colophon">MERIDIAN is a fictional house. Every calibre, watch, price and name on this site is invented for a design and engineering study. No external models, textures, images, audio, or trackers.</p>
+        </div>
+        <div class="foot-base">
+          <p>© 2026 MERIDIAN — a fictional object</p>
+          <a class="back-top" href="#top">Back to top ↑</a>
+        </div>
+      </div>
+    </footer>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

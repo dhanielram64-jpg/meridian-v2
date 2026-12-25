@@ -1,0 +1,157 @@
+import * as THREE from 'three';
+import { createMaterials } from '../materials.js';
+import { createOrigin } from '../models/origin.js';
+import { createWrist } from '../models/wrist.js';
+import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+
+const TAN = Math.tan((15 * Math.PI) / 180);
+const BND = [0.30, 0.60, 0.85]; // beat boundaries
+const ZC = -0.95; // wrist centre depth (matches models/wrist.js)
+
+// V2.19 Coda world: 01 ORIGIN on an abstract forearm, strap wrap + clasp snap.
+const POSES = [
+  { dir: [6.0, 1.6, 4.4], look: [0, 0.0, -0.1], tx: 0.32, ty: 0.43, pz: 2.14 }, // exploded, 3/4 side-on
+  { dir: [3.8, 1.5, 6.6], look: [0, 0.0, -0.55], tx: 0.30, ty: 0.44, pz: 2.18 }, // assemble, wrist rises
+  { dir: [3.4, 1.6, 6.0], look: [0, 0.05, -0.55], tx: 0.30, ty: 0.46, pz: 2.52 }, // wrap + clasp close
+  { dir: [3.0, 1.1, 5.6], look: [0, 0.0, -0.55], tx: 0.30, ty: 0.49, pz: 3.2 }, // settle
+];
+
+const spring = (k) => (k <= 0 ? 0 : 1 - Math.exp(-7 * k) * Math.cos(7.5 * k)); // ±6 % overshoot → settle
+
+export function createWorld(stage) {
+  const { scene, camera, renderer } = stage;
+  const reduced = prefersReducedMotion();
+  const matBag = createMaterials(renderer);
+  const mats = matBag.mats;
+  const watch = createOrigin(mats);
+  const wrist = createWrist(mats, { reduced });
+
+  const g = new THREE.Group();
+  g.add(watch.root, wrist.root);
+  g.visible = false;
+  scene.add(g);
+
+  // watch.js group order: case, caseback, dial, hands, movement, strap
+  const [caseG, casebackG, dialG, handsG, moveG, strapG] = watch.root.children[0].children;
+  strapG.visible = false; // coda straps replace the wrapped origin strap
+
+  const key = new THREE.DirectionalLight(0xfff3e6, 0.95);
+  key.position.set(-3.5, 4, 5);
+  const rim = new THREE.SpotLight(0xfff6ea, 45, 40, 0.8, 0.8, 1.5);
+  rim.position.set(3.2, 2.2, -5);
+  rim.target.position.set(0, 0, ZC);
+  const sweep = new THREE.DirectionalLight(0xffffff, 0);
+  const hemi = new THREE.HemisphereLight(0xf4f1e8, 0x141513, 0.3);
+  const lights = [key, rim, rim.target, sweep, hemi];
+  scene.add(...lights);
+
+  let c = 0, active = false, runStart = null;
+  const cur = { dir: [0, 0, 0], look: [0, 0, 0], tx: 0, ty: 0, pz: 1 };
+
+  function cameraFor(v) {
+    let i = 0;
+    for (let k = 0; k < 3; k++) if (v >= BND[k]) i = k + 1;
+    if (i > 0 && v < BND[i - 1] + 0.05) {
+      const a = POSES[i - 1], b = POSES[i], t = smoothstep(BND[i - 1] - 0.05, BND[i - 1] + 0.05, v);
+      for (let j = 0; j < 3; j++) { cur.dir[j] = lerp(a.dir[j], b.dir[j], t); cur.look[j] = lerp(a.look[j], b.look[j], t); }
+      cur.tx = lerp(a.tx, b.tx, t); cur.ty = lerp(a.ty, b.ty, t); cur.pz = lerp(a.pz, b.pz, t);
+      return cur;
+    }
+    return POSES[i];
+  }
+
+  // Portrait: fit the subject between the HUD strip and the active beat's text block.
+  let fitCache = null, fitKey = '', fitAt = -1e9;
+  function fitPortrait() {
+    const now = performance.now();
+    const beat = document.querySelector('.coda-beat.is-active');
+    const key = `${innerWidth}x${innerHeight}:${beat?.dataset.beat ?? '-'}`;
+    if (fitCache && key === fitKey && now - fitAt < 400) return fitCache;
+    fitKey = key; fitAt = now;
+    const r = beat?.querySelector('.ch-text')?.getBoundingClientRect();
+    const H = innerHeight || 1;
+    const topPx = 122;
+    const botPx = Math.max(topPx + 60, Math.min(r ? r.top - 14 : H * 0.52, H - 40));
+    const ndcTop = 1 - (2 * topPx) / H, ndcBot = 1 - (2 * botPx) / H;
+    const half = Math.max(0.06, (ndcTop - ndcBot) / 2);
+    fitCache = { d: Math.max(6.4, 1.75 / (half * TAN)), ty: (ndcTop + ndcBot) / 2 };
+    return fitCache;
+  }
+
+  function applyCamera(p, aspect) {
+    const port = aspect < 1.05;
+    const [lx, ly, lz] = p.look;
+    const d0 = Math.hypot(p.dir[0], p.dir[1], p.dir[2]);
+    const fit = port && !reduced ? fitPortrait() : null;
+    const d = fit ? fit.d : d0 * (port ? p.pz : 1);
+    const dx = p.dir[0] / d0, dy = p.dir[1] / d0, dz = p.dir[2] / d0;
+    const tx = port ? 0 : p.tx, ty = fit ? fit.ty : (port ? p.ty : 0);
+    const rl = Math.hypot(dz, dx) || 1;
+    const rx = dz / rl, rz = -dx / rl; // screen-right in world (for dir = scene→camera)
+    const halfW = d * TAN * aspect, halfH = d * TAN;
+    const ox = lx - rx * tx * halfW, oy = ly - ty * halfH, oz = lz - rz * tx * halfW;
+    camera.position.set(ox + dx * d, oy + dy * d, oz + dz * d);
+    camera.lookAt(ox, oy, oz);
+  }
+
+  function update(time) {
+    if (!active) return;
+    const v = reduced ? 1 : c;
+    const e = reduced ? 0 : 1 - smoothstep(0.30, 0.54, v);
+    const appear = reduced ? 1 : smoothstep(0.30, 0.58, v);
+    const bend = reduced ? 1 : smoothstep(0.60, 0.82, v);
+    const sep = reduced ? 0 : 0.65 * (1 - smoothstep(0.26, 0.42, v));
+    const snap = reduced ? 1 : spring(clamp((v - 0.78) / 0.07));
+    const tilt = reduced ? 0 : 0.32 * smoothstep(0.85, 0.92, v) * (1 - 0.3 * smoothstep(0.94, 1, v));
+    const sweepT = reduced ? 0 : smoothstep(0.85, 0.90, v) * (1 - smoothstep(0.95, 1, v));
+
+    if (!reduced) {
+      if (v >= 0.84 && runStart === null) runStart = time;
+      if (v < 0.84) runStart = null;
+    }
+    const watchSeconds = 36540 + (runStart !== null ? Math.max(0, time - runStart) : 0);
+    watch.update({ watchSeconds, explode: 0, reserve: 42, strapT: 1, showStrap: false, skipExplode: true, time, reduced });
+
+    // exploded view: dial and hands lift forward, movement and caseback fall back
+    caseG.position.z = 0.22 * e;
+    dialG.position.z = 0.85 * e;
+    handsG.position.z = 1.48 * e;
+    moveG.position.z = -0.58 * e;
+    casebackG.position.z = -1.5 * e;
+    casebackG.visible = true;
+    watch.root.rotation.y = (0.5 * Math.sin(time * 0.45) + 0.2) * e;
+
+    wrist.update({ appear, bend, snap, sep });
+    g.rotation.x = -tilt;
+    g.rotation.z = 0;
+
+    sweep.intensity = 3.2 * sweepT;
+    sweep.position.set(lerp(-6, 6, smoothstep(0.85, 1, v)), 2.6, 4.5);
+
+    applyCamera(reduced ? POSES[3] : cameraFor(v), camera.aspect || 1);
+  }
+
+  return {
+    setProgress(v) { c = clamp(v); },
+    activate() {
+      active = true;
+      g.visible = true;
+      runStart = null;
+      renderer.toneMappingExposure = 1.05;
+      for (const l of lights) l.visible = true;
+    },
+    deactivate() {
+      active = false;
+      g.visible = false;
+      for (const l of lights) l.visible = false;
+    },
+    fly() {},
+    update,
+    dispose() {
+      scene.remove(g, ...lights);
+      watch.dispose();
+      wrist.dispose();
+      matBag.dispose();
+    },
+  };
+}

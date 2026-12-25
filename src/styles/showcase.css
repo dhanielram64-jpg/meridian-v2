@@ -1,0 +1,277 @@
+/* Showcase route: scrollytelling stage, chapters, intertitle, HUD, rail (V2.4–V2.6) */
+
+.view--showcase { padding-top: 0; }
+
+/* no-JS: a plain vertical document of every chapter */
+.story { position: relative; }
+.story-stage { position: relative; }
+.story .chapter { padding-top: clamp(36px, 8vh, 96px); padding-bottom: clamp(36px, 8vh, 96px); }
+.chapter--intro .page-title { max-width: 15ch; }
+.chapter--intro .sub,
+.chapter--finale .sub { max-width: 52ch; }
+.chapter--intro .strip { color: var(--fg-dim); letter-spacing: 0.14em; margin-top: clamp(14px, 3vh, 30px); }
+@media (min-width: 900px) { .chapter--intro .strip { white-space: nowrap; max-width: none; } }
+
+/* JS: sticky stage driven by ScrollTrigger */
+html.js .story { height: 3200vh; }
+html.js .story-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
+html.js .chapters { position: absolute; inset: 0; }
+html.js .story .chapter {
+  position: absolute;
+  inset: 0;
+  padding: calc(var(--header-h) + clamp(16px, 3vh, 36px)) var(--pad-x) clamp(44px, 8vh, 84px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 240ms var(--ease-out), visibility 0s linear 240ms;
+}
+html.js .story .chapter.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 300ms var(--ease-out), visibility 0s;
+}
+html.js .chapter[data-layout='left'] { align-items: center; }
+html.js .chapter[data-layout='right'] { align-items: center; }
+html.js .chapter[data-layout='bottom'] { align-items: flex-end; }
+html.js .chapter[data-layout='corner'] { align-items: flex-end; }
+html.js .chapter[data-layout='center'] { align-items: flex-end; padding-bottom: clamp(24px, 4.5vh, 44px); }
+html.js .chapter.chapter--intro,
+html.js .chapter.chapter--finale {
+  align-items: flex-start;
+  padding-top: calc(var(--header-h) + clamp(20px, 4vh, 46px));
+}
+html.js .chapter[data-layout='center'] .ch-text,
+html.js .chapter[data-layout='bottom'] .ch-text { max-width: 44ch; }
+html.js .chapter--intro .ch-text,
+html.js .chapter--finale .ch-text { align-items: center; text-align: center; max-width: 100%; }
+html.js .chapter--intro .sub,
+html.js .chapter--finale .sub { text-align: center; }
+
+/* ghost numerals sit behind the copy */
+html.js .chapter .ch-num {
+  position: absolute;
+  right: var(--pad-x);
+  bottom: -0.06em;
+  left: auto;
+  top: auto;
+  z-index: -1;
+  font-size: clamp(9rem, 24vw, 26rem);
+  color: color-mix(in srgb, var(--fg) 7%, transparent);
+  line-height: 0.72;
+}
+
+/* Intertitle */
+.intertitle { z-index: 12; }
+
+/* HUD — top-left under header */
+.hud {
+  position: fixed;
+  top: calc(var(--header-h) + 10px);
+  left: var(--pad-x);
+  z-index: 14;
+  display: grid;
+  gap: 2px;
+  color: var(--fg);
+  transition: opacity 240ms var(--ease-out);
+  pointer-events: none;
+}
+.hud.is-hidden { opacity: 0; }
+.hud .hud-count { color: var(--fg-dim); }
+.hud .hud-readout { color: var(--accent-text); }
+.hud .hud-readout:empty { display: none; }
+
+/* Rail — right side desktop, bottom bar mobile */
+.rail {
+  position: fixed;
+  right: var(--pad-x);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  touch-action: none;
+  transition: opacity 240ms var(--ease-out);
+}
+.rail.is-hidden,
+html.is-ended .rail,
+html.is-ended .hud,
+html.is-ended .intertitle { opacity: 0; pointer-events: none; }
+.rail button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  color: var(--fg-dim);
+  position: relative;
+}
+.rail button::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: var(--line);
+  transition: width 180ms var(--ease-out), background 180ms;
+  transform: translateY(-50%);
+}
+.rail button.is-active { color: var(--accent-text); }
+.rail button.is-active::after { width: 22px; background: var(--accent); }
+.rail button:hover { color: var(--fg); }
+
+@media (max-width: 900px), (orientation: portrait) {
+  html.js .story .chapter { align-items: flex-end; }
+  html.js .story .chapter .ch-text {
+    grid-column: 1 / -1;
+    max-width: none;
+    width: 100%;
+    gap: 10px;
+  }
+  html.js .chapter[data-layout='bottom'] .ch-text { border-top: 0; padding-top: 0; }
+  html.js .chapter[data-layout='center'] { align-items: flex-end; padding-bottom: clamp(20px, 4vh, 40px); }
+  html.js .chapter.chapter--intro,
+  html.js .chapter.chapter--finale { align-items: flex-start; padding-top: calc(var(--header-h) + 16px); }
+  html.js .chapter--intro .ch-text,
+  html.js .chapter--finale .ch-text { grid-column: 1 / -1; }
+  html.js .chapter .ch-h { font-size: clamp(1.9rem, 8.6vw, 3rem); }
+  html.js .chapter--intro .page-title { font-size: clamp(2.6rem, 12.5vw, 4rem); }
+  html.js .chapter .ch-body { font-size: 0.98rem; line-height: 1.48; }
+  html.js .chapter .ch-num { right: 12px; bottom: 26vh; font-size: 38vw; }
+  html.js .story .chapter,
+  html.js .chapter[data-layout='center'] { padding-bottom: calc(82px + env(safe-area-inset-bottom)); }
+
+  .rail {
+    top: auto;
+    right: auto;
+    left: 50%;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    flex-direction: row;
+    background: color-mix(in srgb, var(--field) 82%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 6px;
+  }
+  .rail button { width: 46px; height: 44px; }
+  .rail button::after {
+    right: auto;
+    top: auto;
+    bottom: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 10px;
+    height: 1px;
+  }
+  .rail button.is-active::after { width: 22px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .story .chapter { transition: none; }
+  .hud, .rail { transition: none; }
+}
+
+/* desktop: keep right-edge text columns clear of the fixed rail labels */
+@media (min-width: 900px) and (orientation: landscape) {
+  html.js .chapter[data-layout='right'] .ch-text,
+  html.js .chapter[data-layout='corner'] .ch-text { margin-right: 64px; }
+}
+
+/* ---------- Coda: On the Wrist (V2.19) ---------- */
+.coda { position: relative; width: 100%; }
+.coda-stage { position: relative; }
+html.js .coda { height: 380vh; }
+html.js .coda-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
+.coda-veil {
+  position: fixed; inset: 0; z-index: 30; background: var(--field);
+  opacity: 0; pointer-events: none; transition: opacity 200ms var(--ease-out);
+}
+.coda-veil.is-on { opacity: 1; transition-duration: 140ms; }
+.coda-poster { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; padding: 0 var(--pad-x); }
+.coda-poster svg { width: min(78vw, 520px); height: auto; }
+html.no-gl .coda-poster, html.gl-lost .coda-poster { display: flex; }
+html.is-coda .poster { display: none; }
+
+.coda-beats { position: absolute; inset: 0; z-index: 2; }
+.coda-stage::after {
+  content: ''; position: absolute; inset: 0 0 auto 0; z-index: 1;
+  height: calc(var(--header-h) + 60px);
+  background: linear-gradient(var(--field) 0%, var(--field) 50%, transparent 100%);
+  pointer-events: none;
+}
+.coda-hud {
+  position: fixed;
+  top: calc(var(--header-h) + 10px);
+  left: var(--pad-x); right: var(--pad-x);
+  z-index: 14;
+  display: flex; justify-content: space-between; gap: 16px;
+  color: var(--fg);
+  pointer-events: none;
+  transition: opacity 240ms var(--ease-out);
+}
+.coda-hud.is-hidden { opacity: 0; }
+.coda-hud .coda-readout { color: var(--accent-text); opacity: 0; transition: opacity 200ms var(--ease-out); }
+.coda-hud.is-on .coda-readout { opacity: 1; }
+.coda-cta {
+  position: absolute;
+  left: var(--pad-x); bottom: clamp(24px, 5vh, 56px);
+  z-index: 3;
+  display: flex; flex-wrap: wrap; gap: 10px 28px;
+  max-width: min(760px, 100%);
+  opacity: 0; visibility: hidden;
+  transition: opacity 240ms var(--ease-out), visibility 0s linear 240ms;
+}
+.coda-cta.is-on { opacity: 1; visibility: visible; transition: opacity 240ms var(--ease-out), visibility 0s; }
+.coda-cta .arrow-link { display: inline-flex; align-items: center; min-height: 44px; }
+
+html.js .coda-beat {
+  position: absolute; inset: 0;
+  align-items: center;
+  padding: calc(var(--header-h) + clamp(16px, 3vh, 36px)) var(--pad-x) clamp(44px, 8vh, 84px);
+  opacity: 0; visibility: hidden;
+  transition: opacity 240ms var(--ease-out), visibility 0s linear 240ms;
+}
+html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opacity 300ms var(--ease-out), visibility 0s; }
+.coda-beat .ch-text { background: transparent; }
+
+/* rail, HUD and intertitle off while the wrist is on */
+html.is-coda .rail,
+html.is-coda .hud,
+html.is-coda .intertitle { opacity: 0; pointer-events: none; }
+
+@media (max-width: 900px), (orientation: portrait) {
+  html.js .coda { height: 340vh; }
+  .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 44%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 72%, transparent 100%); }
+  html.js .coda-beat {
+    align-items: flex-end;
+    padding-bottom: calc(44px + env(safe-area-inset-bottom));
+    background: none;
+  }
+  html.js .coda-beat .ch-text { grid-column: 1 / -1; max-width: none; width: 100%; gap: 10px; }
+  html.js .coda-beat .ch-h { font-size: clamp(1.65rem, 7.2vw, 2.5rem); }
+  html.js .coda-beat .ch-body { font-size: 0.92rem; line-height: 1.42; }
+  html.js .coda-beats.has-cta .coda-beat {
+    padding-bottom: calc(164px + env(safe-area-inset-bottom));
+  }
+  .coda-hud { flex-direction: column; gap: 2px; padding: 6px 0 10px; background: linear-gradient(var(--field) 0%, var(--field) 72%, transparent 100%); }
+  .coda-cta { bottom: calc(18px + env(safe-area-inset-bottom)); gap: 4px 20px; flex-direction: column; align-items: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.js .coda { height: auto; }
+  html.js .coda-stage { position: static; height: auto; min-height: 100svh; overflow: visible; }
+  html.js .coda-beats { position: static; inset: auto; }
+  html.js .coda-beat {
+    position: relative; inset: auto; min-height: 100svh; opacity: 1; visibility: visible;
+    padding: calc(var(--header-h) + 24px) var(--pad-x) clamp(44px, 8vh, 84px);
+    transition: opacity 200ms linear;
+  }
+  html.js .coda-cta {
+    position: static; opacity: 1; visibility: visible; margin: 0 var(--pad-x);
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .coda-hud, .coda-veil { transition: none; }
+}

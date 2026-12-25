@@ -1,0 +1,145 @@
+import './styles/fonts.css';
+import './styles/base.css';
+import './styles/views.css';
+import './styles/motion.css';
+import './styles/showcase.css';
+import './styles/studio.css';
+import './styles/atelier.css';
+import { createScroll } from './core/scroll.js';
+import { createRouter } from './router.js';
+import { initHeader } from './ui/header.js';
+import { initIndexOverlay } from './ui/indexOverlay.js';
+import { createShowcaseStory } from './story/showcase.js';
+import { createCodaStory } from './story/coda.js';
+import { createAtelierStory } from './story/atelier.js';
+import { initDrawer } from './ui/drawer.js';
+import { initStudio } from './ui/studio.js';
+import { subscribe, trayCount } from './ui/store.js';
+
+const html = document.documentElement;
+const scroll = createScroll();
+initHeader();
+const overlay = initIndexOverlay();
+let glRef = null;
+const story = createShowcaseStory({
+  scroll,
+  onProgress: (p) => {
+    if (glRef?.activeKey !== 'wrist') glRef?.activeWorld?.setProgress?.(p);
+    if (p > 0.95) glRef?.prefetch?.('wrist'); // lazy coda world, one model-view ahead (V2.19)
+  },
+});
+const router = createRouter({ scroll });
+
+// V2.17/V2.18: studio controller + order drawer (tray in localStorage, no network).
+const drawer = initDrawer({
+  onOpen: () => {
+    html.classList.add('tray-open');
+    glRef?.activeWorld?.setDrawer?.(true);
+  },
+  onClose: () => {
+    html.classList.remove('tray-open');
+    if (glRef?.activeKey === 'studio') glRef.activeWorld?.setDrawer?.(false);
+  },
+  onCloseToStudio: () => router.navigate('/studio'),
+});
+const studio = initStudio({
+  getWorld: () => (glRef?.activeKey === 'studio' ? glRef.activeWorld : null),
+  drawer,
+  scroll,
+});
+const syncTray = () => {
+  const n = trayCount();
+  for (const el of document.querySelectorAll('[data-tray-count]')) el.textContent = String(n);
+};
+syncTray();
+subscribe((what) => { if (what === 'tray') syncTray(); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('[data-open-tray]');
+  if (b) { e.preventDefault(); drawer.open(b); }
+});
+
+// Coda (V2.19): swaps the stage between Showcase and the wrist world behind a paper fade.
+const veil = document.getElementById('coda-veil');
+let codaTok = 0;
+function swapCodaWorld(on) {
+  const gl = glRef;
+  if (!gl) return; // re-applied once GL boots
+  if (document.body.dataset.view !== 'showcase') return;
+  const tok = ++codaTok;
+  const go = async () => {
+    await gl.setWorld(on ? 'wrist' : 'showcase');
+    if (tok !== codaTok || gl.activeKey !== (on ? 'wrist' : 'showcase')) return;
+    gl.activeWorld?.setProgress?.(on ? coda.progress() : story.progress);
+  };
+  if (scroll.reduced) { go(); return; }
+  veil?.classList.add('is-on');
+  setTimeout(() => {
+    if (tok !== codaTok) return;
+    go().then(() => requestAnimationFrame(() => { if (tok === codaTok) veil?.classList.remove('is-on'); }));
+  }, 140);
+}
+const coda = createCodaStory({
+  scroll,
+  onActive: swapCodaWorld,
+  onProgress: (c) => {
+    if (glRef?.activeKey === 'wrist') glRef.activeWorld?.setProgress?.(c);
+  },
+});
+
+// Story lifecycle: Showcase owns a ScrollTrigger only while its route is current (V2.3).
+const atelier = createAtelierStory({
+  scroll,
+  onProgress: () => {},
+  getWorld: () => (glRef?.activeKey === 'atelier' ? glRef.activeWorld : null),
+});
+let storyTimer = 0;
+let atelierTimer = 0;
+window.addEventListener('meridian:route', (e) => {
+  const on = e.detail.key === 'showcase';
+  clearTimeout(storyTimer);
+  clearTimeout(atelierTimer);
+  if (on) {
+    storyTimer = setTimeout(() => {
+      story.enable();
+      story.setProgress?.(story.progress);
+      if (glRef?.activeKey !== 'wrist') glRef?.activeWorld?.setProgress?.(story.progress);
+      coda.enable();
+    }, 60);
+  } else {
+    story.disable();
+    coda.disable();
+  }
+  if (e.detail.key === 'atelier') atelierTimer = setTimeout(() => atelier.enable(), 60);
+  else atelier.disable();
+  if (e.detail.key === 'studio') studio.enter();
+  else {
+    studio.leave();
+    if (drawer.isOpen()) drawer.close();
+  }
+  scroll.ScrollTrigger.refresh();
+});
+scroll.ScrollTrigger.create({
+  trigger: '.site-foot',
+  start: 'top bottom',
+  onToggle: (self) => document.documentElement.classList.toggle('is-ended', self.isActive),
+});
+router.setOverlay(overlay);
+router.start();
+
+// Lazy GL on idle: shell text first, WebGL stage + active world after (V2.3).
+async function bootGL() {
+  try {
+    const { createGLRouter } = await import('./gl/router.js');
+    const gl = createGLRouter(document.getElementById('gl'), { progress: () => story.progress });
+    glRef = gl;
+    html.classList.add('has-gl');
+    router.attachGL(gl);
+    glRef?.activeWorld?.setProgress?.(story.progress);
+    if (coda.isActive?.()) swapCodaWorld(true); // arrived deep-linked into the coda before GL booted
+  } catch (err) {
+    html.classList.add('no-gl');
+    console.warn('WebGL unavailable — poster fallback active.', err);
+  }
+}
+if ('requestIdleCallback' in window) requestIdleCallback(() => bootGL(), { timeout: 1200 });
+else setTimeout(bootGL, 300);

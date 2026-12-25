@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8"><title>procedural textures</title>
+<style>body{background:#111;margin:0;padding:12px;display:grid;gap:12px}canvas{max-width:100%;display:block}div{color:#c8a061;font:12px monospace}</style>
+<div>dial print 1024</div><div id="out"></div>
+<script type="module">
+import { createMaterials } from '/src/gl/materials.js';
+const set = createMaterials({ capabilities: { getMaxAnisotropy: () => 8 } });
+const out = document.getElementById('out');
+const list = [['print', set.mats.dialPrint.map.image], ['enamel', set.mats.enamel.map.image], ['leather', set.mats.leather.map.image], ['bump', set.mats.leather.bumpMap.image]];
+for (const [n, c] of list) {
+  const d = document.createElement('div'); d.textContent = n; out.appendChild(d);
+  c.style.width = '640px'; c.style.background = n === 'print' ? '#EDE6D6' : '#222'; out.appendChild(c);
+}
+</script>

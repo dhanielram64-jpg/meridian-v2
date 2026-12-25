@@ -1,0 +1,54 @@
+// V2.2 Modernist Gallery themes: RGB values written to CSS custom properties.
+// Theme tables are driven per model/route; lerpTheme interpolates for transitions.
+const RAW = {
+  origin: ['#F1EFE9', '#0D0E0C', 0.62, '#A87C3B'],
+  depth: ['#061A33', '#EAF0F8', 0.66, '#58A6FF'],
+  orbit: ['#0B0E1F', '#ECEAE2', 0.64, '#D9B36C'],
+  split: ['#EFEBE2', '#0D0E0C', 0.64, '#FF4A1C'],
+  veil: ['#F3F3EF', '#0E100F', 0.66, '#2F6B66'],
+  studio: ['#F1EFE9', '#0D0E0C', 0.62, '#A87C3B'],
+  atelier: ['#E9E1D0', '#14130F', 0.64, '#9A6B2F'],
+  fifty: ['#F1ECE0', '#141310', 0.64, '#9A6B2F'],
+  finale: ['#F1EFE9', '#0D0E0C', 0.62, '#FF4A1C'],
+  lost: ['#F1EFE9', '#0D0E0C', 0.62, '#FF4A1C'],
+};
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+export const THEMES = Object.fromEntries(
+  Object.entries(RAW).map(([k, [f, g, a, ac]]) => [k, { field: rgb(f), fg: rgb(g), dim: a, accent: rgb(ac), css: { field: f, accent: ac } }])
+);
+export const ROUTE_THEME = { showcase: 'origin', studio: 'studio', atelier: 'atelier', lost: 'lost' };
+
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const css = (c, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]}${a < 1 ? ' / ' + a : ''})`;
+
+export function themeColors(name) {
+  const t = THEMES[name] || THEMES.origin;
+  return { field: t.css.field, accent: t.css.accent };
+}
+
+export function applyThemeVars(t, root = document.documentElement) {
+  root.style.setProperty('--field', css(t.field));
+  root.style.setProperty('--fg', css(t.fg));
+  root.style.setProperty('--fg-dim', css(t.fg, t.dim));
+  root.style.setProperty('--line', css(t.fg, 0.18));
+  root.style.setProperty('--accent', css(t.accent));
+}
+
+export function applyTheme(name) {
+  const k = name in THEMES ? name : 'origin';
+  applyThemeVars(THEMES[k]);
+  document.documentElement.dataset.theme = k;
+}
+
+const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+export function lerpTheme(a, b, t, root = document.documentElement) {
+  const A = THEMES[a] || THEMES.origin;
+  const B = THEMES[b] || THEMES.origin;
+  // field luminance switches: lerping would drag fg through the field colour (contrast 1:1 mid-turn)
+  if (Math.abs(lum(A.field) - lum(B.field)) > 80) { applyThemeVars(t < 0.5 ? A : B, root); return; }
+  applyThemeVars(
+    { field: mix(A.field, B.field, t), fg: mix(A.fg, B.fg, t), accent: mix(A.accent, B.accent, t), dim: A.dim + (B.dim - A.dim) * t },
+    root
+  );
+}

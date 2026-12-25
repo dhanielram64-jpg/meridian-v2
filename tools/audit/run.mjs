@@ -1,0 +1,273 @@
+// Audit V2 #4 lab runner (GitHub Actions): Showcase / Coda / Atelier / Studio × 7 viewports.
+// Writes audit-out/shots.jsonl + watch-only JPEGs (+ full-UI JPEGs for a few ids).
+// env: AUDIT_URL (default http://127.0.0.1:4173), AUDIT_OUT (default audit-out), AUDIT_VPS (subset), AUDIT_CDP (attach instead of launch).
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const URL = (process.env.AUDIT_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
+const OUT = process.env.AUDIT_OUT || 'audit-out';
+fs.mkdirSync(OUT, { recursive: true });
+
+const VPS = [
+  [375, 812, 'p375'], [412, 915, 'p412'], [768, 1024, 't768'], [1024, 768, 'l1024'],
+  [1280, 800, 'l1280'], [1440, 900, 'd1440'], [1920, 1080, 'd1920'],
+].filter((v) => !process.env.AUDIT_VPS || process.env.AUDIT_VPS.split(',').includes(v[2]));
+
+const SHOWCASE = [
+  [0.020, 'intro', null], [0.062, 'origin-1', null], [0.102, 'origin-2', null], [0.144, 'origin-3', null], [0.184, 'origin-4', null],
+  [0.215, null, 'DEPTH'], [0.248, 'depth-1', null], [0.288, 'depth-2', null], [0.328, 'depth-3', null], [0.368, 'depth-4', null],
+  [0.401, null, 'ORBIT'], [0.434, 'orbit-1', null], [0.474, 'orbit-2', null], [0.514, 'orbit-3', null], [0.554, 'orbit-4', null],
+  [0.587, null, 'SPLIT'], [0.620, 'split-1', null], [0.660, 'split-2', null], [0.700, 'split-3', null], [0.740, 'split-4', null],
+  [0.773, null, 'VEIL'], [0.806, 'veil-1', null], [0.846, 'veil-2', null], [0.886, 'veil-3', null], [0.926, 'veil-4', null],
+  [0.975, 'finale', null],
+];
+const CODA = [[0.14, 'coda-0'], [0.44, 'coda-1'], [0.72, 'coda-2'], [0.93, 'coda-3']];
+const ATELIER = [
+  [0.02, 'at-hero'], [0.12, 'at-01'], [0.26, 'at-02'], [0.41, 'at-03'], [0.55, 'at-04'], [0.70, 'at-05'], [0.82, 'at-06'],
+  [0.8925, 'at-e0'], [0.9079, 'at-e1'], [0.9238, 'at-e2'], [0.9396, 'at-e3'], [0.9554, 'at-e4'], [0.9692, 'at-e5'], [0.985, 'at-e6'],
+];
+const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-e5']);
+const RAIL_VPS = new Set(['p375', 'p412']);
+
+const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost{visibility:hidden !important}';
+const HIDE_AT = '.site-head,.hud,.rail,.intertitle,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter,.hud--atelier,.at-readout,.at-labels,.story--other{visibility:hidden !important}';
+const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint{visibility:hidden !important}';
+
+const browser = process.env.AUDIT_CDP
+  ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })
+  : await chromium.launch({
+      headless: true,
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage'],
+    });
+
+const jsonl = path.join(OUT, 'shots.jsonl');
+fs.writeFileSync(jsonl, '');
+const emit = (row) => fs.appendFileSync(jsonl, JSON.stringify(row) + '\n');
+
+async function waitGl(page) {
+  await page.waitForFunction(() => document.documentElement.classList.contains('has-gl') || document.documentElement.classList.contains('no-gl'), null, { timeout: 25000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+}
+
+async function shot(page, cdp, vp, id, hideCss, full) {
+  if (full) await page.screenshot({ path: path.join(OUT, `${vp}-${id}-full.jpg`), type: 'jpeg', quality: 82 });
+  await page.evaluate((css) => {
+    let s = document.getElementById('__aud');
+    if (!s) { s = document.createElement('style'); s.id = '__aud'; document.head.appendChild(s); }
+    s.textContent = css;
+  }, hideCss);
+  await page.waitForTimeout(220);
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
+  fs.writeFileSync(path.join(OUT, `${vp}-${id}-watch.jpg`), Buffer.from(data, 'base64'));
+  await page.evaluate(() => { const s = document.getElementById('__aud'); if (s) s.textContent = ''; });
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+for (const [w, h, vp] of VPS) {
+  const mobile = w < 768;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+  const errs = [], reqs = [];
+  const watch = (page) => {
+    page.on('console', (m) => { if (m.type() === 'error') errs.push(`${vp} ${page.url().replace(URL, '')} ${m.text().slice(0, 180)}`); });
+    page.on('pageerror', (e) => errs.push(`${vp} ${page.url().replace(URL, '')} PAGEERROR ${e.message.slice(0, 180)}`));
+    page.on('request', (r) => reqs.push(r.url()));
+  };
+  const base = { vp, docW: 0, cliW: 0, hasGl: false, glLost: false };
+  const docW = async (page) => page.evaluate(() => ({ docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth, hasGl: document.documentElement.classList.contains('has-gl'), glLost: document.documentElement.classList.contains('gl-lost') }));
+
+  /* ---------------- Showcase `/` + Coda ---------------- */
+  {
+    const page = await ctx.newPage();
+    watch(page);
+    const cdp = await ctx.newCDPSession(page);
+    await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(page);
+    const geo = await page.evaluate(() => {
+      const story = document.querySelector('.story');
+      const coda = document.querySelector('.coda');
+      return {
+        range: Math.max(0, story.getBoundingClientRect().height - innerHeight),
+        codaTop: coda ? coda.getBoundingClientRect().top + scrollY : 0,
+        codaH: coda ? coda.getBoundingClientRect().height : 0,
+      };
+    });
+
+    for (const [pt, expChap, expTurn] of SHOWCASE) {
+      const id = expChap || `turn-${expTurn.toLowerCase()}`;
+      const run = async (reloaded) => {
+        await page.evaluate((y) => window.scrollTo(0, y), Math.round(geo.range * pt));
+        await page.waitForTimeout(900);
+        const info = await page.evaluate(({ expTurn }) => {
+          const SH = document.querySelector('.view--showcase') || document;
+          const act = [...SH.querySelectorAll('.chapter.is-active')];
+          const ch = act[0] || null;
+          const it = SH.querySelector('.intertitle.is-on');
+          const r = (el) => { if (!el) return null; const q = el.getBoundingClientRect(); return q.width > 1 ? { l: Math.max(0, Math.round(q.left)), t: Math.max(0, Math.round(q.top)), r: Math.min(innerWidth, Math.round(q.right)), b: Math.min(innerHeight, Math.round(q.bottom)) } : null; };
+          let rect = null, color = null;
+          if (expTurn) {
+            rect = r(it);
+            color = it ? getComputedStyle(it.querySelector('.it-name') || it).color : null;
+          } else {
+            const tx = ch?.querySelector('.ch-text');
+            rect = r(tx);
+            color = tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null;
+          }
+          const rail = SH.querySelector('.rail');
+          const rr = rail && getComputedStyle(rail).display !== 'none' && getComputedStyle(rail).visibility !== 'hidden' ? rail.getBoundingClientRect() : null;
+          let railGap = null, railHit = false;
+          if (rr && !expTurn) {
+            let maxB = 0;
+            for (const e of (ch?.querySelectorAll('.ch-h,.ch-body,.ch-kicker,.ch-readout,.ch-teaser') || [])) {
+              const q = e.getBoundingClientRect();
+              if (q.width < 1 || q.height < 1) continue;
+              if (q.bottom > maxB) maxB = q.bottom;
+              if (q.right > rr.left && q.left < rr.right && q.bottom > rr.top && q.top < rr.bottom) railHit = true;
+            }
+            if (maxB > 0) railGap = Math.round(rr.top - maxB);
+          }
+          return {
+            rect, color, bg: getComputedStyle(document.body).backgroundColor,
+            theme: document.documentElement.dataset.theme || null,
+            beat: ch?.dataset.chapter || (it ? 'turn' : null),
+            act: act.length, itOn: !!it, itName: it?.querySelector('.it-name')?.textContent || null,
+            hudHidden: SH.querySelector('.hud')?.classList.contains('is-hidden') ?? null,
+            railGap, railHit,
+          };
+        }, { expTurn });
+        const d = await docW(page);
+        const file = `${vp}-${id}-watch.jpg`;
+        await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded);
+        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded });
+        return d.glLost;
+      };
+      let lost = await run(false);
+      if (lost) { await page.reload({ waitUntil: 'load' }); await waitGl(page); lost = await run(true); }
+      console.log(vp, id, 'done', lost ? 'GL-LOST' : '');
+    }
+
+    for (const [c, id] of CODA) {
+      await page.evaluate(({ top, ch, vh, c }) => window.scrollTo(0, Math.round(top + c * Math.max(0, ch - vh))), { top: geo.codaTop, ch: geo.codaH, vh: h, c });
+      await page.waitForTimeout(1000);
+      const info = await page.evaluate(() => {
+        const beat = document.querySelector('.coda-beat.is-active');
+        const tx = beat?.querySelector('.ch-text');
+        const r = tx?.getBoundingClientRect();
+        return {
+          rect: r && r.width ? { l: Math.max(0, Math.round(r.left)), t: Math.max(0, Math.round(r.top)), r: Math.min(innerWidth, Math.round(r.right)), b: Math.min(innerHeight, Math.round(r.bottom)) } : null,
+          color: tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null,
+          bg: getComputedStyle(document.body).backgroundColor,
+          theme: document.documentElement.dataset.theme || null,
+          beat: beat?.dataset.beat ?? null, ctaOn: !!document.querySelector('.coda-cta.is-on'),
+        };
+      });
+      const d = await docW(page);
+      const file = `${vp}-${id}-watch.jpg`;
+      await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id));
+      emit({ ...base, ...d, ...info, id, section: 'coda', c, file });
+      console.log(vp, id, 'done');
+    }
+
+    await page.evaluate(({ top, ch, vh }) => window.scrollTo(0, Math.round(top + ch - vh)), { top: geo.codaTop, ch: geo.codaH, vh: h });
+    await page.waitForTimeout(1000);
+    const cta = await page.evaluate(() => {
+      const c = document.querySelector('.coda-cta.is-on');
+      const r = c?.getBoundingClientRect();
+      return { ctaOn: !!c, ctaRect: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null };
+    });
+    const d = await docW(page);
+    await page.screenshot({ path: path.join(OUT, `${vp}-coda-cta-full.jpg`), type: 'jpeg', quality: 82 });
+    emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: null });
+    console.log(vp, 'coda-cta', 'ctaOn=' + cta.ctaOn);
+    await page.close();
+  }
+
+  /* ---------------- Atelier `/atelier` ---------------- */
+  {
+    const page = await ctx.newPage();
+    watch(page);
+    const cdp = await ctx.newCDPSession(page);
+    await page.goto(URL + '/atelier', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(page);
+    const geo = await page.evaluate(() => {
+      const s = document.querySelector('[data-atelier-story]');
+      return { h: s.getBoundingClientRect().height, vh: innerHeight };
+    });
+    for (const [pt, id] of ATELIER) {
+      const run = async (reloaded) => {
+        await page.evaluate(({ pt, gh, vh }) => window.scrollTo(0, Math.round(pt * Math.max(0, gh - vh))), { pt, gh: geo.h, vh: geo.vh });
+        await page.waitForTimeout(1000);
+        const info = await page.evaluate(() => {
+          const root = document.querySelector('.view--atelier');
+          const ch = root?.querySelector('.chapter.is-active');
+          const tx = ch?.querySelector('.ch-text');
+          const r = tx?.getBoundingClientRect();
+          return {
+            rect: r && r.width ? { l: Math.max(0, Math.round(r.left)), t: Math.max(0, Math.round(r.top)), r: Math.min(innerWidth, Math.round(r.right)), b: Math.min(innerHeight, Math.round(r.bottom)) } : null,
+            color: tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null,
+            bg: getComputedStyle(document.body).backgroundColor,
+            theme: document.documentElement.dataset.theme || null,
+            beat: ch?.dataset.chapter ?? null,
+            year: root?.querySelector('[data-ghost-year]')?.textContent || '',
+          };
+        });
+        const d = await docW(page);
+        const file = `${vp}-${id}-watch.jpg`;
+        await shot(page, cdp, vp, id, HIDE_AT, FULL_UI.has(id) && !reloaded);
+        emit({ ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded });
+        return d.glLost;
+      };
+      let lost = await run(false);
+      if (lost) { await page.reload({ waitUntil: 'load' }); await waitGl(page); lost = await run(true); }
+      console.log(vp, id, 'done', lost ? 'GL-LOST' : '');
+    }
+    await page.close();
+  }
+
+  /* ---------------- Studio `/studio` ---------------- */
+  {
+    const page = await ctx.newPage();
+    watch(page);
+    const cdp = await ctx.newCDPSession(page);
+    await page.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(page);
+    await page.waitForTimeout(2500);
+    const info = await page.evaluate(() => {
+      const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), vis: cs.visibility, disp: cs.display }; };
+      const btns = [...document.querySelectorAll('.studio-models button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 20), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((b) => b.w > 0 && b.h > 0);
+      const smallTap = btns.filter((b) => b.w < 44 || b.h < 44).length;
+      const sw = document.documentElement.scrollWidth, cw = document.documentElement.clientWidth;
+      const fb = document.querySelector('.studio-fallback');
+      return {
+        hero: q('.hero--studio'), side: q('.studio-side'), viewer: q('.studio-viewer'), panel: q('.studio-panel'),
+        modelBtns: btns.length, smallTap, sw, cw,
+        sh: document.documentElement.scrollHeight, ih: innerHeight,
+        fallbackShown: fb ? getComputedStyle(fb).display !== 'none' && getComputedStyle(fb).visibility !== 'hidden' : false,
+      };
+    });
+    const d = await docW(page);
+    await page.screenshot({ path: path.join(OUT, `${vp}-studio-full.jpg`), type: 'jpeg', quality: 82 });
+    await shot(page, cdp, vp, 'studio', HIDE_ST, false);
+    emit({ ...base, ...d, ...info, id: 'studio', section: 'studio', rect: null, file: `${vp}-studio-watch.jpg`, docW: info.sw, cliW: info.cw });
+    console.log(vp, 'studio', JSON.stringify({ smallTap: info.smallTap, modelBtns: info.modelBtns, hasGl: d.hasGl, glLost: d.glLost }));
+    await page.close();
+  }
+
+  /* ---------------- fonts + requests ---------------- */
+  {
+    const page = await ctx.newPage();
+    await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await page.waitForTimeout(1200);
+    const fonts = await page.evaluate(() => [...document.fonts].map((f) => `${f.family}|${f.style}|${f.weight}|${f.status}`));
+    const ext = [...new Set(reqs.filter((u) => !u.startsWith(URL) && !u.startsWith('data:') && !u.startsWith('blob:')))];
+    const woff = [...new Set(reqs.filter((u) => /\.woff2(\?|$)/.test(u)).map((u) => decodeURIComponent(u.split('/').pop().split('?')[0])))];
+    emit({ vp, id: '__env', section: 'env', fonts, woff, ext, errs: [...new Set(errs)] });
+    console.log(vp, 'ENV', JSON.stringify({ errs: errs.length, ext: ext.length, woff }));
+    await page.close();
+  }
+  await ctx.close();
+}
+
+await browser.close().catch(() => {});
+console.log('AUDIT RUN DONE');

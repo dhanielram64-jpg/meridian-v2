@@ -1,0 +1,52 @@
+/* Route-specific layout (Fase A skeletons + Lost time view) */
+
+.view--showcase .hero--showcase { align-items: center; text-align: center; }
+.view--showcase .hero--showcase .sub { text-align: center; }
+
+.view--studio .hero--studio { justify-content: center; }
+.view--studio .page-title { max-width: 12ch; }
+
+.view--atelier { }
+.view--atelier .hero--atelier { align-items: center; text-align: center; }
+.view--atelier .sub { text-align: center; }
+
+/* Lost time (V2.9) */
+.view--lost .view-inner { flex: 1; position: relative; }
+.lost-inner {
+  position: relative;
+  justify-content: center;
+  align-items: flex-start;
+  text-align: left;
+  gap: clamp(14px, 2.2vh, 22px);
+  max-width: 1480px;
+}
+.lost-title {
+  font-size: clamp(2.4rem, 8.4vw, 9rem);
+  max-width: 15ch;
+  text-wrap: balance;
+}
+.lost-links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; }
+.ghost-num {
+  position: absolute;
+  right: 0;
+  top: 6%;
+  z-index: -1;
+  font-size: clamp(8rem, 30vw, 30rem);
+  line-height: 0.8;
+  color: color-mix(in srgb, var(--fg) 6%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Blueprint poster behind Lost time; canvas cleared (V2.9) */
+html[data-route='lost'] .poster {
+  display: grid;
+  place-items: end start;
+  padding-left: var(--pad-x);
+}
+html[data-route='lost'] .poster-svg {
+  width: min(92vmin, 800px);
+  transform: translate(26%, 16%);
+  opacity: 0.16;
+}
+html[data-route='lost'] .stage { opacity: 0; }

@@ -1,0 +1,123 @@
+import gsap from 'gsap';
+import { createStage } from './stage.js';
+import { createWipe } from './wipe.js';
+import { themeColors } from '../core/theme.js';
+
+const LOADERS = {
+  showcase: () => import('./worlds/showcase.js'),
+  studio: () => import('./worlds/studio.js'),
+  atelier: () => import('./worlds/atelier.js'),
+  wrist: () => import('./worlds/wrist.js'), // coda (V2.19), swapped inside the showcase route
+};
+
+// World manager for the persistent stage (V2.16): active world, page transitions, wipe.
+export function createGLRouter(canvas, opts = {}) {
+  const stage = createStage(canvas);
+  const wipe = createWipe();
+  const worlds = new Map();
+  let active = null;
+  let activeKey = null;
+
+  async function load(key) {
+    let w = worlds.get(key);
+    if (!w) {
+      const mod = await LOADERS[key]();
+      w = mod.createWorld(stage);
+      worlds.set(key, w);
+    }
+    return w;
+  }
+
+  async function setWorld(key) {
+    const next = LOADERS[key] ? await load(key) : null;
+    if (active && active !== next) active.deactivate?.();
+    active = next;
+    activeKey = next ? key : null;
+    active?.activate?.();
+    active?.setProgress?.(opts.progress?.() ?? 0);
+  }
+
+  function modeFor(from, to) {
+    const fly = (from === 'showcase' && to === 'studio') || (from === 'studio' && to === 'showcase');
+    return fly ? 'fly' : 'wipe';
+  }
+
+  function variantFor(from, to) {
+    if (to === 'atelier') return 0; // ripple
+    if (to === 'lost') return 1; // chromatic
+    return 2; // pixel dissolve
+  }
+
+  function play(mode, { from, to, swap }) {
+    if (mode === 'cut') {
+      swap();
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      let swapped = false;
+      const once = () => {
+        if (!swapped) {
+          swapped = true;
+          swap();
+        }
+      };
+      if (mode === 'wipe') {
+        wipe.start({
+          variant: variantFor(from, to),
+          fromTheme: themeColors(from),
+          toTheme: themeColors(to),
+          aspect: window.innerWidth / window.innerHeight,
+        });
+      }
+      const state = { p: 0 };
+      gsap.to(state, {
+        p: 1,
+        duration: mode === 'wipe' ? 0.56 : 0.7,
+        ease: mode === 'wipe' ? 'none' : 'sine.inOut',
+        onUpdate: () => {
+          if (mode === 'wipe') {
+            wipe.set(state.p, performance.now() / 1000);
+            if (state.p >= 0.55) once();
+          } else {
+            active?.fly?.(state.p);
+            if (state.p >= 0.32) once();
+          }
+        },
+        onComplete: () => {
+          if (mode === 'wipe') wipe.end();
+          else active?.fly?.(0);
+          resolve();
+        },
+      });
+    });
+  }
+
+  const frame = (_time, dt) => {
+    if (document.hidden || stage.lost()) return;
+    const r = stage.renderer;
+    active?.update?.(performance.now() / 1000, dt || 0.016);
+    r.setRenderTarget(null);
+    r.clear();
+    r.render(stage.scene, stage.camera);
+    if (wipe.active) wipe.render(r);
+  };
+  gsap.ticker.add(frame);
+
+  return {
+    stage,
+    setWorld,
+    prefetch(key) {
+      if (LOADERS[key] && !worlds.has(key)) load(key).catch(() => {});
+    },
+    play,
+    modeFor,
+    get activeKey() { return activeKey; },
+    get activeWorld() { return active; },
+    dispose() {
+      gsap.ticker.remove(frame);
+      wipe.dispose();
+      for (const w of worlds.values()) w.dispose?.();
+      stage.dispose();
+    },
+  };
+}
