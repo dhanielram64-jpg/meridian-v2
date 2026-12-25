@@ -51,6 +51,9 @@ html.js .view--atelier .chapter--finale .ch-h { font-size: clamp(2.2rem, 6vw, 4.
 }
 .at-readout.is-on { opacity: 1; }
 
+/* soft field halo behind the copy so the bench grid never fights the type */
+html.js .view--atelier .chapter .ch-text { background: radial-gradient(118% 118% at 50% 50%, var(--field) 0%, var(--field) 64%, transparent 100%); }
+
 /* chapter titles: the deep-dive scale from V2.7 */
 .view--atelier .chapter .ch-h { font-size: clamp(2.4rem, 6vw, 6.4rem); }
 
