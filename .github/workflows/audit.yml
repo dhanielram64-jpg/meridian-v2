@@ -2,6 +2,11 @@ name: audit
 
 on:
   workflow_dispatch:
+    inputs:
+      vps:
+        description: 'subset of viewports (blank = all 7)'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths:
@@ -34,6 +39,8 @@ jobs:
           done
           curl -sf http://127.0.0.1:4173/ >/dev/null
       - run: node tools/audit/run.mjs
+        env:
+          AUDIT_VPS: ${{ github.event.inputs.vps }}
       - run: python3 -m pip install --quiet pillow
       - run: python3 tools/audit/analyze.py
       - uses: actions/upload-artifact@v4

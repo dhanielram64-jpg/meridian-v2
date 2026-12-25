@@ -235,16 +235,53 @@ export function createWorld(stage) {
     return { px: mix(1), py: mix(2), pz: mix(3), lx: mix(4), ly: mix(5), lz: mix(6) };
   }
 
+  /* keep the subject out of the active chapter's copy: park it in the largest free band
+     beside the text block and pull back until it fits (desktop + portrait alike) */
+  const TAN = Math.tan((15 * Math.PI) / 180);
+  const WATCH_R = 1.4; // nominal radius of the bench subject (origin case + lugs)
+  let bandKey = '', curBand = { x: 0, y: 0, r: 240 }, prevBand = { ...curBand }, lastBand = { ...curBand }, bandAt = -9;
+  function bandFor(pg, W, H) {
+    const act = document.querySelector('.view--atelier .chapter.is-active');
+    const key = `${act?.dataset.chapter ?? '-'}|${W}x${H}`;
+    if (key !== bandKey) {
+      prevBand = { ...lastBand };
+      const r = act?.querySelector('.ch-text')?.getBoundingClientRect();
+      if (r && r.width > 1) {
+        const bands = [
+          { span: r.left, x: r.left / W - 1, y: 0 },
+          { span: W - r.right, x: r.right / W, y: 0 },
+          { span: r.top, x: 0, y: 1 - r.top / H },
+          { span: H - r.bottom, x: 0, y: -r.bottom / H },
+        ];
+        const b = bands.reduce((m, q) => (q.span > m.span ? q : m));
+        curBand = { x: clamp(b.x, -0.62, 0.62), y: clamp(b.y, -0.6, 0.6), r: clamp(Math.min(0.42 * b.span, 0.3 * H), 60, 420) };
+      } else curBand = { x: 0, y: 0, r: Math.min(0.3 * H, 420) };
+      bandKey = key; bandAt = pg;
+    }
+    const k = smoothstep(0, 1, clamp((pg - bandAt) / 0.012));
+    lastBand = { x: prevBand.x + (curBand.x - prevBand.x) * k, y: prevBand.y + (curBand.y - prevBand.y) * k, r: prevBand.r + (curBand.r - prevBand.r) * k };
+    return lastBand;
+  }
+
   const look = new THREE.Vector3();
+  const rightV = new THREE.Vector3(), upV = new THREE.Vector3();
   function applyCamera(pg, aspect) {
     const s = poseAt(pg);
-    const port = aspect < 1.05;
+    const W = window.innerWidth || 1, H = window.innerHeight || 1;
     const dx = s.px - s.lx, dy = s.py - s.ly, dz = s.pz - s.lz;
-    const d = Math.hypot(dx, dy, dz) || 1;
-    const dist = d * (port ? 1.42 : 1);
-    const up = port ? 0.62 : 0;
-    camera.position.set(s.lx + (dx / d) * dist, s.ly + (dy / d) * dist + up, s.lz + (dz / d) * dist);
-    look.set(s.lx, s.ly + (port ? 0.42 : 0), s.lz);
+    const d0 = Math.hypot(dx, dy, dz) || 1;
+    const b = bandFor(pg, W, H);
+    const radiusPx = (WATCH_R / (d0 * TAN)) * (H / 2);
+    const dist = d0 * clamp(radiusPx / b.r, 1, 2.4);
+    camera.position.set(s.lx + (dx / d0) * dist, s.ly + (dy / d0) * dist, s.lz + (dz / d0) * dist);
+    look.set(s.lx, s.ly, s.lz);
+    camera.lookAt(look);
+    const halfW = dist * TAN * aspect, halfH = dist * TAN;
+    rightV.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    upV.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    const sx = -b.x * halfW, sy = -b.y * halfH;
+    camera.position.addScaledVector(rightV, sx).addScaledVector(upV, sy);
+    look.addScaledVector(rightV, sx).addScaledVector(upV, sy);
     camera.lookAt(look);
   }
 
@@ -258,6 +295,12 @@ export function createWorld(stage) {
     '06': [-0.14, -0.92, 0.12],
   };
   const lv = new THREE.Vector3();
+  const labelW = {};
+  addEventListener('resize', () => { for (const k in labelW) delete labelW[k]; }, { passive: true });
+  function labelWidth(id) {
+    if (labelW[id] == null) labelW[id] = document.querySelector(`.at-label[data-label="${id}"]`)?.offsetWidth || 0;
+    return labelW[id];
+  }
   function projectLabels() {
     if (!active) return [];
     const W = window.innerWidth, H = window.innerHeight;
@@ -267,7 +310,7 @@ export function createWorld(stage) {
       lv.set(a[0], a[1], a[2]).project(camera);
       const x = (lv.x * 0.5 + 0.5) * W;
       const y = (-lv.y * 0.5 + 0.5) * H;
-      out.push({ id, x, y, visible: lv.z < 1 && x > W * 0.04 && x < W * 0.88 && y > H * 0.1 && y < H * 0.94 });
+      out.push({ id, x, y, visible: lv.z < 1 && x > 8 && x + labelWidth(id) < W - 12 && y > H * 0.1 && y + 24 < H * 0.92 });
     }
     return out;
   }

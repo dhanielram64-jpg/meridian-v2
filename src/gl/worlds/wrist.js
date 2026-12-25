@@ -71,11 +71,24 @@ export function createWorld(stage) {
     const r = beat?.querySelector('.ch-text')?.getBoundingClientRect();
     const H = innerHeight || 1;
     const topPx = 122;
-    const botPx = Math.max(topPx + 60, Math.min(r ? r.top - 14 : H * 0.52, H - 40));
+    const botPx = Math.max(topPx + 60, Math.min(r ? r.top - 44 : H * 0.52, H - 40));
     const ndcTop = 1 - (2 * topPx) / H, ndcBot = 1 - (2 * botPx) / H;
     const half = Math.max(0.06, (ndcTop - ndcBot) / 2);
     fitCache = { d: Math.max(6.4, 1.75 / (half * TAN)), ty: (ndcTop + ndcBot) / 2 };
     return fitCache;
+  }
+
+  // desktop: slide the subject right until its left edge clears the active beat's copy
+  const box = new THREE.Box3();
+  const corner = new THREE.Vector3();
+  function leftEdgeNdc() {
+    box.setFromObject(g);
+    let minX = 2;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+      if (corner.x < minX) minX = corner.x;
+    }
+    return minX;
   }
 
   function applyCamera(p, aspect) {
@@ -85,13 +98,28 @@ export function createWorld(stage) {
     const fit = port && !reduced ? fitPortrait() : null;
     const d = fit ? fit.d : d0 * (port ? p.pz : 1);
     const dx = p.dir[0] / d0, dy = p.dir[1] / d0, dz = p.dir[2] / d0;
-    const tx = port ? 0 : p.tx, ty = fit ? fit.ty : (port ? p.ty : 0);
+    const ty = fit ? fit.ty : (port ? p.ty : 0);
     const rl = Math.hypot(dz, dx) || 1;
     const rx = dz / rl, rz = -dx / rl; // screen-right in world (for dir = scene→camera)
     const halfW = d * TAN * aspect, halfH = d * TAN;
-    const ox = lx - rx * tx * halfW, oy = ly - ty * halfH, oz = lz - rz * tx * halfW;
-    camera.position.set(ox + dx * d, oy + dy * d, oz + dz * d);
-    camera.lookAt(ox, oy, oz);
+    const place = (tx) => {
+      const ox = lx - rx * tx * halfW, oy = ly - ty * halfH, oz = lz - rz * tx * halfW;
+      camera.position.set(ox + dx * d, oy + dy * d, oz + dz * d);
+      camera.lookAt(ox, oy, oz);
+      camera.updateMatrixWorld();
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    };
+    let tx = port ? 0 : p.tx;
+    place(tx);
+    if (!port) {
+      const r = document.querySelector('.coda-beat.is-active .ch-text')?.getBoundingClientRect();
+      const W = window.innerWidth || 1;
+      if (r && r.width > 1) {
+        const need = ((r.right + 32) / W) * 2 - 1;
+        const minX = leftEdgeNdc();
+        if (minX < need) place(tx + Math.min(0.55, need - minX));
+      }
+    }
   }
 
   function update(time) {

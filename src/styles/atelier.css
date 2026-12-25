@@ -79,7 +79,7 @@ html.js .view--atelier .chapter--finale .ch-h { font-size: clamp(2.2rem, 6vw, 4.
 .view--atelier .chapter[data-layout='center'] .kicker { align-self: center; }
 
 /* mono labels pinned to points on the watch by 3D projection */
-.at-labels { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.at-labels { position: absolute; inset: 0; z-index: 2; overflow: clip; pointer-events: none; }
 .at-label {
   position: absolute;
   left: 0;

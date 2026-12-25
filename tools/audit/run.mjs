@@ -101,14 +101,15 @@ for (const [w, h, vp] of VPS) {
         await page.waitForTimeout(900);
         const info = await page.evaluate(({ expTurn }) => {
           const SH = document.querySelector('.view--showcase') || document;
-          const act = [...SH.querySelectorAll('.chapter.is-active')];
+          const act = [...SH.querySelectorAll('.chapters .chapter.is-active')];
           const ch = act[0] || null;
           const it = SH.querySelector('.intertitle.is-on');
           const r = (el) => { if (!el) return null; const q = el.getBoundingClientRect(); return q.width > 1 ? { l: Math.max(0, Math.round(q.left)), t: Math.max(0, Math.round(q.top)), r: Math.min(innerWidth, Math.round(q.right)), b: Math.min(innerHeight, Math.round(q.bottom)) } : null; };
           let rect = null, color = null;
           if (expTurn) {
-            rect = r(it);
-            color = it ? getComputedStyle(it.querySelector('.it-name') || it).color : null;
+            const nm = it?.querySelector('.it-name');
+            rect = r(nm);
+            color = nm ? getComputedStyle(nm).color : null;
           } else {
             const tx = ch?.querySelector('.ch-text');
             rect = r(tx);
