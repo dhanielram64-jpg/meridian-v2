@@ -1,0 +1,43 @@
+name: audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'index.html'
+      - 'public/**'
+      - 'tools/audit/**'
+      - 'package*.json'
+      - '.github/workflows/audit.yml'
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: preview
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4173/ >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:4173/ >/dev/null
+      - run: node tools/audit/run.mjs
+      - run: python3 -m pip install --quiet pillow
+      - run: python3 tools/audit/analyze.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-v4
+          path: audit-out/
