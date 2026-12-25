@@ -271,6 +271,7 @@ export function createWorld(stage) {
     const dx = s.px - s.lx, dy = s.py - s.ly, dz = s.pz - s.lz;
     const d0 = Math.hypot(dx, dy, dz) || 1;
     const b = bandFor(pg, W, H);
+    window.__at = { p: +pg.toFixed(3), x: +b.x.toFixed(2), y: +b.y.toFixed(2), r: Math.round(b.r), key: bandKey };
     const radiusPx = (WATCH_R / (d0 * TAN)) * (H / 2);
     const dist = d0 * clamp(radiusPx / b.r, 1, 2.4);
     camera.position.set(s.lx + (dx / d0) * dist, s.ly + (dy / d0) * dist, s.lz + (dz / d0) * dist);

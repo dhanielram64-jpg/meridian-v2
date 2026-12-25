@@ -193,7 +193,7 @@ for (const [w, h, vp] of VPS) {
     await waitGl(page);
     const geo = await page.evaluate(() => {
       const s = document.querySelector('[data-atelier-story]');
-      return { h: s.getBoundingClientRect().height, vh: innerHeight };
+      return { h: s.getBoundingClientRect().height + s.getBoundingClientRect().top + scrollY, vh: innerHeight };
     });
     for (const [pt, id] of ATELIER) {
       const run = async (reloaded) => {
@@ -210,6 +210,7 @@ for (const [w, h, vp] of VPS) {
             bg: getComputedStyle(document.body).backgroundColor,
             theme: document.documentElement.dataset.theme || null,
             beat: ch?.dataset.chapter ?? null,
+            at: window.__at ?? null,
             year: root?.querySelector('[data-ghost-year]')?.textContent || '',
           };
         });
