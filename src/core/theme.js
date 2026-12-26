@@ -1,16 +1,16 @@
 // V2.2 Modernist Gallery themes: RGB values written to CSS custom properties.
 // Theme tables are driven per model/route; lerpTheme interpolates for transitions.
 const RAW = {
-  origin: ['#F1EFE9', '#0D0E0C', 0.62, '#A87C3B'],
+  origin: ['#EFEAE0', '#12110E', 0.62, '#A67C3B'],
   depth: ['#061A33', '#EAF0F8', 0.66, '#58A6FF'],
-  orbit: ['#0B0E1F', '#ECEAE2', 0.64, '#D9B36C'],
-  split: ['#EFEBE2', '#0D0E0C', 0.64, '#FF4A1C'],
-  veil: ['#F3F3EF', '#0E100F', 0.66, '#2F6B66'],
-  studio: ['#F1EFE9', '#0D0E0C', 0.62, '#A87C3B'],
-  atelier: ['#E9E1D0', '#14130F', 0.64, '#9A6B2F'],
-  fifty: ['#F1ECE0', '#141310', 0.64, '#9A6B2F'],
-  finale: ['#F1EFE9', '#0D0E0C', 0.62, '#FF4A1C'],
-  lost: ['#F1EFE9', '#0D0E0C', 0.62, '#FF4A1C'],
+  orbit: ['#0A0D1C', '#ECEAE2', 0.64, '#D2AE6B'],
+  split: ['#ECE7DC', '#12110E', 0.64, '#B23A22'],
+  veil: ['#F1F0EB', '#10110F', 0.66, '#2F6B66'],
+  studio: ['#EFEAE0', '#12110E', 0.62, '#A67C3B'],
+  atelier: ['#E9E2D2', '#15130F', 0.64, '#7E5A22'],
+  fifty: ['#E9E2D2', '#15130F', 0.64, '#7E5A22'],
+  finale: ['#EFEAE0', '#12110E', 0.62, '#A67C3B'],
+  lost: ['#EFEAE0', '#12110E', 0.62, '#A67C3B'],
 };
 const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
 export const THEMES = Object.fromEntries(
@@ -29,7 +29,7 @@ export function themeColors(name) {
 const rel = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 export const accentOn = (accent) => {
   const L = 0.2126 * rel(accent[0]) + 0.7152 * rel(accent[1]) + 0.0722 * rel(accent[2]);
-  return L < 0.175 ? '#F1EFE9' : '#0D0E0C'; // paper text when ink would fail 4.5:1 (veil)
+  return L < 0.175 ? '#EFEAE0' : '#12110E'; // paper text when ink would fail 4.5:1 (veil)
 };
 
 export function applyThemeVars(t, root = document.documentElement) {

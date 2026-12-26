@@ -1,17 +1,18 @@
 /* MERIDIAN V2 — Design System "Modernist Gallery" (V2.2) */
 
 :root {
-  --paper: #F1EFE9;
-  --ink: #0D0E0C;
-  --ink-2: #171915;
-  --accent: #FF4A1C;
-  --accent-text: color-mix(in srgb, var(--accent) 50%, #0D0E0C);
+  --paper: #EFEAE0;
+  --ink: #12110E;
+  --ink-2: #1B1A16;
+  --accent: #A67C3B;
+  --accent-on: #12110E;
+  --accent-text: color-mix(in srgb, var(--accent) 50%, #12110E);
 
   /* Theme-driven (JS: core/theme.js) */
-  --field: #F1EFE9;
-  --fg: #0D0E0C;
-  --fg-dim: rgb(13 14 12 / .62);
-  --line: rgb(13 14 12 / .18);
+  --field: #EFEAE0;
+  --fg: #12110E;
+  --fg-dim: rgb(18 17 14 / .66);
+  --line: rgb(18 17 14 / .2);
   --accent-text: color-mix(in srgb, var(--accent) 50%, var(--fg));
 
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -19,11 +20,11 @@
 
   --pad-x: clamp(20px, 4vw, 64px);
   --gap: clamp(12px, 1.6vw, 28px);
-  --header-h: 64px;
-  --h1-size: clamp(3rem, 11.5vw, 12.5rem);
-  --h2-size: clamp(2.2rem, 5.4vw, 5.8rem);
+  --header-h: 72px;
+  --h1-size: clamp(3.4rem, 10.5vw, 10.5rem);
+  --h2-size: clamp(2.2rem, 5.2vw, 5.2rem);
 
-  --font-display: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
+  --font-display: 'Bodoni Moda', 'Times New Roman', Georgia, serif;
   --font-body: 'Archivo', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 }
@@ -61,7 +62,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 img, svg { max-width: 100%; }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 3px;
 }
 h1[tabindex='-1']:focus,
@@ -70,18 +71,17 @@ h1[tabindex='-1']:focus,
 }
 
 ::selection {
-  background: var(--fg);
-  color: var(--field);
+  background: var(--accent);
+  color: var(--accent-on);
 }
 
 /* ---------- type ---------- */
 .display {
   font-family: var(--font-display);
-  font-variation-settings: 'wdth' 125;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 0.88;
-  text-transform: uppercase;
+  font-optical-sizing: auto;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
 }
 
 .mono {
@@ -102,7 +102,12 @@ h1[tabindex='-1']:focus,
 }
 
 .page-title {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 500;
   font-size: var(--h1-size);
+  line-height: 0.95;
+  letter-spacing: -0.02em;
   max-width: 16ch;
   text-wrap: balance;
 }
@@ -219,11 +224,19 @@ html.gl-lost .poster {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: var(--header-h);
-  padding: 10px var(--pad-x);
+  height: var(--header-h);
+  padding: 0 var(--pad-x);
   color: var(--fg);
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--field) 78%, transparent) 0%, transparent 100%);
+  background: var(--field);
+  border-bottom: 1px solid transparent;
+  transition: background 240ms var(--ease-out), border-color 240ms var(--ease-out);
   pointer-events: none;
+}
+html.is-scrolled .site-head {
+  background: color-mix(in srgb, var(--field) 86%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border-bottom-color: var(--line);
 }
 .site-head > * { pointer-events: auto; }
 .site-head::after {
@@ -233,7 +246,7 @@ html.gl-lost .poster {
   right: var(--pad-x);
   bottom: 0;
   height: 1px;
-  background: var(--line);
+  background: var(--accent);
   opacity: 0;
   transition: opacity 300ms var(--ease-out);
 }
@@ -242,24 +255,27 @@ html.is-scrolled .site-head::after { opacity: 1; }
 .wordmark {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 9px;
   min-height: 44px;
   font-family: var(--font-display);
-  font-variation-settings: 'wdth' 125;
-  font-weight: 700;
-  font-size: 1.06rem;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
+  font-weight: 500;
+  font-size: 1.35rem;
+  letter-spacing: 0.12em;
+  line-height: 1;
   text-decoration: none;
   color: var(--fg);
 }
+.wordmark-mark { width: 28px; height: 28px; flex: none; color: var(--fg); overflow: visible; }
+.wordmark-mark .wordmark-line { transition: transform 500ms var(--ease-out); transform-origin: 16px 16px; }
+.wordmark:hover .wordmark-mark .wordmark-line { transform: rotate(180deg); }
+.wordmark-name { display: inline-flex; flex-direction: column; gap: 2px; }
 .wordmark-tag {
   font-family: var(--font-mono);
   font-weight: 500;
-  font-size: 0.56rem;
-  letter-spacing: 0.14em;
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0.18em;
   color: var(--fg-dim);
-  transform: translateY(1px);
 }
 
 .head-nav { display: flex; gap: clamp(2px, 1.2vw, 18px); }
@@ -269,14 +285,26 @@ html.is-scrolled .site-head::after { opacity: 1; }
   align-items: center;
   min-height: 44px;
   padding: 0 10px;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
   text-decoration: none;
   color: var(--fg-dim);
 }
+.head-nav a::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 7px;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms var(--ease-out);
+}
 .head-nav a:hover { color: var(--fg); }
+.head-nav a:hover::before { transform: scaleX(1); }
 .head-nav a[aria-current='page'] { color: var(--fg); }
 .head-nav a[aria-current='page']::after {
   content: '';
@@ -445,8 +473,9 @@ html.js .view.is-current { display: flex; }
   top: -0.1em;
   z-index: -1;
   font-family: var(--font-display);
-  font-variation-settings: 'wdth' 125;
-  font-weight: 700;
+  font-style: italic;
+  font-optical-sizing: auto;
+  font-weight: 400;
   font-size: clamp(8rem, 26vw, 30rem);
   line-height: 0.75;
   letter-spacing: -0.05em;
@@ -463,11 +492,11 @@ html.js .view.is-current { display: flex; }
 }
 .chapter .ch-h {
   font-family: var(--font-display);
-  font-variation-settings: 'wdth' 116;
-  font-weight: 700;
+  font-optical-sizing: auto;
+  font-weight: 500;
   font-size: var(--h2-size);
-  line-height: 0.9;
-  letter-spacing: -0.035em;
+  line-height: 0.95;
+  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 .chapter .ch-body { color: var(--fg-dim); max-width: 44ch; }
@@ -525,6 +554,8 @@ html.js .view.is-current { display: flex; }
 }
 .foot-inner { max-width: 1480px; margin: 0 auto; }
 .foot-mark {
+  font-family: var(--font-display);
+  font-weight: 500;
   font-size: clamp(3.2rem, 15vw, 15rem);
   line-height: 0.82;
   letter-spacing: -0.045em;
@@ -587,6 +618,7 @@ html.js .view.is-current { display: flex; }
 
 /* ---------- responsive ---------- */
 @media (max-width: 899px) {
+  :root { --header-h: 60px; }
   .head-nav,
   .site-head .tray-btn { display: none; }
   .index-btn { display: inline-flex; }
