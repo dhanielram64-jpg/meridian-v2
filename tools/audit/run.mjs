@@ -98,8 +98,20 @@ for (const [w, h, vp] of VPS) {
     for (const [pt, expChap, expTurn] of SHOWCASE) {
       const id = expChap || `turn-${expTurn.toLowerCase()}`;
       const run = async (reloaded) => {
-        await page.evaluate(({ top, range, pt }) => window.scrollTo(0, Math.round(top + range * pt)), { top: geo.top, range: geo.range, pt });
+        const range = await page.evaluate((pt) => {
+          const s = document.querySelector('.story');
+          const top = s.getBoundingClientRect().top + scrollY;
+          const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+          window.scrollTo(0, Math.round(top + rg * pt));
+          return rg;
+        }, pt);
         await page.waitForTimeout(900);
+        // the scroll can settle a hair short of a beat boundary; nudge forward until the expected chapter is live
+        const beatNow = () => page.evaluate(() => document.querySelector('.view--showcase .chapters .chapter.is-active')?.dataset.chapter ?? null);
+        for (let k = 0; k < 3 && !expTurn && (await beatNow()) !== expChap; k++) {
+          await page.evaluate((d) => window.scrollBy(0, d), Math.round(range * 0.006));
+          await page.waitForTimeout(600);
+        }
         const info = await page.evaluate(({ expTurn }) => {
           const SH = document.querySelector('.view--showcase') || document;
           const act = [...SH.querySelectorAll('.chapters .chapter.is-active')];
