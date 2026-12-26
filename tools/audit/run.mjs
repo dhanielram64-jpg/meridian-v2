@@ -157,7 +157,7 @@ for (const [w, h, vp] of VPS) {
         const tx = beat?.querySelector('.ch-text');
         const r = tx?.getBoundingClientRect();
         return {
-          rect: r && r.width ? { l: Math.max(0, Math.round(r.left)), t: Math.max(0, Math.round(r.top)), r: Math.min(innerWidth, Math.round(r.right)), b: Math.min(innerHeight, Math.round(r.bottom)) } : null,
+          rect: r && r.width ? { l: Math.max(0, Math.ceil(r.left) + 1), t: Math.max(0, Math.ceil(r.top) + 1), r: Math.min(innerWidth, Math.floor(r.right) - 1), b: Math.min(innerHeight, Math.floor(r.bottom) - 1) } : null,
           color: tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null,
           bg: getComputedStyle(document.body).backgroundColor,
           theme: document.documentElement.dataset.theme || null,
@@ -206,7 +206,7 @@ for (const [w, h, vp] of VPS) {
           const tx = ch?.querySelector('.ch-text');
           const r = tx?.getBoundingClientRect();
           return {
-            rect: r && r.width ? { l: Math.max(0, Math.round(r.left)), t: Math.max(0, Math.round(r.top)), r: Math.min(innerWidth, Math.round(r.right)), b: Math.min(innerHeight, Math.round(r.bottom)) } : null,
+            rect: r && r.width ? { l: Math.max(0, Math.ceil(r.left) + 1), t: Math.max(0, Math.ceil(r.top) + 1), r: Math.min(innerWidth, Math.floor(r.right) - 1), b: Math.min(innerHeight, Math.floor(r.bottom) - 1) } : null,
             color: tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null,
             bg: getComputedStyle(document.body).backgroundColor,
             theme: document.documentElement.dataset.theme || null,
