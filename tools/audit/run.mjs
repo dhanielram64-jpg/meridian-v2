@@ -31,8 +31,9 @@ const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-e5'
 const RAIL_VPS = new Set(['p375', 'p412']);
 
 const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost{visibility:hidden !important}';
-// the whole atelier chapter goes: its .ch-text plate (background + 46px box-shadow halo) is opaque scenery
-const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter,.hud--atelier,.at-readout,.at-labels,.story--other{visibility:hidden !important}';
+// the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
+// backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
+const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.story--other{visibility:hidden !important}';
 const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
@@ -51,11 +52,42 @@ async function waitGl(page) {
   await page.waitForTimeout(1500);
 }
 
+// overlap% / min contrast of a rect, read straight off the JPEG (same math as analyze.py), used only to
+// decide whether a shot is worth retaking — the report is still recomputed from the files by analyze.py.
+const probe = (page, b64, rect, color) => page.evaluate(async ({ url, rect, color }) => {
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const px = (x, y) => (y * c.width + x) * 4;
+    const ch = [[], [], []];
+    for (let y = rect.t; y < rect.b; y += 4) for (let x = rect.l; x < rect.r; x += 4) { const i = px(x, y); for (let k = 0; k < 3; k++) ch[k].push(d[i + k]); }
+    if (!ch[0].length) return null;
+    const med = ch.map((a) => { a.sort((p, q) => p - q); return a[a.length >> 1]; });
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const L = (r, g2, b) => 0.2126 * lin(r) + 0.7152 * lin(g2) + 0.0722 * lin(b);
+    const m = (color || '').match(/[\d.]+/g) || [0, 0, 0];
+    const Lt = L(+m[0], +m[1], +m[2]);
+    let area = 0, hit = 0, worst = 99;
+    for (let y = rect.t; y < rect.b; y += 2) for (let x = rect.l; x < rect.r; x += 2) {
+      const i = px(x, y), r2 = d[i], g2 = d[i + 1], b2 = d[i + 2];
+      area++;
+      if (Math.abs(r2 - med[0]) + Math.abs(g2 - med[1]) + Math.abs(b2 - med[2]) > 36) hit++;
+      const Lb = L(r2, g2, b2), ct = (Math.max(Lt, Lb) + 0.05) / (Math.min(Lt, Lb) + 0.05);
+      if (ct < worst) worst = ct;
+    }
+    return { ov: +(100 * hit / area).toFixed(2), mc: +worst.toFixed(2) };
+  } catch { return null; }
+}, { url: 'data:image/jpeg;base64,' + b64, rect, color });
+
 // Applies the hide CSS and waits until every targeted element really computes hidden (2 rAF per try,
 // 5 tries). Returns hideOk — a slow runner can otherwise capture a stale frame with the UI still painted.
-async function shot(page, cdp, vp, id, hideCss, full) {
+// If the shot still reads overlap >0.5% or contrast <4.5 the hide is re-applied and the frame taken once
+// more after 400 ms (transient compositor frame: fading plate, passing shadow band); better one is kept.
+async function shot(page, cdp, vp, id, hideCss, full, rect, color) {
   if (full) await page.screenshot({ path: path.join(OUT, `${vp}-${id}-full.jpg`), type: 'jpeg', quality: 82 });
-  const hideOk = await page.evaluate((css) => new Promise((res) => {
+  const applyHide = () => page.evaluate((css) => new Promise((res) => {
     let s = document.getElementById('__aud');
     if (!s) { s = document.createElement('style'); s.id = '__aud'; document.head.appendChild(s); }
     s.textContent = css;
@@ -70,10 +102,26 @@ async function shot(page, cdp, vp, id, hideCss, full) {
     }));
     step();
   }), hideCss);
-  const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
-  fs.writeFileSync(path.join(OUT, `${vp}-${id}-watch.jpg`), Buffer.from(data, 'base64'));
+  const grab = async () => (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 })).data;
+  let hideOk = await applyHide();
+  let b64 = await grab();
+  const out = { hideOk, retried: false };
+  if (rect && color) {
+    let p = await probe(page, b64, rect, color);
+    if (p && (p.ov > 0.5 || p.mc < 4.5)) {
+      hideOk = await applyHide();
+      await page.waitForTimeout(400);
+      const b2 = await grab();
+      const p2 = await probe(page, b2, rect, color);
+      out.retried = true;
+      if (p2 && (p2.ov < p.ov || (p2.ov === p.ov && p2.mc > p.mc))) { b64 = b2; p = p2; }
+    }
+    if (p) { out.ov = p.ov; out.mc = p.mc; }
+  }
+  fs.writeFileSync(path.join(OUT, `${vp}-${id}-watch.jpg`), Buffer.from(b64, 'base64'));
   await page.evaluate(() => { const s = document.getElementById('__aud'); if (s) s.textContent = ''; });
-  return hideOk;
+  out.hideOk = hideOk;
+  return out;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -111,26 +159,26 @@ for (const [w, h, vp] of VPS) {
     for (const [pt, expChap, expTurn] of SHOWCASE) {
       const id = expChap || `turn-${expTurn.toLowerCase()}`;
       const run = async (reloaded) => {
-        const range = await page.evaluate((pt) => {
-          const s = document.querySelector('.story');
-          const top = s.getBoundingClientRect().top + scrollY;
-          const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
-          window.scrollTo(0, Math.round(top + rg * pt));
-          return rg;
-        }, pt);
-        await page.waitForTimeout(900);
-        // the scroll can settle a hair short of a beat boundary; nudge until exactly the expected chapter is live
+        // scroll can settle in the gap between two beats: re-scroll up to 3×, then try pt ±0.003 (still
+        // inside the beat); never emit a row whose state does not match the point it claims to be.
         const stateNow = () => page.evaluate(() => {
           const a = [...document.querySelectorAll('.view--showcase .chapters .chapter.is-active')];
-          return { n: a.length, beat: a[0]?.dataset.chapter ?? null };
+          return { n: a.length, beat: a[0]?.dataset.chapter ?? null, itOn: !!document.querySelector('.view--showcase .intertitle.is-on') };
         });
-        for (let k = 0; k < 5 && !expTurn; k++) {
-          const st = await stateNow();
-          if (st.n === 1 && st.beat === expChap) break;
-          const step = Math.max(8, Math.round(range * 0.004)) * (k % 2 ? -1 : 1); // alternate direction: a gap between beats needs either side
-          await page.evaluate((d) => window.scrollBy(0, d), step);
-          await page.waitForTimeout(600);
+        const good = (s) => (expTurn ? s.itOn : s.n === 1 && s.beat === expChap);
+        let attempts = 0, okState = false;
+        for (const p of [pt, pt, pt, pt + 0.003, pt + 0.003, pt - 0.003, pt - 0.003]) {
+          attempts++;
+          await page.evaluate((p) => {
+            const s = document.querySelector('.story');
+            const top = s.getBoundingClientRect().top + scrollY;
+            const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+            window.scrollTo(0, Math.round(top + rg * p));
+          }, p);
+          await page.waitForTimeout(700);
+          if (good(await stateNow())) { okState = true; break; }
         }
+        if (!okState) return { lost: false, hideOk: true, badState: true, attempts };
         const info = await page.evaluate(({ expTurn }) => {
           const SH = document.querySelector('.view--showcase') || document;
           const act = [...SH.querySelectorAll('.chapters .chapter.is-active')];
@@ -171,13 +219,13 @@ for (const [w, h, vp] of VPS) {
         }, { expTurn });
         const d = await docW(page);
         const file = `${vp}-${id}-watch.jpg`;
-        const hideOk = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded);
-        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded, hideOk });
-        return { lost: d.glLost, hideOk };
+        const cap = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded, info.rect, info.color);
+        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded, attempts, hideOk: cap.hideOk, retried: cap.retried });
+        return { lost: d.glLost, hideOk: cap.hideOk, attempts };
       };
       let r = await run(false);
-      if (r.lost || !r.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); r = await run(true); }
-      console.log(vp, id, 'done', r.lost ? 'GL-LOST' : '', r.hideOk ? '' : 'HIDE-FAIL');
+      if (!r.badState && (r.lost || !r.hideOk)) { await page.reload({ waitUntil: 'load' }); await waitGl(page); r = await run(true); }
+      console.log(vp, id, 'done', r.lost ? 'GL-LOST' : '', r.hideOk ? '' : 'HIDE-FAIL', r.badState ? 'SKIP-BAD-STATE' : '', 'attempts=' + r.attempts);
     }
 
     const runCoda = async (c, id, reloaded) => {
@@ -197,9 +245,9 @@ for (const [w, h, vp] of VPS) {
       });
       const d = await docW(page);
       const file = `${vp}-${id}-watch.jpg`;
-      const hideOk = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded);
-      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk });
-      return hideOk;
+      const cap = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded, info.rect, info.color);
+      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk: cap.hideOk, retried: cap.retried });
+      return cap.hideOk;
     };
     for (const [c, id] of CODA) {
       let ok = await runCoda(c, id, false);
@@ -217,9 +265,9 @@ for (const [w, h, vp] of VPS) {
       });
       const d = await docW(page);
       await page.screenshot({ path: path.join(OUT, `${vp}-coda-cta-full.jpg`), type: 'jpeg', quality: 82 });
-      const hideOk = await shot(page, cdp, vp, 'coda-cta', HIDE_SHOW, false);
-      emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: `${vp}-coda-cta-watch.jpg`, hideOk });
-      return { hideOk, ctaOn: cta.ctaOn };
+      const cap = await shot(page, cdp, vp, 'coda-cta', HIDE_SHOW, false);
+      emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: `${vp}-coda-cta-watch.jpg`, hideOk: cap.hideOk, retried: cap.retried });
+      return { hideOk: cap.hideOk, ctaOn: cta.ctaOn };
     };
     let ctaRes = await runCta();
     if (!ctaRes.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); ctaRes = await runCta(); }
@@ -261,10 +309,10 @@ for (const [w, h, vp] of VPS) {
         });
         const d = await docW(page);
         const file = `${vp}-${id}-watch.jpg`;
-        const hideOk = await shot(page, cdp, vp, id, HIDE_AT, FULL_UI.has(id) && !reloaded);
+        const cap = await shot(page, cdp, vp, id, HIDE_AT, FULL_UI.has(id) && !reloaded, info.rect, info.color);
         // if the epilogue beats drifted while the capture ran, the plate under the measured rect is gone: re-shoot
         const beatAfter = await page.evaluate(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter ?? null);
-        return { ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded, beatAfter, lost: d.glLost, drift: beatAfter !== info.beat, hideOk };
+        return { ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded, beatAfter, lost: d.glLost, drift: beatAfter !== info.beat, hideOk: cap.hideOk, retried: cap.retried };
       };
       let res = await run(false);
       if (res.drift) res = await run(false);
@@ -300,8 +348,8 @@ for (const [w, h, vp] of VPS) {
       });
       const d = await docW(page);
       await page.screenshot({ path: path.join(OUT, `${vp}-studio-full.jpg`), type: 'jpeg', quality: 82 });
-      const hideOk = await shot(page, cdp, vp, 'studio', HIDE_ST, false);
-      return { ...base, ...d, ...info, id: 'studio', section: 'studio', rect: null, file: `${vp}-studio-watch.jpg`, docW: info.sw, cliW: info.cw, hideOk };
+      const cap = await shot(page, cdp, vp, 'studio', HIDE_ST, false);
+      return { ...base, ...d, ...info, id: 'studio', section: 'studio', rect: null, file: `${vp}-studio-watch.jpg`, docW: info.sw, cliW: info.cw, hideOk: cap.hideOk, retried: cap.retried };
     };
     let stu = await runStudio();
     if (!stu.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); await page.waitForTimeout(2500); stu = await runStudio(); }

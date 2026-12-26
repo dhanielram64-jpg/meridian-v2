@@ -119,10 +119,8 @@ def main():
             viol.append(f"{tag}: hide failed — watch shot may still contain UI")
             pts.append({'vp': r['vp'], 'id': r['id'], 'section': r['section'], 'hideOk': False})
             continue
-        # atelier copy sits on an opaque .ch-text plate (§21 hides it so the plate/halo is not photographed);
-        # the exposed rect is then bench + the watch's soft shadow, so a field/contrast reading there is
-        # meaningless. Atelier is gated on the HUD rect (hudOverlapPct) instead.
-        a = None if r['section'] == 'atelier' else analyze(r)
+        # the plate stays (v5 behaviour), so the copy rect is readable again like any other section
+        a = analyze(r)
         rec = {'vp': r['vp'], 'id': r['id'], 'section': r['section']}
         if a:
             rec.update(a)
