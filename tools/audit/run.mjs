@@ -472,7 +472,8 @@ for (const [w, h, vp] of VPS) {
       const opened = await g.p.evaluate(() => document.documentElement.classList.contains('index-open') && !document.getElementById('index-overlay').hidden);
       let jumpErr = null;
       try { await g.p.locator('[data-model-jump="4"]').click({ timeout: 6000 }); } catch (e) { jumpErr = String(e.message || e).slice(0, 160); }
-      await g.p.waitForTimeout(1500);
+      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active[data-chapter^="veil-"]'), null, { timeout: 5000 }).catch(() => {});
+      await g.p.waitForTimeout(400);
       const res = await g.p.evaluate(() => ({
         open: document.documentElement.classList.contains('index-open'),
         ovHidden: document.getElementById('index-overlay').hidden,
@@ -698,7 +699,9 @@ for (const [w, h, vp] of VPS) {
           nodeId = (await g.cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '.view--studio .btn-primary' })).nodeId || 0;
           if (nodeId) await g.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
         } catch {}
-        await g.p.waitForTimeout(350);
+        await g.p.waitForTimeout(120);
+        await g.p.evaluate(() => Promise.all((document.querySelector('.view--studio .btn-primary')?.getAnimations?.() || []).map((a) => a.finished.catch(() => {}))));
+        await g.p.waitForTimeout(80);
         const hov = await g.p.evaluate(() => {
           const num = (s) => {
             const c = (s || '').match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
