@@ -105,18 +105,25 @@ def analyze(row):
 
 def main():
     rows = [json.loads(l) for l in open(os.path.join(OUT, 'shots.jsonl')) if l.strip()]
+    # a retried point (GL lost / hide retry) supersedes its earlier row
+    keep = {(r['vp'], r['id']): i for i, r in enumerate(rows) if r['section'] != 'env'}
+    rows = [r for i, r in enumerate(rows) if r['section'] == 'env' or keep[(r['vp'], r['id'])] == i]
     env, viol, pts = {}, [], []
 
     for r in rows:
         if r['section'] == 'env':
             env[r['vp']] = r
             continue
+        tag = f"{r['vp']} {r['id']}"
+        if r.get('hideOk') is False:
+            viol.append(f"{tag}: hide failed — watch shot may still contain UI")
+            pts.append({'vp': r['vp'], 'id': r['id'], 'section': r['section'], 'hideOk': False})
+            continue
         a = analyze(r)
         rec = {'vp': r['vp'], 'id': r['id'], 'section': r['section']}
         if a:
             rec.update(a)
         pts.append(rec)
-        tag = f"{r['vp']} {r['id']}"
         if a:
             if a['overlapPct'] > VG:
                 viol.append(f"{tag}: overlap {a['overlapPct']}% > {VG}%")

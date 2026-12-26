@@ -31,7 +31,8 @@ const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-e5'
 const RAIL_VPS = new Set(['p375', 'p412']);
 
 const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost{visibility:hidden !important}';
-const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.hud--atelier,.at-readout,.at-labels,.story--other,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after{visibility:hidden !important}';
+// the whole atelier chapter goes: its .ch-text plate (background + 46px box-shadow halo) is opaque scenery
+const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter,.hud--atelier,.at-readout,.at-labels,.story--other{visibility:hidden !important}';
 const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
@@ -50,18 +51,29 @@ async function waitGl(page) {
   await page.waitForTimeout(1500);
 }
 
+// Applies the hide CSS and waits until every targeted element really computes hidden (2 rAF per try,
+// 5 tries). Returns hideOk — a slow runner can otherwise capture a stale frame with the UI still painted.
 async function shot(page, cdp, vp, id, hideCss, full) {
   if (full) await page.screenshot({ path: path.join(OUT, `${vp}-${id}-full.jpg`), type: 'jpeg', quality: 82 });
-  await page.evaluate((css) => new Promise((res) => {
+  const hideOk = await page.evaluate((css) => new Promise((res) => {
     let s = document.getElementById('__aud');
     if (!s) { s = document.createElement('style'); s.id = '__aud'; document.head.appendChild(s); }
     s.textContent = css;
-    // two frames: a loaded CI runner can take >220 ms to paint the hidden UI
-    requestAnimationFrame(() => requestAnimationFrame(() => res()));
+    const sel = css.replace(/\{[^}]*\}/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+    const leaks = () => sel.flatMap((q) => { try { return [...document.querySelectorAll(q)]; } catch { return []; } })
+      .filter((e) => { const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && e.getClientRects().length > 0; }).length;
+    let tries = 0;
+    const step = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!leaks()) return res(true);
+      if (++tries >= 5) return res(false);
+      step();
+    }));
+    step();
   }), hideCss);
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
   fs.writeFileSync(path.join(OUT, `${vp}-${id}-watch.jpg`), Buffer.from(data, 'base64'));
   await page.evaluate(() => { const s = document.getElementById('__aud'); if (s) s.textContent = ''; });
+  return hideOk;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -153,16 +165,16 @@ for (const [w, h, vp] of VPS) {
         }, { expTurn });
         const d = await docW(page);
         const file = `${vp}-${id}-watch.jpg`;
-        await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded);
-        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded });
-        return d.glLost;
+        const hideOk = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded);
+        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded, hideOk });
+        return { lost: d.glLost, hideOk };
       };
-      let lost = await run(false);
-      if (lost) { await page.reload({ waitUntil: 'load' }); await waitGl(page); lost = await run(true); }
-      console.log(vp, id, 'done', lost ? 'GL-LOST' : '');
+      let r = await run(false);
+      if (r.lost || !r.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); r = await run(true); }
+      console.log(vp, id, 'done', r.lost ? 'GL-LOST' : '', r.hideOk ? '' : 'HIDE-FAIL');
     }
 
-    for (const [c, id] of CODA) {
+    const runCoda = async (c, id, reloaded) => {
       await page.evaluate(({ top, ch, vh, c }) => window.scrollTo(0, Math.round(top + c * Math.max(0, ch - vh))), { top: geo.codaTop, ch: geo.codaH, vh: h, c });
       await page.waitForTimeout(1000);
       const info = await page.evaluate(() => {
@@ -179,23 +191,33 @@ for (const [w, h, vp] of VPS) {
       });
       const d = await docW(page);
       const file = `${vp}-${id}-watch.jpg`;
-      await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id));
-      emit({ ...base, ...d, ...info, id, section: 'coda', c, file });
-      console.log(vp, id, 'done');
+      const hideOk = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded);
+      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk });
+      return hideOk;
+    };
+    for (const [c, id] of CODA) {
+      let ok = await runCoda(c, id, false);
+      if (!ok) { await page.reload({ waitUntil: 'load' }); await waitGl(page); ok = await runCoda(c, id, true); }
+      console.log(vp, id, 'done', ok ? '' : 'HIDE-FAIL');
     }
 
-    await page.evaluate(({ top, ch, vh }) => window.scrollTo(0, Math.round(top + ch - vh)), { top: geo.codaTop, ch: geo.codaH, vh: h });
-    await page.waitForTimeout(1000);
-    const cta = await page.evaluate(() => {
-      const c = document.querySelector('.coda-cta.is-on');
-      const r = c?.getBoundingClientRect();
-      return { ctaOn: !!c, ctaRect: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null };
-    });
-    const d = await docW(page);
-    await page.screenshot({ path: path.join(OUT, `${vp}-coda-cta-full.jpg`), type: 'jpeg', quality: 82 });
-    await shot(page, cdp, vp, 'coda-cta', HIDE_SHOW, false);
-    emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: `${vp}-coda-cta-watch.jpg` });
-    console.log(vp, 'coda-cta', 'ctaOn=' + cta.ctaOn);
+    const runCta = async () => {
+      await page.evaluate(({ top, ch, vh }) => window.scrollTo(0, Math.round(top + ch - vh)), { top: geo.codaTop, ch: geo.codaH, vh: h });
+      await page.waitForTimeout(1000);
+      const cta = await page.evaluate(() => {
+        const c = document.querySelector('.coda-cta.is-on');
+        const r = c?.getBoundingClientRect();
+        return { ctaOn: !!c, ctaRect: r ? [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)] : null };
+      });
+      const d = await docW(page);
+      await page.screenshot({ path: path.join(OUT, `${vp}-coda-cta-full.jpg`), type: 'jpeg', quality: 82 });
+      const hideOk = await shot(page, cdp, vp, 'coda-cta', HIDE_SHOW, false);
+      emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: `${vp}-coda-cta-watch.jpg`, hideOk });
+      return { hideOk, ctaOn: cta.ctaOn };
+    };
+    let ctaRes = await runCta();
+    if (!ctaRes.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); ctaRes = await runCta(); }
+    console.log(vp, 'coda-cta', 'ctaOn=' + ctaRes.ctaOn, 'hideOk=' + ctaRes.hideOk);
     await page.close();
   }
 
@@ -233,17 +255,17 @@ for (const [w, h, vp] of VPS) {
         });
         const d = await docW(page);
         const file = `${vp}-${id}-watch.jpg`;
-        await shot(page, cdp, vp, id, HIDE_AT, FULL_UI.has(id) && !reloaded);
+        const hideOk = await shot(page, cdp, vp, id, HIDE_AT, FULL_UI.has(id) && !reloaded);
         // if the epilogue beats drifted while the capture ran, the plate under the measured rect is gone: re-shoot
         const beatAfter = await page.evaluate(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter ?? null);
-        return { ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded, beatAfter, lost: d.glLost, drift: beatAfter !== info.beat };
+        return { ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded, beatAfter, lost: d.glLost, drift: beatAfter !== info.beat, hideOk };
       };
       let res = await run(false);
       if (res.drift) res = await run(false);
-      if (res.lost) { await page.reload({ waitUntil: 'load' }); await waitGl(page); res = await run(true); }
+      if (res.lost || !res.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); res = await run(true); }
       const { lost, drift, ...row } = res;
       emit(row);
-      console.log(vp, id, 'done', lost ? 'GL-LOST' : '', drift ? 'DRIFT' : '');
+      console.log(vp, id, 'done', lost ? 'GL-LOST' : '', drift ? 'DRIFT' : '', row.hideOk ? '' : 'HIDE-FAIL');
     }
     await page.close();
   }
@@ -256,24 +278,29 @@ for (const [w, h, vp] of VPS) {
     await page.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 });
     await waitGl(page);
     await page.waitForTimeout(2500);
-    const info = await page.evaluate(() => {
-      const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), vis: cs.visibility, disp: cs.display }; };
-      const btns = [...document.querySelectorAll('.studio-models button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 20), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((b) => b.w > 0 && b.h > 0);
-      const smallTap = btns.filter((b) => b.w < 44 || b.h < 44).length;
-      const sw = document.documentElement.scrollWidth, cw = document.documentElement.clientWidth;
-      const fb = document.querySelector('.studio-fallback');
-      return {
-        hero: q('.hero--studio'), side: q('.studio-side'), viewer: q('.studio-viewer'), panel: q('.studio-panel'),
-        modelBtns: btns.length, smallTap, sw, cw,
-        sh: document.documentElement.scrollHeight, ih: innerHeight,
-        fallbackShown: fb ? getComputedStyle(fb).display !== 'none' && getComputedStyle(fb).visibility !== 'hidden' : false,
-      };
-    });
-    const d = await docW(page);
-    await page.screenshot({ path: path.join(OUT, `${vp}-studio-full.jpg`), type: 'jpeg', quality: 82 });
-    await shot(page, cdp, vp, 'studio', HIDE_ST, false);
-    emit({ ...base, ...d, ...info, id: 'studio', section: 'studio', rect: null, file: `${vp}-studio-watch.jpg`, docW: info.sw, cliW: info.cw });
-    console.log(vp, 'studio', JSON.stringify({ smallTap: info.smallTap, modelBtns: info.modelBtns, hasGl: d.hasGl, glLost: d.glLost }));
+    const runStudio = async () => {
+      const info = await page.evaluate(() => {
+        const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), vis: cs.visibility, disp: cs.display }; };
+        const btns = [...document.querySelectorAll('.studio-models button')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.textContent.trim().slice(0, 20), w: Math.round(r.width), h: Math.round(r.height) }; }).filter((b) => b.w > 0 && b.h > 0);
+        const smallTap = btns.filter((b) => b.w < 44 || b.h < 44).length;
+        const sw = document.documentElement.scrollWidth, cw = document.documentElement.clientWidth;
+        const fb = document.querySelector('.studio-fallback');
+        return {
+          hero: q('.hero--studio'), side: q('.studio-side'), viewer: q('.studio-viewer'), panel: q('.studio-panel'),
+          modelBtns: btns.length, smallTap, sw, cw,
+          sh: document.documentElement.scrollHeight, ih: innerHeight,
+          fallbackShown: fb ? getComputedStyle(fb).display !== 'none' && getComputedStyle(fb).visibility !== 'hidden' : false,
+        };
+      });
+      const d = await docW(page);
+      await page.screenshot({ path: path.join(OUT, `${vp}-studio-full.jpg`), type: 'jpeg', quality: 82 });
+      const hideOk = await shot(page, cdp, vp, 'studio', HIDE_ST, false);
+      return { ...base, ...d, ...info, id: 'studio', section: 'studio', rect: null, file: `${vp}-studio-watch.jpg`, docW: info.sw, cliW: info.cw, hideOk };
+    };
+    let stu = await runStudio();
+    if (!stu.hideOk) { await page.reload({ waitUntil: 'load' }); await waitGl(page); await page.waitForTimeout(2500); stu = await runStudio(); }
+    emit(stu);
+    console.log(vp, 'studio', JSON.stringify({ smallTap: stu.smallTap, modelBtns: stu.modelBtns, hasGl: stu.hasGl, glLost: stu.glLost, hideOk: stu.hideOk }));
     await page.close();
   }
 
