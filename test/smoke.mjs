@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createWatch } from '../src/gl/watch.js';
 import { createMaterials } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
+import { createWrist } from '../src/gl/models/wrist.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -101,4 +102,23 @@ for (const pose of POSES) {
 }
 console.log('portrait framing ok');
 
+// §28 Coda wrist: required named parts, keepers/buckle seated on the wrist/strap envelope
+const wrist = createWrist(mats, { reduced: false });
+const byName = {};
+wrist.root.traverse((o) => { if (o.name) byName[o.name] = o; });
+for (const n of ['forearm', 'cuff', 'sleeve', 'keeper-0', 'keeper-1', 'buckle', 'clasp']) {
+  assert.ok(byName[n], `wrist part missing: ${n}`);
+}
+wrist.update({ appear: 1, bend: 1, snap: 1, sep: 0 });
+wrist.root.updateMatrixWorld(true);
+const env = new THREE.Box3().setFromObject(byName.forearm).expandByScalar(0.4);
+for (const n of ['keeper-0', 'keeper-1', 'buckle']) {
+  const b = new THREE.Box3().setFromObject(byName[n]);
+  assert.ok(b.min.x >= env.min.x && b.max.x <= env.max.x && b.min.y >= env.min.y && b.max.y <= env.max.y && b.min.z >= env.min.z && b.max.z <= env.max.z, `${n} floats outside wrist envelope`);
+  for (const v of [b.min, b.max]) assert.ok(Number.isFinite(v.x + v.y + v.z), `${n} NaN bounds`);
+}
+let wm = 0;
+wrist.root.traverse((o) => { if (o.isMesh) wm++; });
+assert.ok(wm < 40, `wrist too heavy: ${wm} meshes`);
+wrist.dispose();
 console.log('smoke ok');

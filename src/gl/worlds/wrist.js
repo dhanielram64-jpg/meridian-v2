@@ -13,7 +13,7 @@ const POSES = [
   { dir: [6.0, 1.6, 4.4], look: [0, 0.0, -0.1], tx: 0.32, ty: 0.43, pz: 2.14 }, // exploded, 3/4 side-on
   { dir: [3.8, 1.5, 6.6], look: [0, 0.0, -0.55], tx: 0.30, ty: 0.44, pz: 2.18 }, // assemble, wrist rises
   { dir: [3.4, 1.6, 6.0], look: [0, 0.05, -0.55], tx: 0.30, ty: 0.46, pz: 2.52 }, // wrap + clasp close
-  { dir: [3.0, 1.1, 5.6], look: [0, 0.0, -0.55], tx: 0.30, ty: 0.49, pz: 3.2 }, // settle
+  { dir: [2.4, 1.0, 5.6], look: [0, 0.0, -0.55], tx: 0.34, ty: 0.42, pz: 2.55 }, // settle: 3/4 macro
 ];
 
 const spring = (k) => (k <= 0 ? 0 : 1 - Math.exp(-7 * k) * Math.cos(7.5 * k)); // ±6 % overshoot → settle
@@ -35,12 +35,12 @@ export function createWorld(stage) {
   const [caseG, casebackG, dialG, handsG, moveG, strapG] = watch.root.children[0].children;
   strapG.visible = false; // coda straps replace the wrapped origin strap
 
-  const key = new THREE.DirectionalLight(0xfff3e6, 0.95);
+  const key = new THREE.DirectionalLight(0xffeedd, 1.1);
   key.position.set(-3.5, 4, 5);
   const rim = new THREE.SpotLight(0xfff6ea, 45, 40, 0.8, 0.8, 1.5);
   rim.position.set(3.2, 2.2, -5);
   rim.target.position.set(0, 0, ZC);
-  const sweep = new THREE.DirectionalLight(0xffffff, 0);
+  const sweep = new THREE.DirectionalLight(0xffe2b8, 0);
   const hemi = new THREE.HemisphereLight(0xf4f1e8, 0x141513, 0.3);
   const lights = [key, rim, rim.target, sweep, hemi];
   scene.add(...lights);
@@ -154,7 +154,7 @@ export function createWorld(stage) {
 
     wrist.update({ appear, bend, snap, sep });
     g.rotation.x = -tilt;
-    g.rotation.z = 0;
+    g.rotation.z = -0.28 * smoothstep(0.82, 0.96, v);
 
     sweep.intensity = 3.2 * sweepT;
     sweep.position.set(lerp(-6, 6, smoothstep(0.85, 1, v)), 2.6, 4.5);

@@ -1,30 +1,64 @@
 import * as THREE from 'three';
 
-// V2.19 Coda: cropped forearm (elliptical lathe, flat matte caps), two-half strap
-// bent per-vertex from straight to a wrapped ellipse, and a hinged clasp.
-// Fully procedural — no skin tone, no fingers, no assets.
+// V2.19 / §28 Coda: tailored sleeve + shirt cuff + warm forearm, strap wrap with
+// keepers riding the curve and a tang clasp seated on the strap. Fully procedural.
 const ZC = -0.95; // wrist centre depth: front surface ≈ -0.35 (watch caseback)
 const A = 1.3, B = 0.78; // strap centreline ellipse (Y, Z)
 const LUG_Y = 1.1, LUG_Z = -0.02;
+const FIELD = new THREE.Color(0xefeae0);
+
+function clothBump() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#808080';
+  g.fillRect(0, 0, 256, 256);
+  let seed = 17;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  for (let i = 0; i < 900; i++) {
+    const v = 90 + Math.floor(rnd() * 90);
+    g.strokeStyle = `rgba(${v},${v},${v},0.22)`;
+    g.lineWidth = 0.6 + rnd() * 1.2;
+    const y = rnd() * 256;
+    g.beginPath();
+    g.moveTo(0, y);
+    g.lineTo(256, y + (rnd() - 0.5) * 3);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(4, 4);
+  return t;
+}
 
 export function createWrist(mats, { reduced = false } = {}) {
   const root = new THREE.Group();
-  const FIELD = new THREE.Color(0xf1efe9);
+  const bump = clothBump();
 
-  /* ---- forearm silhouette: axis along X, cross-section Y 1.48 / Z 0.77 ---- */
+  /* ---- warm forearm: elliptical lathe, taper 1.0 → 1.24, fades at cut ends ---- */
   const prof = [
-    [-1.9, 0], [-1.9, 1.04], [-1.2, 1.06], [-0.5, 1.03], [0, 1.0], [0.5, 1.0],
-    [1.2, 1.06], [2.0, 1.14], [2.8, 1.2], [3.4, 1.16], [3.4, 0],
-  ].map(([x, y]) => new THREE.Vector2(y, x)); // lathe: (radius, height)
+    [-1.9, 0], [-1.9, 1.0], [-1.2, 1.0], [-0.5, 1.02], [0, 1.0], [0.5, 1.0],
+    [1.2, 1.07], [2.0, 1.17], [2.8, 1.24], [3.4, 1.22], [3.4, 0],
+  ].map(([x, y]) => new THREE.Vector2(y, x));
   const armGeo = new THREE.LatheGeometry(prof, 64);
-  armGeo.scale(1.23, 1, 0.60); // elliptical section, wider than tall
-  armGeo.rotateZ(-Math.PI / 2); // lathe Y → arm axis X
+  armGeo.scale(1.23, 1, 0.60);
+  armGeo.rotateZ(-Math.PI / 2);
   armGeo.translate(0, 0, ZC);
   armGeo.computeVertexNormals();
 
-  const armMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1a, roughness: 0.82, metalness: 0 });
+  const armMat = new THREE.MeshPhysicalMaterial({
+    color: 0xb9896c,
+    roughness: 0.58,
+    metalness: 0,
+    sheen: 0.35,
+    sheenColor: new THREE.Color(0xe8c3a6),
+    sheenRoughness: 0.6,
+    bumpMap: bump || null,
+    bumpScale: 0.004,
+  });
   if (!reduced) {
-    // fresnel rim + depth fade to paper at the cut ends (onBeforeCompile)
     armMat.onBeforeCompile = (sh) => {
       sh.uniforms.uField = { value: FIELD };
       sh.vertexShader = 'varying vec3 vWPos;\nvarying vec3 vWN;\nvarying float vAxial;\n' + sh.vertexShader
@@ -32,27 +66,80 @@ export function createWrist(mats, { reduced = false } = {}) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = 'uniform vec3 uField;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying float vAxial;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
-  float fadeEnd = max(smoothstep(1.15, 1.85, -vAxial), smoothstep(2.9, 3.35, vAxial));
+  float fadeEnd = smoothstep(-1.85, -1.15, -vAxial);
   float fres = pow(1.0 - clamp(dot(normalize(vWN), normalize(cameraPosition - vWPos)), 0.0, 1.0), 3.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uField, fadeEnd * 0.95);
-  diffuseColor.rgb += vec3(1.0, 0.93, 0.84) * fres * 0.14;`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uField, fadeEnd * 0.96);
+  diffuseColor.rgb += vec3(1.0, 0.9, 0.8) * fres * 0.12;`);
     };
   }
   const arm = new THREE.Mesh(armGeo, armMat);
   arm.name = 'forearm';
   root.add(arm);
 
+  /* ---- shirt cuff: bone cotton ring between sleeve and watch ---- */
+  const cuffGeo = new THREE.CylinderGeometry(1, 1, 0.72, 64, 1, true);
+  cuffGeo.rotateZ(-Math.PI / 2);
+  cuffGeo.scale(1, 1.29, 0.66);
+  cuffGeo.translate(1.22, 0, ZC);
+  const cuffMat = new THREE.MeshStandardMaterial({
+    color: 0xefeae0,
+    roughness: 0.88,
+    metalness: 0,
+    bumpMap: bump || null,
+    bumpScale: 0.008,
+    side: THREE.DoubleSide,
+  });
+  const cuff = new THREE.Mesh(cuffGeo, cuffMat);
+  cuff.name = 'cuff';
+  root.add(cuff);
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xcfc5b0, roughness: 0.9 });
+  for (const x of [0.92, 1.52]) {
+    const stitchGeo = new THREE.TorusGeometry(1, 0.022, 6, 64);
+    stitchGeo.rotateY(Math.PI / 2);
+    stitchGeo.scale(1, 1.30, 0.67);
+    const stitch = new THREE.Mesh(stitchGeo, threadMat);
+    stitch.position.set(x, 0, ZC);
+    stitch.name = 'cuff-stitch';
+    root.add(stitch);
+  }
+
+  /* ---- tailored wool sleeve: charcoal, extends right and fades into the field ---- */
+  const sleeveGeo = new THREE.CylinderGeometry(1, 1.02, 2.0, 64, 1, true);
+  sleeveGeo.rotateZ(-Math.PI / 2);
+  sleeveGeo.scale(1, 1.34, 0.70);
+  sleeveGeo.translate(2.42, 0, ZC);
+  const sleeveMat = new THREE.MeshStandardMaterial({
+    color: 0x1b1c1a,
+    roughness: 0.95,
+    metalness: 0,
+    bumpMap: bump || null,
+    bumpScale: 0.012,
+    side: THREE.DoubleSide,
+  });
+  sleeveMat.onBeforeCompile = (sh) => {
+    sh.uniforms.uField = { value: FIELD };
+    sh.vertexShader = 'varying float vAxial;\n' + sh.vertexShader
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;');
+    sh.fragmentShader = 'uniform vec3 uField;\nvarying float vAxial;\n' + sh.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(2.85, 3.42, vAxial);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uField, fade * 0.96);');
+  };
+  const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+  sleeve.name = 'sleeve';
+  root.add(sleeve);
+
   /* ---- strap halves ---- */
   const N = 28, TH = 0.05;
-
   const strapMat = mats.leather.clone();
   strapMat.flatShading = true;
   strapMat.side = THREE.DoubleSide;
+  const keeperMat = mats.leather.clone();
+  keeperMat.flatShading = false;
 
-  const LIFT = 0.55; // open state: strap peeled radially off the wrist (no chord through the arm)
-  const sv = new THREE.Vector3(), tn = new THREE.Vector3();
+  const LIFT = 0.55;
+  const sv = new THREE.Vector3(), tn = new THREE.Vector3(), nv = new THREE.Vector3();
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
-  function makeHalf(sign, withClasp) {
+  function makeHalf(sign, withClasp, keeperName, keeperT) {
     const pts = [new THREE.Vector3(0, sign * LUG_Y, LUG_Z)];
     for (let th = 0.75; th <= 2.95; th += 0.15) {
       pts.push(new THREE.Vector3(0, sign * A * Math.sin(th), ZC + B * Math.cos(th)));
@@ -64,7 +151,7 @@ export function createWrist(mats, { reduced = false } = {}) {
       const p = curve.getPointAt(t);
       const tg = curve.getTangentAt(t).normalize();
       const n = new THREE.Vector3(0, tg.z, -tg.y);
-      if (n.y * p.y + n.z * (p.z - ZC) < 0) n.negate(); // outward from wrist centre
+      if (n.y * p.y + n.z * (p.z - ZC) < 0) n.negate();
       W.push(p);
       WN.push(n.normalize());
       WT.push(tg);
@@ -78,16 +165,50 @@ export function createWrist(mats, { reduced = false } = {}) {
     const idx = [];
     for (let i = 0; i < N; i++) {
       const a = i * 4, b = (i + 1) * 4;
-      idx.push(a, b, b + 1, a, b + 1, a + 1); // top (+N)
-      idx.push(a + 2, b + 3, b + 2, a + 2, a + 3, b + 3); // bottom
-      idx.push(a, a + 2, b + 2, a, b + 2, b); // -x side
-      idx.push(a + 1, b + 1, b + 3, a + 1, b + 3, a + 3); // +x side
+      idx.push(a, b, b + 1, a, b + 1, a + 1);
+      idx.push(a + 2, b + 3, b + 2, a + 2, a + 3, b + 3);
+      idx.push(a, a + 2, b + 2, a, b + 2, b);
+      idx.push(a + 1, b + 1, b + 3, a + 1, b + 3, a + 3);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setIndex(idx);
     const mesh = new THREE.Mesh(geo, strapMat);
+    mesh.name = 'strap-half';
     mesh.frustumCulled = false;
+
+    const half = new THREE.Group();
+    half.add(mesh);
+    root.add(half);
+
+    // keeper rides the strap curve: a thin leather loop around width + thickness
+    const kGeo = new THREE.TorusGeometry(0.36, 0.045, 8, 24);
+    kGeo.scale(1.08, 0.30, 1);
+    const keeper = new THREE.Mesh(kGeo, keeperMat);
+    keeper.name = keeperName;
+    half.add(keeper);
+
+    let hinge = null, clasp = null;
+    if (withClasp) {
+      hinge = new THREE.Group();
+      clasp = new THREE.Group();
+      clasp.name = 'clasp';
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.3, 0.055), mats.steelPolished);
+      plate.name = 'buckle';
+      clasp.add(plate);
+      for (const dy of [-0.14, 0.14]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.06, 0.09), mats.steelPolished);
+        bar.name = 'buckle-bar';
+        bar.position.y = dy;
+        clasp.add(bar);
+      }
+      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.03), mats.steelPolished);
+      pin.name = 'clasp';
+      pin.position.set(0.05, 0, 0.035);
+      clasp.add(pin);
+      hinge.add(clasp);
+      half.add(hinge);
+    }
 
     function setBend(b) {
       for (let i = 0; i <= N; i++) {
@@ -101,32 +222,16 @@ export function createWrist(mats, { reduced = false } = {}) {
         pos[o + 9] = hw; pos[o + 10] = v.y - n.y * hd; pos[o + 11] = v.z - n.z * hd;
       }
       geo.attributes.position.needsUpdate = true;
+      const fi = keeperT * N, i0 = Math.floor(fi), i1 = Math.min(N, i0 + 1), ft = fi - i0;
+      sv.copy(S[i0]).lerp(W[i0], b).lerp(tn.copy(S[i1]).lerp(W[i1], b), ft);
+      nv.copy(SN[i0]).lerp(WN[i0], b).lerp(tn.copy(SN[i1]).lerp(WN[i1], b), ft).normalize();
+      keeper.position.copy(sv).addScaledVector(nv, 0.004);
+      tn.copy(ST[i0]).lerp(WT[i0], b).lerp(tn.copy(ST[i1]).lerp(WT[i1], b), ft).normalize();
+      keeper.quaternion.setFromUnitVectors(Z_AXIS, tn);
     }
     setBend(0);
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
-
-    const half = new THREE.Group();
-    half.add(mesh);
-    root.add(half);
-
-    let hinge = null, clasp = null;
-    if (withClasp) {
-      hinge = new THREE.Group();
-      clasp = new THREE.Group();
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.3, 0.05), mats.steelPolished);
-      clasp.add(plate);
-      for (const dy of [-0.14, 0.14]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.06, 0.09), mats.steelPolished);
-        bar.position.y = dy;
-        clasp.add(bar);
-      }
-      const pin = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.03), mats.steelPolished);
-      pin.position.set(0.05, 0, 0.03);
-      clasp.add(pin);
-      hinge.add(clasp);
-      half.add(hinge);
-    }
 
     return {
       group: half,
@@ -137,20 +242,21 @@ export function createWrist(mats, { reduced = false } = {}) {
         tn.copy(ST[N]).lerp(WT[N], b).normalize();
         hinge.position.set(0, sv.y, sv.z);
         hinge.rotation.x = Math.atan2(tn.z, tn.y);
-        clasp.rotation.x = -1.15 * (1 - snap); // folding clasp: open → closed
+        clasp.rotation.x = -1.15 * (1 - snap);
       },
     };
   }
 
-  const h12 = makeHalf(1, true);
-  const h6 = makeHalf(-1, false);
+  const h12 = makeHalf(1, true, 'keeper-0', 0.68);
+  const h6 = makeHalf(-1, false, 'keeper-1', 0.60);
 
   function update({ appear = 1, bend = 0, snap = 1, sep = 0 }) {
-    arm.visible = appear > 0.005;
+    const on = appear > 0.005;
+    for (const o of [arm, cuff, sleeve, ...root.children.filter((c) => c.name === 'cuff-stitch')]) o.visible = on;
     armMat.opacity = appear;
     armMat.transparent = appear < 0.995;
     armMat.depthWrite = appear >= 0.995;
-    arm.position.y = -(1 - appear) * 0.16; // rise ≈ 35 px
+    arm.position.y = -(1 - appear) * 0.16;
     h12.group.position.set(0, sep * 0.5, sep * 0.35);
     h6.group.position.set(0, -sep * 0.5, sep * 0.35);
     h12.set(bend, snap);
@@ -166,7 +272,12 @@ export function createWrist(mats, { reduced = false } = {}) {
         if (o.isMesh && o.geometry) o.geometry.dispose();
       });
       armMat.dispose();
+      cuffMat.dispose();
+      sleeveMat.dispose();
+      threadMat.dispose();
       strapMat.dispose();
+      keeperMat.dispose();
+      bump?.dispose();
     },
   };
 }
