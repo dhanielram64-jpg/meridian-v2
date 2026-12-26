@@ -146,15 +146,11 @@ export function createWorld(stage) {
   bench.position.set(0, -1.95, -1.2);
   root.add(bench);
 
-  const blobTexA = blobTex(0.5), blobTexB = blobTex(0.28);
+  const blobTexA = blobTex(0.5);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 3.2), new THREE.MeshBasicMaterial({ map: blobTexA, transparent: true, depthWrite: false }));
   blob.rotation.x = -Math.PI / 2;
   blob.position.set(0, -1.93, 0);
   root.add(blob);
-  const blob2 = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.6), new THREE.MeshBasicMaterial({ map: blobTexB, transparent: true, depthWrite: false }));
-  blob2.rotation.x = -Math.PI / 2;
-  blob2.position.set(-3.4, -1.93, -2.6);
-  root.add(blob2);
 
   /* ---------- the watch ---------- */
   const watch = createOrigin(mats);
@@ -286,19 +282,19 @@ export function createWorld(stage) {
   const sBox = new THREE.Box3(), tBox = new THREE.Box3();
   function grow(obj, box) {
     obj.traverse((o) => {
-      if (!o.isMesh || !o.geometry) return;
+      if (!(o.isMesh || o.isLine) || !o.geometry || o === bench || o === blob) return; // the bench and its shadow are scenery, not subject
       for (let n = o; n; n = n.parent) if (!n.visible) return;
       if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
       box.union(tBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
     });
   }
-  function subjectBox(pg) {
+  function subjectBox() {
     sBox.makeEmpty();
     root.updateWorldMatrix(true, true);
     if (watch.root.visible) grow(watch.root, sBox);
+    if (wire.visible) grow(wire, sBox);
     if (billet.visible) grow(billet, sBox);
     if (copper.visible) grow(copper, sBox);
-    if (wire.visible && pg < 0.2) grow(wire, sBox);
     for (const r of rings) if (r.visible) grow(r, sBox);
     return sBox;
   }
@@ -325,7 +321,7 @@ export function createWorld(stage) {
     const [bl, bt, br, bb] = b.box;
     const rw = Math.max(40, br - bl), rh = Math.max(40, bb - bt);
     const rcx = (bl + br) / 2, rcy = (bt + bb) / 2;
-    const box = subjectBox(pg);
+    const box = subjectBox();
     // fit the measured subject into the free band, then centre it there
     for (let i = 0; i < 3 && !box.isEmpty(); i++) {
       camera.position.copy(look).addScaledVector(dirV, dist);
@@ -333,7 +329,8 @@ export function createWorld(stage) {
       camera.updateMatrixWorld();
       const q = screenBox(W, H);
       if (!q) break;
-      dist *= clamp(Math.max((q.x1 - q.x0) / rw, (q.y1 - q.y0) / rh), 0.55, 4);
+      // fit into 85% of the band: the subject's own soft shadow sits just outside its bbox
+      dist *= clamp(Math.max((q.x1 - q.x0) / (0.85 * rw), (q.y1 - q.y0) / (0.85 * rh)), 0.55, 4);
       camera.position.copy(look).addScaledVector(dirV, dist);
       camera.lookAt(look);
       camera.updateMatrixWorld();
@@ -512,7 +509,6 @@ export function createWorld(stage) {
       root.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
       benchTex.dispose();
       blobTexA.dispose();
-      blobTexB.dispose();
       scratch.dispose();
       watch.dispose();
       env.dispose?.();

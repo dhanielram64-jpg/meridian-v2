@@ -52,12 +52,13 @@ async function waitGl(page) {
 
 async function shot(page, cdp, vp, id, hideCss, full) {
   if (full) await page.screenshot({ path: path.join(OUT, `${vp}-${id}-full.jpg`), type: 'jpeg', quality: 82 });
-  await page.evaluate((css) => {
+  await page.evaluate((css) => new Promise((res) => {
     let s = document.getElementById('__aud');
     if (!s) { s = document.createElement('style'); s.id = '__aud'; document.head.appendChild(s); }
     s.textContent = css;
-  }, hideCss);
-  await page.waitForTimeout(220);
+    // two frames: a loaded CI runner can take >220 ms to paint the hidden UI
+    requestAnimationFrame(() => requestAnimationFrame(() => res()));
+  }), hideCss);
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
   fs.writeFileSync(path.join(OUT, `${vp}-${id}-watch.jpg`), Buffer.from(data, 'base64'));
   await page.evaluate(() => { const s = document.getElementById('__aud'); if (s) s.textContent = ''; });
