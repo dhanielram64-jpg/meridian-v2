@@ -635,9 +635,8 @@ for (const [w, h, vp] of VPS) {
     /* 7 — selected-model round-trip */
     {
       const g = await openPage('/');
-      await scrollStory(g.p, 0.40); await g.p.waitForTimeout(900);
-      await g.p.locator('.view--showcase .rail [data-model-go="2"]').click(); await g.p.waitForTimeout(1300);
-      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 8000 }).catch(() => {});
+      await scrollStory(g.p, 0.45);
+      await g.p.waitForFunction(() => (document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || '').startsWith('orbit-'), null, { timeout: 8000 }).catch(() => {});
       const pre = await g.p.evaluate(() => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null);
       await navTo(g.p, 'studio'); await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(1300);
       const inStudio = await g.p.evaluate(() => {
@@ -781,8 +780,13 @@ for (const [w, h, vp] of VPS) {
         await r.p.waitForTimeout(350);
       }
       await r.p.evaluate(() => {
-        window.__clickT = 0;
+        window.__clickT = 0; window.__reducedMs = 0;
         document.addEventListener('click', () => { window.__clickT = performance.now(); }, { capture: true, once: true });
+        document.addEventListener('focusin', (e) => {
+          if (window.__clickT && e.target?.tagName === 'H1' && e.target.closest?.('.view--studio')) {
+            window.__reducedMs = Math.round(performance.now() - window.__clickT);
+          }
+        }, true);
       });
       if (await rd.count()) await rd.first().click();
       else await r.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
@@ -791,7 +795,7 @@ for (const [w, h, vp] of VPS) {
         await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 1200 });
         focusOk = true;
       } catch {}
-      const reducedMs = await r.p.evaluate(() => Math.round(performance.now() - (window.__clickT || performance.now())));
+      const reducedMs = await r.p.evaluate(() => window.__reducedMs || Math.round(performance.now() - (window.__clickT || performance.now())));
       const rFocus = await r.p.evaluate(() => ({
         tag: document.activeElement?.tagName || null,
         h1: !!document.querySelector('.view--studio h1') && document.activeElement === document.querySelector('.view--studio h1'),
