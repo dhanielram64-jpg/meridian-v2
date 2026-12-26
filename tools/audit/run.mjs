@@ -358,6 +358,467 @@ for (const [w, h, vp] of VPS) {
     await page.close();
   }
 
+  /* ---------------- §25/§25b/§25c functional gates ---------------- */
+  if (vp === 'p375' || vp === 'd1440') {
+    const mkCtx = (reduced = false) => browser.newContext({
+      viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1,
+      reducedMotion: reduced ? 'reduce' : 'no-preference',
+    });
+    const openPage = async (path, { reduced = false } = {}) => {
+      const c = await mkCtx(reduced);
+      const p = await c.newPage();
+      watch(p);
+      const cdp = await c.newCDPSession(p);
+      await p.goto(URL + path, { waitUntil: 'load', timeout: 90000 });
+      await waitGl(p);
+      return { c, p, cdp };
+    };
+    const imgDiff = (page, a, b) => page.evaluate(async ({ a, b }) => {
+      const load = async (s) => { const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode(); return img; };
+      const A = await load(a), B = await load(b);
+      const iw = Math.min(A.width, B.width), ih = Math.min(A.height, B.height);
+      const cv = document.createElement('canvas'); cv.width = iw; cv.height = ih;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      g.drawImage(A, 0, 0); const da = g.getImageData(0, 0, iw, ih).data;
+      g.clearRect(0, 0, iw, ih); g.drawImage(B, 0, 0); const db = g.getImageData(0, 0, iw, ih).data;
+      let s = 0, n = 0;
+      for (let i = 0; i < da.length; i += 16) { s += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); n += 3; }
+      return +(s / n).toFixed(3);
+    }, { a, b });
+    const clipShot = async (page, cdp, rect) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: rect })).data;
+    const centerClip = { x: Math.max(0, Math.round((w - 300) / 2)), y: Math.max(0, Math.round((h - 300) / 2)), width: Math.min(300, w), height: Math.min(300, h), scale: 1 };
+    const clipOf = async (page, sel) => page.evaluate((sel) => {
+      const e = document.querySelector(sel); if (!e) return null;
+      const r = e.getBoundingClientRect(); const l = Math.max(0, r.left), t = Math.max(0, r.top), rr = Math.min(innerWidth, r.right), bb = Math.min(innerHeight, r.bottom);
+      if (rr - l < 20 || bb - t < 20) return null;
+      return { x: Math.round(l), y: Math.round(t), width: Math.round(rr - l), height: Math.round(bb - t), scale: 1 };
+    }, sel);
+    const navTo = async (page, key) => {
+      const vis = page.locator(`.site-head a[data-nav="${key}"]:visible`);
+      if (await vis.count()) { await vis.first().click(); return; }
+      await page.locator('[data-open-index]:visible').first().click();
+      await page.waitForTimeout(350);
+      await page.locator(`#index-overlay a[data-nav="${key}"]:visible`).first().click();
+    };
+    const waitRoute = async (page, key, ms = 3000) => {
+      await page.waitForFunction((k) => document.documentElement.dataset.route === k, key, { timeout: ms }).catch(() => {});
+    };
+    const scrollStory = async (page, p) => page.evaluate((p) => {
+      const s = document.querySelector('.story'); const top = s.getBoundingClientRect().top + scrollY;
+      const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+      window.scrollTo(0, Math.round(top + rg * p));
+    }, p);
+
+    /* 1 — is-coda (normal + reduced) */
+    {
+      const codaState = async (page) => {
+        const top = await page.evaluate(() => {
+          const cs = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { o: +c.opacity, pe: c.pointerEvents }; };
+          return { coda: document.documentElement.classList.contains('is-coda'), rail: cs('.view--showcase .rail'), hud: cs('.view--showcase .hud') };
+        });
+        await scrollStory(page, 0.45); await page.waitForTimeout(900);
+        const mid = await page.evaluate(() => {
+          const cs = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { o: +c.opacity, pe: c.pointerEvents }; };
+          return { beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null, rail: cs('.view--showcase .rail'), hud: cs('.view--showcase .hud') };
+        });
+        await page.evaluate(() => { const c = document.querySelector('.coda'); window.scrollTo(0, Math.round(c.getBoundingClientRect().top + scrollY + c.getBoundingClientRect().height - innerHeight)); });
+        await page.waitForTimeout(1000);
+        const bottom = await page.evaluate(() => ({ coda: document.documentElement.classList.contains('is-coda'), cta: !!document.querySelector('.coda-cta.is-on') }));
+        await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(1000);
+        const back = await page.evaluate(() => ({ coda: document.documentElement.classList.contains('is-coda'), railOpacity: +(getComputedStyle(document.querySelector('.view--showcase .rail')).opacity) }));
+        return { top, mid, bottom, back };
+      };
+      const n = await openPage('/');
+      const normal = await codaState(n.p);
+      await n.c.close();
+      const r = await openPage('/', { reduced: true });
+      const reduced = await codaState(r.p);
+      await r.c.close();
+      emit({ vp, id: 'g1-coda', section: 'gate', gate: 1, normal, reduced });
+      console.log(vp, 'g1-coda', JSON.stringify({ nTop: normal.top, nBack: normal.back, rTop: reduced.top, rBack: reduced.back }));
+    }
+
+    /* 2 — rail tap + rail drag */
+    {
+      const g = await openPage('/');
+      await scrollStory(g.p, 0.10); await g.p.waitForTimeout(900);
+      let tapErr = null;
+      try { await g.p.locator('.view--showcase .rail [data-model-go="1"]').click({ timeout: 6000 }); } catch (e) { tapErr = String(e.message || e).slice(0, 160); }
+      await g.p.waitForTimeout(1400);
+      const tap = await g.p.evaluate(() => ({ y: Math.round(scrollY), beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }));
+      await scrollStory(g.p, 0.10); await g.p.waitForTimeout(900);
+      const startY = await g.p.evaluate(() => Math.round(scrollY));
+      const rb = await g.p.locator('.view--showcase .rail').boundingBox();
+      let drag = { y: startY, beat: null, err: null };
+      if (!rb) drag.err = 'rail bbox missing';
+      else {
+        const cy = rb.y + rb.height / 2, cx = rb.x + rb.width / 2;
+        const dx = Math.max(42, Math.min(110, rb.width * 0.35));
+        await g.p.mouse.move(cx, cy); await g.p.mouse.down();
+        await g.p.mouse.move(cx - dx, cy, { steps: 8 }); await g.p.mouse.up();
+        await g.p.waitForTimeout(1500);
+        drag = await g.p.evaluate((sy) => ({ y: Math.round(scrollY), delta: Math.round(scrollY) - sy, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }), startY);
+      }
+      await g.c.close();
+      emit({ vp, id: 'g2-rail', section: 'gate', gate: 2, tap, tapErr, drag });
+      console.log(vp, 'g2-rail', JSON.stringify({ tap, tapErr, drag }));
+    }
+
+    /* 3 — mobile index jump */
+    if (vp === 'p375') {
+      const g = await openPage('/');
+      await g.p.locator('[data-open-index]:visible').first().click();
+      await g.p.waitForTimeout(350);
+      const opened = await g.p.evaluate(() => document.documentElement.classList.contains('index-open') && !document.getElementById('index-overlay').hidden);
+      let jumpErr = null;
+      try { await g.p.locator('[data-model-jump="4"]').click({ timeout: 6000 }); } catch (e) { jumpErr = String(e.message || e).slice(0, 160); }
+      await g.p.waitForTimeout(1500);
+      const res = await g.p.evaluate(() => ({
+        open: document.documentElement.classList.contains('index-open'),
+        ovHidden: document.getElementById('index-overlay').hidden,
+        y: Math.round(scrollY),
+        beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null,
+      }));
+      await g.c.close();
+      emit({ vp, id: 'g3-index', section: 'gate', gate: 3, opened, jumpErr, ...res });
+      console.log(vp, 'g3-index', JSON.stringify({ opened, ...res }));
+      /* P3 — index overlay yields to tray, Esc closes only top modal */
+      const t = await openPage('/');
+      await t.p.locator('[data-open-index]:visible').first().click();
+      await t.p.waitForTimeout(350);
+      await t.p.locator('#index-overlay .index-tray').click();
+      await t.p.waitForTimeout(600);
+      const midState = await t.p.evaluate(() => ({
+        indexOpen: document.documentElement.classList.contains('index-open'),
+        trayOpen: document.documentElement.classList.contains('tray-open'),
+        panel: !document.querySelector('.tray-panel')?.hidden && getComputedStyle(document.querySelector('.tray-panel')).visibility !== 'hidden',
+      }));
+      await t.p.keyboard.press('Escape');
+      await t.p.waitForTimeout(500);
+      const endState = await t.p.evaluate(() => ({
+        indexOpen: document.documentElement.classList.contains('index-open'),
+        trayOpen: document.documentElement.classList.contains('tray-open'),
+        ovHidden: document.getElementById('index-overlay').hidden,
+      }));
+      await t.c.close();
+      emit({ vp, id: 'g-p3-overlay-tray', section: 'gate', gate: 'p3-overlay-tray', ...midState, after: endState });
+      console.log(vp, 'p3-overlay-tray', JSON.stringify({ ...midState, after: endState }));
+    }
+
+    /* 4 — Studio GL: drag, spots/card, keyboard, Esc, card in viewport */
+    {
+      const g = await openPage('/studio', { reduced: true });
+      await g.p.waitForTimeout(1200);
+      const env = await docW(g.p);
+      const out = { hasGl: env.hasGl, glLost: env.glLost };
+      if (env.hasGl && !env.glLost) {
+        const rect = await clipOf(g.p, '[data-studio-drag]');
+        if (rect) {
+          const a = await clipShot(g.p, g.cdp, rect);
+          const db = await g.p.locator('[data-studio-drag]').boundingBox();
+          const pt = await g.p.evaluate(() => {
+            const e = document.querySelector('[data-studio-drag]');
+            if (!e) return null;
+            const r = e.getBoundingClientRect();
+            for (const [fx, fy] of [[0.18, 0.82], [0.82, 0.82], [0.18, 0.25], [0.82, 0.25], [0.5, 0.85]]) {
+              const x = r.left + r.width * fx, y = r.top + r.height * fy;
+              const el = document.elementFromPoint(x, y);
+              if (el === e) return { x, y };
+            }
+            return null;
+          });
+          if (db && pt) {
+            await g.p.mouse.move(pt.x, pt.y); await g.p.mouse.down();
+            await g.p.mouse.move(pt.x + Math.min(110, db.width * 0.30), pt.y - 24, { steps: 8 }); await g.p.mouse.up();
+            await g.p.waitForTimeout(900);
+          } else out.dragPointMissing = true;
+          const b = await clipShot(g.p, g.cdp, rect);
+          out.dragDiff = await imgDiff(g.p, a, b);
+        } else out.dragDiff = null;
+        const spots = g.p.locator('.studio-spot:visible');
+        const spotCount = await spots.count();
+        out.spots = spotCount;
+        const spotId = await g.p.evaluate(() => {
+          for (const b of document.querySelectorAll('.studio-spot')) {
+            if (getComputedStyle(b).visibility === 'hidden') continue;
+            const r = b.getBoundingClientRect();
+            const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            if (el && (el === b || b.contains(el))) return b.dataset.spot;
+          }
+          return null;
+        });
+        out.spotId = spotId;
+        if (spotId) {
+          const sp = g.p.locator(`.studio-spot[data-spot="${spotId}"]`);
+          await sp.click({ timeout: 6000 }).catch(() => {}); await g.p.waitForTimeout(250);
+          const card = g.p.locator('[data-studio-card]');
+          const open = await card.isVisible().catch(() => false);
+          const cinfo = await g.p.evaluate(() => {
+            const e = document.querySelector('[data-studio-card]'); if (!e) return null;
+            const r = e.getBoundingClientRect();
+            return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height), text: (e.textContent || '').trim().length };
+          });
+          out.cardOpen = open; out.cardRect = cinfo; out.cardText = cinfo ? cinfo.text : 0;
+          await sp.click({ timeout: 6000 }).catch(() => {}); await g.p.waitForTimeout(250);
+          out.cardClose = !(await card.isVisible().catch(() => true));
+          await sp.click({ timeout: 6000 }).catch(() => {}); await g.p.waitForTimeout(200);
+          await g.p.keyboard.press('Escape'); await g.p.waitForTimeout(250);
+          out.cardEsc = !(await card.isVisible().catch(() => true));
+          await sp.focus().catch(() => {});
+          await g.p.keyboard.press('Enter'); await g.p.waitForTimeout(250);
+          out.cardKey = await card.isVisible().catch(() => false);
+          if (cinfo) {
+            /* P3.5: keep card at least 8px inside the viewport */
+            const ok = cinfo.l >= 8 && cinfo.t >= 8 && cinfo.r <= w - 8 && cinfo.b <= h - 8;
+            if (!ok) console.log(vp, 'STUDIO-CARD-CLIP', JSON.stringify(cinfo));
+            out.cardInView = ok;
+          }
+        }
+      }
+      await g.c.close();
+      emit({ vp, id: 'g4-studio-gl', section: 'gate', gate: 4, ...out });
+      console.log(vp, 'g4-studio-gl', JSON.stringify(out));
+    }
+
+    /* 6 — Studio variant determinism (reduced) + non-reduced check */
+    {
+      const g = await openPage('/studio', { reduced: true });
+      await g.p.waitForTimeout(800);
+      const rect = await clipOf(g.p, '[data-studio-drag]');
+      let o = { rect: !!rect };
+      if (rect) {
+        await g.p.locator('.studio-tab[data-model="depth"]').click(); await g.p.waitForTimeout(500);
+        const base = await clipShot(g.p, g.cdp, rect);
+        await g.p.locator('.studio-tab[data-model="origin"]').click(); await g.p.waitForTimeout(250);
+        await g.p.locator('.studio-opt[data-group="case"][data-opt="gold"]').click(); await g.p.waitForTimeout(150);
+        await g.p.locator('.studio-opt[data-group="dial"][data-opt="midnight"]').click(); await g.p.waitForTimeout(550);
+        const originGM = await clipShot(g.p, g.cdp, rect);
+        await g.p.locator('.studio-tab[data-model="depth"]').click(); await g.p.waitForTimeout(550);
+        const depthAfter = await clipShot(g.p, g.cdp, rect);
+        await g.p.locator('.studio-tab[data-model="origin"]').click(); await g.p.waitForTimeout(550);
+        const originBack = await clipShot(g.p, g.cdp, rect);
+        o.diffDepthBase = await imgDiff(g.p, base, depthAfter);
+        o.diffOriginPersist = await imgDiff(g.p, originGM, originBack);
+      }
+      await g.c.close();
+      /* non-reduced tab swap: aria-current, panel, price, canvas changes after dissolve */
+      const n = await openPage('/studio');
+      await n.p.waitForTimeout(1400);
+      const rect2 = await clipOf(n.p, '[data-studio-drag]');
+      let nr = { rect: !!rect2 };
+      if (rect2) {
+        const before = await clipShot(n.p, n.cdp, rect2);
+        await n.p.locator('.studio-tab[data-model="depth"]').click();
+        await n.p.waitForTimeout(850);
+        const after = await clipShot(n.p, n.cdp, rect2);
+        nr.diff = await imgDiff(n.p, before, after);
+        nr.ariaCurrent = await n.p.locator('.studio-tab[data-model="depth"]').getAttribute('aria-current');
+        nr.ariaPressed = await n.p.locator('.studio-tab[data-model="depth"]').getAttribute('aria-pressed');
+        nr.panel = await n.p.locator('[data-studio-panel]').innerText().catch(() => '');
+        nr.price = await n.p.locator('[data-studio-price]').innerText().catch(() => '');
+      }
+      await n.c.close();
+      emit({ vp, id: 'g6-studio-variant', section: 'gate', gate: 6, ...o, nonReduced: nr });
+      console.log(vp, 'g6-studio-variant', JSON.stringify({ ...o, nonReduced: { ...nr, panel: undefined } }));
+    }
+
+    /* 7 — selected-model round-trip */
+    {
+      const g = await openPage('/');
+      await scrollStory(g.p, 0.40); await g.p.waitForTimeout(900);
+      await g.p.locator('.view--showcase .rail [data-model-go="2"]').click(); await g.p.waitForTimeout(1300);
+      const pre = await g.p.evaluate(() => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null);
+      await navTo(g.p, 'studio'); await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(1300);
+      const inStudio = await g.p.evaluate(() => {
+        const tab = document.querySelector('.studio-tab[data-model="orbit"]');
+        return {
+          route: document.documentElement.dataset.route,
+          pressed: tab?.getAttribute('aria-pressed'), current: tab?.getAttribute('aria-current'),
+          panel: document.querySelector('[data-studio-panel]')?.innerText || '',
+          price: document.querySelector('[data-studio-price]')?.innerText || '',
+        };
+      });
+      await navTo(g.p, 'showcase'); await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      const back = await g.p.evaluate(() => {
+        const s = document.querySelector('.story'); const rg = Math.max(0, s.offsetHeight - innerHeight);
+        const expected = s.offsetTop + 0.432 * rg;
+        const cs = (sel) => { const e = document.querySelector(sel); return e ? +getComputedStyle(e).opacity : null; };
+        return {
+          route: document.documentElement.dataset.route,
+          beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null,
+          y: Math.round(scrollY), expected: Math.round(expected), dy: Math.round(Math.abs(scrollY - expected)),
+          coda: document.documentElement.classList.contains('is-coda'),
+          railOp: cs('.view--showcase .rail'), hudOp: cs('.view--showcase .hud'),
+        };
+      });
+      /* pick Split in Studio → Showcase lands on split-1 */
+      await navTo(g.p, 'studio'); await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(1200);
+      await g.p.locator('.studio-tab[data-model="split"]').click(); await g.p.waitForTimeout(500);
+      await navTo(g.p, 'showcase'); await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      const split = await g.p.evaluate(() => ({ beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null, route: document.documentElement.dataset.route }));
+      await g.c.close();
+      /* fresh defaults */
+      const d = await openPage('/studio');
+      await d.p.waitForTimeout(900);
+      const defStudio = await d.p.evaluate(() => document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null);
+      await navTo(d.p, 'showcase'); await waitRoute(d.p, 'showcase'); await d.p.waitForTimeout(1600);
+      const defBack = await d.p.evaluate(() => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null);
+      await d.c.close();
+      emit({ vp, id: 'g7-roundtrip', section: 'gate', gate: 7, pre, inStudio, back, split, defStudio, defBack });
+      console.log(vp, 'g7-roundtrip', JSON.stringify({ pre, tab: inStudio.pressed, orbit: back.beat, dy: back.dy, split: split.beat, defStudio, defBack }));
+    }
+
+    /* 8 — Studio accent + contrast + hover + showcase return */
+    {
+      const g = await openPage('/studio');
+      await g.p.waitForTimeout(1200);
+      const items = [];
+      for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
+        await g.p.locator(`.studio-tab[data-model="${id}"]`).click(); await g.p.waitForTimeout(250);
+        const info = await g.p.evaluate(() => {
+          const num = (s) => {
+            const c = (s || '').match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+            if (c) return [c[1] * 255, c[2] * 255, c[3] * 255];
+            const m = (s || '').match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]];
+          };
+          const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+          const contrast = (a, b) => { const A = lum(a), B2 = lum(b); return +(((Math.max(A, B2) + 0.05) / (Math.min(A, B2) + 0.05))).toFixed(2); };
+          const html = getComputedStyle(document.documentElement);
+          const accent = num(html.getPropertyValue('--accent'));
+          const field = num(html.getPropertyValue('--field'));
+          const kicker = document.querySelector('.hero--studio .kicker');
+          const kcol = num(kicker ? getComputedStyle(kicker).color : '');
+          return { accent, field, kickerColor: kcol, kickerContrast: contrast(kcol, field) };
+        });
+        let nodeId = 0;
+        try {
+          await g.cdp.send('DOM.enable'); await g.cdp.send('CSS.enable');
+          const doc = await g.cdp.send('DOM.getDocument', { depth: 0 });
+          nodeId = (await g.cdp.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '.view--studio .btn-primary' })).nodeId || 0;
+          if (nodeId) await g.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+        } catch {}
+        await g.p.waitForTimeout(350);
+        const hov = await g.p.evaluate(() => {
+          const num = (s) => {
+            const c = (s || '').match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+            if (c) return [c[1] * 255, c[2] * 255, c[3] * 255];
+            const m = (s || '').match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]];
+          };
+          const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+          const e = document.querySelector('.btn-primary'); if (!e) return null;
+          const cs = getComputedStyle(e); const a = num(cs.color), b = num(cs.backgroundColor);
+          const A = lum(a), B2 = lum(b);
+          return { color: cs.color, bg: cs.backgroundColor, contrast: +(((Math.max(A, B2) + 0.05) / (Math.min(A, B2) + 0.05))).toFixed(2) };
+        });
+        if (nodeId) await g.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }).catch(() => {});
+        await g.p.waitForTimeout(120);
+        items.push({ id, ...info, hover: hov });
+      }
+      await navTo(g.p, 'showcase'); await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      const show = await g.p.evaluate(() => {
+        const num = (s) => { const m = (s || '').match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]]; };
+        return { accent: num(getComputedStyle(document.documentElement).getPropertyValue('--accent')), theme: document.documentElement.dataset.theme || null, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null };
+      });
+      await g.c.close();
+      emit({ vp, id: 'g8-accent', section: 'gate', gate: 8, items, show });
+      console.log(vp, 'g8-accent', JSON.stringify({ items: items.map((x) => [x.id, x.accent, x.kickerContrast, x.hover?.contrast]), show }));
+    }
+
+    /* 9 — fly-through + reduced motion */
+    {
+      const g = await openPage('/');
+      await scrollStory(g.p, 0.40); await g.p.waitForTimeout(900);
+      await g.p.locator('.view--showcase .rail [data-model-go="2"]').click(); await g.p.waitForTimeout(1300);
+      const f0 = await clipShot(g.p, g.cdp, centerClip);
+      let t0 = Date.now();
+      const visDirect = g.p.locator('.site-head a[data-nav="studio"]:visible');
+      if (await visDirect.count()) await visDirect.first().click();
+      else {
+        await g.p.locator('[data-open-index]:visible').first().click(); await g.p.waitForTimeout(350);
+        t0 = Date.now();
+        await g.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
+      }
+      await g.p.waitForTimeout(Math.max(0, 115 - (Date.now() - t0)));
+      const f1 = await clipShot(g.p, g.cdp, centerClip);
+      const flyFwd = await imgDiff(g.p, f0, f1);
+      await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(900);
+      const landed = await g.p.evaluate(() => ({ route: document.documentElement.dataset.route, tab: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null }));
+      /* back */
+      const b0 = await clipShot(g.p, g.cdp, centerClip);
+      let t1 = Date.now();
+      const backDirect = g.p.locator('.site-head a[data-nav="showcase"]:visible');
+      if (await backDirect.count()) await backDirect.first().click();
+      else {
+        await g.p.locator('[data-open-index]:visible').first().click(); await g.p.waitForTimeout(350);
+        t1 = Date.now();
+        await g.p.locator('#index-overlay a[data-nav="showcase"]:visible').first().click();
+      }
+      await g.p.waitForTimeout(Math.max(0, 115 - (Date.now() - t1)));
+      const b1 = await clipShot(g.p, g.cdp, centerClip);
+      const flyBack = await imgDiff(g.p, b0, b1);
+      await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      const backLand = await g.p.evaluate(() => ({ route: document.documentElement.dataset.route, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }));
+      await g.c.close();
+      /* reduced: no fly, <400ms, focus on destination h1 */
+      const r = await openPage('/', { reduced: true });
+      await scrollStory(r.p, 0.40); await r.p.waitForTimeout(700);
+      const rd = r.p.locator('.site-head a[data-nav="studio"]:visible');
+      if (!(await rd.count())) {
+        await r.p.locator('[data-open-index]:visible').first().click();
+        await r.p.waitForTimeout(350);
+      }
+      const tr = Date.now();
+      if (await rd.count()) await rd.first().click();
+      else await r.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
+      let focusOk = false;
+      try {
+        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 1200 });
+        focusOk = true;
+      } catch {}
+      const reducedMs = Date.now() - tr;
+      const rFocus = await r.p.evaluate(() => ({
+        tag: document.activeElement?.tagName || null,
+        h1: !!document.querySelector('.view--studio h1') && document.activeElement === document.querySelector('.view--studio h1'),
+        route: document.documentElement.dataset.route,
+      }));
+      await r.c.close();
+      emit({ vp, id: 'g9-fly', section: 'gate', gate: 9, flyFwd, flyBack, landed, backLand, reducedMs, focusOk, rFocus });
+      console.log(vp, 'g9-fly', JSON.stringify({ flyFwd, flyBack, landed, backLand, reducedMs, focusOk }));
+    }
+
+    /* P3 — tray localStorage sanitisation (desktop once) */
+    if (vp === 'd1440') {
+      const g = await openPage('/');
+      await g.p.evaluate(() => {
+        localStorage.setItem('meridian.tray.v1', JSON.stringify([
+          { junk: true },
+          { modelId: 'nope', variant: {}, price: 1, qty: 1 },
+          { modelId: 'origin', variant: { case: 'gold', dial: 'midnight', strap: 'honey' }, price: 2850, qty: 99, thumb: 'javascript:alert(1)' },
+        ]));
+      });
+      await g.p.reload({ waitUntil: 'load' }); await waitGl(g.p);
+      await g.p.locator('.site-head [data-open-tray]:visible').first().click();
+      await g.p.waitForTimeout(700);
+      const tray = await g.p.evaluate(() => {
+        let arr = [];
+        try { arr = JSON.parse(localStorage.getItem('meridian.tray.v1') || '[]'); } catch {}
+        const panel = document.querySelector('.tray-panel');
+        return {
+          count: arr.length,
+          qty: arr[0]?.qty ?? null,
+          thumb: arr[0]?.thumb ?? null,
+          modelId: arr[0]?.modelId ?? null,
+          panelOpen: document.documentElement.classList.contains('tray-open'),
+          panelText: (panel?.innerText || '').slice(0, 80),
+        };
+      });
+      await g.p.keyboard.press('Escape'); await g.p.waitForTimeout(300);
+      await g.c.close();
+      emit({ vp, id: 'g-p3-tray', section: 'gate', gate: 'p3-tray', ...tray });
+      console.log(vp, 'p3-tray', JSON.stringify({ count: tray.count, qty: tray.qty, thumb: tray.thumb }));
+    }
+  }
+
   /* ---------------- fonts + requests ---------------- */
   {
     const page = await ctx.newPage();

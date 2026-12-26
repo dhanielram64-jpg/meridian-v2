@@ -175,6 +175,7 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     trigger = null;
     cancelAnimationFrame(raf);
     for (const el of labelEls.values()) el.style.visibility = 'hidden';
+    html.classList.remove('is-fifty');
   }
 
   return {

@@ -1,5 +1,7 @@
 import { SITE } from './config/site.js';
 import { ROUTE_THEME, applyTheme } from './core/theme.js';
+import { indexOfSelected } from './core/session.js';
+import { MODELS } from './config/showcase.js';
 
 // History API router for the single shell (V2.16): '/' , '/studio', '/atelier', else 'lost'.
 const EXACT = [
@@ -50,6 +52,7 @@ export function createRouter({ scroll }) {
   }
 
   function swapTo(key, { push, path }) {
+    const prev = current;
     show(key);
     viewOf(key).classList.add('is-entering');
     if (push) history.pushState({ key }, '', path);
@@ -57,7 +60,15 @@ export function createRouter({ scroll }) {
     setMeta(key);
     syncChrome(key);
     applyTheme(ROUTE_THEME[key]);
-    scroll.scrollTo(0, { immediate: true });
+    // V2.20 returning from Studio lands on the shared selected model's first chapter
+    let top = 0;
+    if (key === 'showcase' && prev === 'studio') {
+      const st = viewOf('showcase').querySelector('.story');
+      const m = MODELS[indexOfSelected()];
+      if (st && m) top = st.offsetTop + (m.start + 0.02) * Math.max(0, st.offsetHeight - innerHeight);
+    }
+    scroll.scrollTo(top, { immediate: true });
+    window.scrollTo(0, top);
     window.dispatchEvent(new CustomEvent('meridian:route', { detail: { key } }));
   }
 
@@ -75,7 +86,10 @@ export function createRouter({ scroll }) {
     const reduced = scroll.reduced;
     if (fromEl) fromEl.classList.add('is-leaving');
     scroll.stop();
-    if (fromEl && !reduced) await wait(200);
+    const mode = !reduced && gl && from ? gl.modeFor(from, to) : null;
+    // V2.20 fly-through starts on the click (the camera is already moving at 120ms);
+    // other transitions keep the 200ms DOM fade-out lead-in.
+    if (fromEl && !reduced && mode !== 'fly') await wait(200);
 
     let swapped = false;
     const doSwap = () => {
@@ -85,7 +99,7 @@ export function createRouter({ scroll }) {
       gl?.setWorld(to);
     };
 
-    if (!reduced && gl && from) await gl.play(gl.modeFor(from, to), { from, to, swap: doSwap });
+    if (mode) await gl.play(mode, { from, to, swap: doSwap });
     else doSwap();
 
     await nextFrame();

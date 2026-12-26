@@ -135,6 +135,7 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = 
 
   function fallbackCopy(text) {
     // ponytail: read-only <pre> + Select covers browsers that refuse clipboard writes
+    if (footEl.querySelector('.tray-copyfallback')) return;
     const pre = el('pre', 'mono tray-copyfallback');
     pre.textContent = text;
     const btn = el('button', 'mono tray-link', 'Select');

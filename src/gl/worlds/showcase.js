@@ -97,6 +97,7 @@ export function createWorld(stage) {
   let active = false;
   let mode = '';
   let cloudTick = 0;
+  let flyK = 0;
 
   const models = {};
   const dissolves = {};
@@ -359,6 +360,7 @@ export function createWorld(stage) {
       renderer.toneMappingExposure = 1.05;
       key.intensity = 2.1; rim.intensity = 1.4; fill.intensity = 0.7; hemi.intensity = 0.5;
       cloudTick = 0;
+      flyK = 0;
     },
     deactivate() {
       active = false;
@@ -368,7 +370,7 @@ export function createWorld(stage) {
       // coda's wrist world owns the stage while it is active — no double lighting
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
     },
-    fly() {},
+    fly(k) { flyK = clamp(k); },
     update(time) {
       if (!active) return;
       buildNext(performance.now());
@@ -474,6 +476,20 @@ export function createWorld(stage) {
       rim.intensity = 1.4 * (1 - 0.3 * dark);
       key.position.set(Math.cos(a) * 4.4, 4, Math.sin(a) * 3.2);
       rim.position.set(Math.cos(a + 2) * 5, 1.5 + Math.sin(a) * 0.8, -2.5);
+
+      // V2.20 fly-through envelope: swing the camera toward a closer frontal view (and back).
+      if (flyK > 0.001) {
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        const look = camera.position.clone().addScaledVector(dir, 4);
+        const dx = camera.position.x - look.x, dy = camera.position.y - look.y, dz = camera.position.z - look.z;
+        const rad = Math.hypot(dx, dy, dz) || 1;
+        const r2 = rad * (1 - 0.34 * flyK);
+        const az = Math.atan2(dx, dz) * (1 - 0.65 * flyK);
+        const h2 = Math.sqrt(Math.max(0, r2 * r2 - (dy / rad * r2) ** 2));
+        camera.position.set(look.x + Math.sin(az) * h2, look.y + (dy / rad) * r2, look.z + Math.cos(az) * h2);
+        camera.lookAt(look);
+      }
     },
     dispose() {
       scene.remove(key, rim, fill, hemi);

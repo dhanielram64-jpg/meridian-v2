@@ -115,6 +115,107 @@ def main():
             env[r['vp']] = r
             continue
         tag = f"{r['vp']} {r['id']}"
+        if r['section'] == 'gate':
+            g = r.get('gate')
+
+            def need(cond, msg):
+                if not cond:
+                    viol.append(f"{tag}: {msg}")
+
+            if g == 1:
+                for k in ('normal', 'reduced'):
+                    x = r.get(k) or {}
+                    top, mid, bot, back = x.get('top') or {}, x.get('mid') or {}, x.get('bottom') or {}, x.get('back') or {}
+                    need(top.get('coda') is False, f"{k}: is-coda stuck at top")
+                    need(bool(mid.get('beat')), f"{k}: no active chapter at mid story")
+                    need((mid.get('rail') or {}).get('o', 0) > 0.5 and (mid.get('rail') or {}).get('pe') != 'none',
+                         f"{k}: rail hidden or inert in chapter {mid.get('rail')}")
+                    need((mid.get('hud') or {}).get('o', 0) > 0.5, f"{k}: hud hidden in chapter {mid.get('hud')}")
+                    need(bot.get('coda') is True and bot.get('cta') is True, f"{k}: coda/cta not active at bottom {bot}")
+                    need(back.get('coda') is False, f"{k}: is-coda not cleared on scroll back {back}")
+            elif g == 2:
+                tap, drag = r.get('tap') or {}, r.get('drag') or {}
+                need(not r.get('tapErr'), f"rail tap error {r.get('tapErr')}")
+                need(tap.get('y', 0) > 1000 and (tap.get('beat') or '').startswith('depth-'), f"rail tap failed {tap}")
+                need(abs(drag.get('delta', 0)) > 800 and drag.get('beat'), f"rail drag failed {drag}")
+            elif g == 3:
+                need(r.get('opened') is True, "index overlay did not open")
+                need(not r.get('jumpErr'), f"index jump error {r.get('jumpErr')}")
+                need(r.get('open') is False and r.get('ovHidden') is True, "index overlay did not close after jump")
+                need(r.get('y', 0) > 5000, f"index jump scrollY {r.get('y')} <= 5000")
+                need((r.get('beat') or '').startswith('veil-'), f"index jump beat {r.get('beat')}")
+            elif g == 4:
+                need(r.get('hasGl') and not r.get('glLost'), f"no usable GL (hasGl={r.get('hasGl')} glLost={r.get('glLost')})")
+                need(r.get('dragDiff') is not None and r.get('dragDiff', 0) > 0.5, f"studio drag did not change canvas {r.get('dragDiff')}")
+                need((r.get('spots') or 0) >= 1, "no visible studio spots")
+                need(r.get('cardOpen') is True and r.get('cardText', 0) > 5, "studio card did not open with text")
+                need(r.get('cardClose') is True, "studio card did not close on second click")
+                need(r.get('cardEsc') is True, "studio card did not close on Escape")
+                need(r.get('cardKey') is True, "studio card did not open on keyboard Enter")
+                q = r.get('cardRect') or {}
+                vp_w, vp_h = (375, 812) if r['vp'] == 'p375' else (1440, 900)
+                need(r.get('cardInView') is True and q.get('l', 0) >= 8 and q.get('t', 0) >= 8
+                     and q.get('r', 9999) <= vp_w - 8 and q.get('b', 9999) <= vp_h - 8,
+                     f"studio card outside viewport / margin <8px {q}")
+            elif g == 6:
+                need(r.get('diffDepthBase') is not None and r.get('diffDepthBase', 99) <= 2.0,
+                     f"depth canvas changed after origin variant (stale material) diff={r.get('diffDepthBase')}")
+                need(r.get('diffOriginPersist') is not None and r.get('diffOriginPersist', 99) <= 2.0,
+                     f"origin variant did not persist diff={r.get('diffOriginPersist')}")
+                nr = r.get('nonReduced') or {}
+                need(nr.get('ariaCurrent') == 'true' and nr.get('ariaPressed') == 'true', f"depth tab aria {nr.get('ariaCurrent')}/{nr.get('ariaPressed')}")
+                need('02 — DEPTH' in (nr.get('panel') or ''), "depth panel heading mismatch")
+                need('$3,400' in (nr.get('price') or ''), f"depth price {nr.get('price')}")
+                need(nr.get('diff') is not None and nr.get('diff', 0) > 0.5, f"non-reduced tab canvas did not change diff={nr.get('diff')}")
+            elif g == 7:
+                need((r.get('pre') or '').startswith('orbit-'), f"precondition chapter {r.get('pre')}")
+                s = r.get('inStudio') or {}
+                need(s.get('route') == 'studio' and s.get('pressed') == 'true' and s.get('current') == 'true', f"studio orbit tab not active {s}")
+                need('03 — ORBIT' in (s.get('panel') or ''), "studio panel does not show 03 — ORBIT")
+                need('$3,600' in (s.get('price') or ''), f"studio orbit price {s.get('price')}")
+                b = r.get('back') or {}
+                need(b.get('route') == 'showcase' and (b.get('beat') or '').startswith('orbit-'), f"return chapter {b}")
+                need(b.get('dy', 9999) <= 300, f"return scroll not at orbit-1 target dy={b.get('dy')}")
+                need(b.get('coda') is False, "is-coda stuck after return from studio")
+                need(b.get('railOp', 0) > 0.5 and b.get('hudOp', 0) > 0.5, "rail/hud hidden after return")
+                need((r.get('split') or {}).get('beat', '').startswith('split-'), f"split round-trip beat {r.get('split')}")
+                need(r.get('defStudio') == 'origin', f"fresh studio default {r.get('defStudio')}")
+                need((r.get('defBack') or '').startswith('origin-'), f"fresh showcase default {r.get('defBack')}")
+            elif g == 8:
+                EXP = {'origin': [168, 124, 59], 'depth': [88, 166, 255], 'orbit': [217, 179, 108], 'split': [255, 74, 28], 'veil': [47, 107, 102]}
+                items = r.get('items') or []
+                need(len(items) == 5, f"accent items {len(items)}")
+                for it in items:
+                    exp = EXP.get(it.get('id'))
+                    got = it.get('accent') or []
+                    need(exp is not None and len(got) == 3 and all(abs(got[i] - exp[i]) <= 1 for i in range(3)),
+                         f"accent {it.get('id')} = {got}, expected {exp}")
+                    need(it.get('kickerContrast', 0) >= MC, f"kicker contrast {it.get('kickerContrast')} < {MC} ({it.get('id')})")
+                    hov = it.get('hover') or {}
+                    need(hov.get('contrast', 0) >= MC, f"hover primary contrast {hov.get('contrast')} < {MC} ({it.get('id')})")
+                sh = r.get('show') or {}
+                need(sh.get('theme') == 'veil', f"showcase theme after return {sh.get('theme')}")
+                need(sh.get('accent') == EXP['veil'], f"showcase accent {sh.get('accent')} != veil accent")
+            elif g == 9:
+                need(r.get('flyFwd', 0) >= 1.5, f"fly forward canvas diff {r.get('flyFwd')} < 1.5")
+                need(r.get('flyBack', 0) >= 1.5, f"fly back canvas diff {r.get('flyBack')} < 1.5")
+                need((r.get('landed') or {}).get('route') == 'studio', f"fly forward landed {r.get('landed')}")
+                need((r.get('backLand') or {}).get('route') == 'showcase', f"fly back landed {r.get('backLand')}")
+                need(r.get('reducedMs', 9999) < 400, f"reduced transition {r.get('reducedMs')}ms >= 400ms")
+                need(r.get('focusOk') is True and (r.get('rFocus') or {}).get('h1') is True, f"reduced focus on destination h1 failed {r.get('rFocus')}")
+            elif g == 'p3-overlay-tray':
+                need(r.get('indexOpen') is False, "index overlay still open when tray opens")
+                need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")
+                a = r.get('after') or {}
+                need(a.get('trayOpen') is False, "Esc did not close tray")
+                need(a.get('indexOpen') is False and a.get('ovHidden') is True, f"overlay reopened/left open after Esc {a}")
+            elif g == 'p3-tray':
+                need(r.get('count') == 1, f"sanitised tray count {r.get('count')}")
+                need(r.get('modelId') == 'origin' and r.get('qty') == 3 and r.get('thumb') is None,
+                     f"tray item not sanitised qty={r.get('qty')} thumb={r.get('thumb')}")
+                need(r.get('panelOpen') is True and 'Origin' in (r.get('panelText') or ''), "sanitised tray did not render")
+            pts.append({'vp': r['vp'], 'id': r['id'], 'section': 'gate', 'gate': g})
+            continue
         if r.get('hideOk') is False:
             viol.append(f"{tag}: hide failed — watch shot may still contain UI")
             pts.append({'vp': r['vp'], 'id': r['id'], 'section': r['section'], 'hideOk': False})

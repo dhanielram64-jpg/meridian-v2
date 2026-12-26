@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { createStage } from './stage.js';
 import { createWipe } from './wipe.js';
 import { themeColors } from '../core/theme.js';
+import { smoothstep } from '../core/motion.js';
 
 const LOADERS = {
   showcase: () => import('./worlds/showcase.js'),
@@ -17,6 +18,7 @@ export function createGLRouter(canvas, opts = {}) {
   const worlds = new Map();
   let active = null;
   let activeKey = null;
+  let worldTok = 0;
 
   async function load(key) {
     let w = worlds.get(key);
@@ -29,7 +31,9 @@ export function createGLRouter(canvas, opts = {}) {
   }
 
   async function setWorld(key) {
+    const my = ++worldTok;
     const next = LOADERS[key] ? await load(key) : null;
+    if (my !== worldTok) return; // V2.20: a slow older import must not overwrite a newer route
     if (active && active !== next) active.deactivate?.();
     active = next;
     activeKey = next ? key : null;
@@ -79,7 +83,8 @@ export function createGLRouter(canvas, opts = {}) {
             wipe.set(state.p, performance.now() / 1000);
             if (state.p >= 0.55) once();
           } else {
-            active?.fly?.(state.p);
+            const k = smoothstep(0, 1, state.p < 0.32 ? state.p / 0.32 : 1 - (state.p - 0.32) / 0.68);
+            active?.fly?.(k);
             if (state.p >= 0.32) once();
           }
         },

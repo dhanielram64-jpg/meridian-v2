@@ -3,6 +3,7 @@ import gsap from 'gsap';
 import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START } from '../config/showcase.js';
 import { applyTheme, lerpTheme, THEMES } from '../core/theme.js';
 import { clamp, smoothstep } from '../core/motion.js';
+import { setSelected } from '../core/session.js';
 
 const pad3 = (n) => String(Math.round(n)).padStart(3, '0');
 
@@ -158,6 +159,9 @@ export function createShowcaseStory({ scroll, onProgress }) {
     const p = clamp(self.progress);
     const modelIdx = modelAt(p);
     const chapterId = activeChapterAt(p);
+    if (modelIdx >= 0 && chapterId && chapterId !== 'intro' && chapterId !== 'finale') {
+      setSelected(MODELS[modelIdx].id);
+    }
     setChapter(chapterId);
     setThemeFor(p);
     setIntertitle(p);
@@ -165,25 +169,35 @@ export function createShowcaseStory({ scroll, onProgress }) {
     onProgress?.(p);
   }
 
-  function scrollToModel(i) {
-    if (!story) return;
-    const p = MODELS[i].start + 0.002;
+  function scrollToModel(i, { immediate = false } = {}) {
+    if (!story || !MODELS[i]) return;
+    const p = MODELS[i].start + 0.02;
     const top = story.offsetTop + p * (story.offsetHeight - window.innerHeight);
-    if (scroll.reduced) window.scrollTo({ top });
-    else
-      scroll.scrollTo(top, {
-        duration: 1.0,
-        easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-      });
+    if (immediate || scroll.reduced) {
+      scroll.scrollTo(top, { immediate: true });
+      window.scrollTo(0, top); // also applies while Lenis is stopped mid-route swap
+      ScrollTrigger.update();
+      return;
+    }
+    scroll.scrollTo(top, {
+      duration: 1.0,
+      easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+    });
   }
 
-  railBtns.forEach((b) => b.addEventListener('click', () => scrollToModel(Number(b.dataset.modelGo))));
+  // keyboard clicks (detail 0) only: pointer taps are handled on rail pointerup because
+  // setPointerCapture retargets the click to the rail itself (V2.20).
+  railBtns.forEach((b) => b.addEventListener('click', (e) => {
+    if (e.detail !== 0) return;
+    scrollToModel(Number(b.dataset.modelGo));
+  }));
   if (rail) {
     // drag / swipe rail: snap one model per 1/5 of rail width
-    let sx = 0, sw = 1, startIdx = 0, dragging = false, moved = false;
+    let sx = 0, sw = 1, startIdx = 0, dragging = false, moved = false, tapBtn = null;
     rail.addEventListener('pointerdown', (e) => {
       dragging = true; moved = false; sx = e.clientX; sw = rail.getBoundingClientRect().width;
       startIdx = Math.max(0, railBtns.findIndex((b) => b.classList.contains('is-active')));
+      tapBtn = e.target.closest('[data-model-go]');
       rail.setPointerCapture?.(e.pointerId);
     });
     rail.addEventListener('pointermove', (e) => {
@@ -194,14 +208,19 @@ export function createShowcaseStory({ scroll, onProgress }) {
     const end = (e) => {
       if (!dragging) return;
       dragging = false;
-      if (!moved) return;
+      if (!moved) {
+        if (tapBtn) scrollToModel(Number(tapBtn.dataset.modelGo));
+        tapBtn = null;
+        return;
+      }
+      tapBtn = null;
       const dx = e.clientX - sx;
       const steps = Math.round((-dx / sw) * railBtns.length) || Math.sign(-dx) || 0;
       const target = clamp(startIdx + steps, 0, MODELS.length - 1);
       scrollToModel(target);
     };
     rail.addEventListener('pointerup', end);
-    rail.addEventListener('pointercancel', () => { dragging = false; });
+    rail.addEventListener('pointercancel', () => { dragging = false; tapBtn = null; });
   }
 
   function enable() {

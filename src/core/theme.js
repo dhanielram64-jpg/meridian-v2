@@ -26,12 +26,27 @@ export function themeColors(name) {
   return { field: t.css.field, accent: t.css.accent };
 }
 
+const rel = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+export const accentOn = (accent) => {
+  const L = 0.2126 * rel(accent[0]) + 0.7152 * rel(accent[1]) + 0.0722 * rel(accent[2]);
+  return L < 0.175 ? '#F1EFE9' : '#0D0E0C'; // paper text when ink would fail 4.5:1 (veil)
+};
+
 export function applyThemeVars(t, root = document.documentElement) {
   root.style.setProperty('--field', css(t.field));
   root.style.setProperty('--fg', css(t.fg));
   root.style.setProperty('--fg-dim', css(t.fg, t.dim));
   root.style.setProperty('--line', css(t.fg, 0.18));
   root.style.setProperty('--accent', css(t.accent));
+  root.style.setProperty('--accent-on', accentOn(t.accent));
+}
+
+// V2.20 Studio accent follows the chosen model.
+export function applyStudioAccent(id) {
+  const t = THEMES[id] || THEMES.studio;
+  const root = document.documentElement;
+  root.style.setProperty('--accent', css(t.accent));
+  root.style.setProperty('--accent-on', accentOn(t.accent));
 }
 
 export function applyTheme(name) {

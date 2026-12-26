@@ -19,7 +19,6 @@ import { subscribe, trayCount } from './ui/store.js';
 const html = document.documentElement;
 const scroll = createScroll();
 initHeader();
-const overlay = initIndexOverlay();
 let glRef = null;
 const story = createShowcaseStory({
   scroll,
@@ -28,11 +27,14 @@ const story = createShowcaseStory({
     if (p > 0.95) glRef?.prefetch?.('wrist'); // lazy coda world, one model-view ahead (V2.19)
   },
 });
+const overlay = initIndexOverlay({ onJumpModel: (i) => story.scrollToModel(i) });
 const router = createRouter({ scroll });
 
 // V2.17/V2.18: studio controller + order drawer (tray in localStorage, no network).
 const drawer = initDrawer({
   onOpen: () => {
+    // V2.20 one modal at a time: index overlay yields to the tray
+    if (html.classList.contains('index-open')) overlay.close({ restore: false });
     html.classList.add('tray-open');
     glRef?.activeWorld?.setDrawer?.(true);
   },
@@ -55,7 +57,11 @@ syncTray();
 subscribe((what) => { if (what === 'tray') syncTray(); });
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-open-tray]');
-  if (b) { e.preventDefault(); drawer.open(b); }
+  if (b) {
+    e.preventDefault();
+    const fromOverlay = !!b.closest('.index-overlay');
+    drawer.open(fromOverlay ? document.querySelector('[data-open-index]') : b);
+  }
 });
 
 // Coda (V2.19): swaps the stage between Showcase and the wrist world behind a paper fade.
@@ -95,7 +101,8 @@ const atelier = createAtelierStory({
 let storyTimer = 0;
 let atelierTimer = 0;
 window.addEventListener('meridian:route', (e) => {
-  const on = e.detail.key === 'showcase';
+  const key = e.detail.key;
+  const on = key === 'showcase';
   clearTimeout(storyTimer);
   clearTimeout(atelierTimer);
   if (on) {
@@ -109,19 +116,21 @@ window.addEventListener('meridian:route', (e) => {
     story.disable();
     coda.disable();
   }
-  if (e.detail.key === 'atelier') atelierTimer = setTimeout(() => atelier.enable(), 60);
+  if (key === 'atelier') atelierTimer = setTimeout(() => atelier.enable(), 60);
   else atelier.disable();
-  if (e.detail.key === 'studio') studio.enter();
+  if (key === 'studio') studio.enter();
   else {
     studio.leave();
     if (drawer.isOpen()) drawer.close();
   }
+  if (key !== 'showcase') html.classList.remove('is-ended');
+  if (glRef) glRef.prefetch?.(key === 'showcase' ? 'studio' : key === 'studio' ? 'showcase' : key);
   scroll.ScrollTrigger.refresh();
 });
 scroll.ScrollTrigger.create({
   trigger: '.site-foot',
   start: 'top bottom',
-  onToggle: (self) => document.documentElement.classList.toggle('is-ended', self.isActive),
+  onToggle: (self) => document.documentElement.classList.toggle('is-ended', !!self.isActive),
 });
 router.setOverlay(overlay);
 router.start();

@@ -108,6 +108,17 @@ export function createWorld(stage) {
     const m = ensureModel(id);
     const cfg = byId(id);
     const ud = m.root.userData;
+    // V2.20 reset shared materials to their design baseline before tinting this model
+    mats.steelBrushed.color.set(STEEL.brush);
+    mats.steelBrushed.metalness = 1;
+    mats.steelBrushed.roughness = 0.32;
+    mats.steelPolished.color.set(STEEL.polish);
+    mats.enamel.color.set(0xede6d6);
+    mats.rehautMat.color.set(0xe2d9c6);
+    mats.dialPrint.color.set(0xffffff);
+    mats.bridge.color.set(0xd3d7da);
+    mats.leather.color.set(0x7a4e2e);
+    ud.strapHex = null;
 
     const caseOpt = cfg.groups.some((g) => g.id === 'case') ? optionOf(cfg, 'case', v?.case) : null;
     mats.steelBrushed.color.set(caseOpt?.hex || STEEL.brush);
@@ -143,7 +154,7 @@ export function createWorld(stage) {
   let idle = 9;
   let drawerOpen = false;
   let shift = 0;
-  let settle = 0;
+  let flyK = 0;
 
   function spin(dx, dy) {
     yaw += dx;
@@ -156,13 +167,13 @@ export function createWorld(stage) {
     vy = 0; vp = 0;
   }
 
-  function select(id) {
+  function select(id, { instant = false } = {}) {
     if (!id || id === currentId) return;
     ensureModel(id);
     const from = currentId;
     currentId = id;
     useEnv(ENV_OF[id] || 'bright');
-    if (reduced) {
+    if (reduced || instant) {
       models[from].root.visible = false;
       models[id].root.visible = true;
       return;
@@ -247,11 +258,15 @@ export function createWorld(stage) {
     const tx = b.tx - (port ? 0 : 0.3) * shift;
     const ty = b.ty + (port ? 0.34 : 0) * shift;
     const f = Math.max(0.18, b.f - (port ? 0.18 : 0.1) * shift);
-    const dist = clamp(1.95 / (TAN * f), 3.6, 42) * (1 - 0.05 * settle);
+    const dist = clamp(1.95 / (TAN * f), 3.6, 42);
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
-    camera.position.set(-tx * halfW, -ty * halfH, dist);
-    camera.lookAt(-tx * halfW, -ty * halfH, 0);
+    const lx = -tx * halfW, ly = -ty * halfH;
+    // V2.20 fly-through envelope: orbit in / closer and settle back to the framed pose.
+    const ang = 0.5 * flyK;
+    const d2 = Math.max(3.6, dist * (1 - 0.34 * flyK));
+    camera.position.set(lx + Math.sin(ang) * d2, ly + 0.45 * flyK, Math.cos(ang) * d2);
+    camera.lookAt(lx, ly, 0);
   }
 
   return {
@@ -272,7 +287,7 @@ export function createWorld(stage) {
       applyVariant(currentId, currentVariant);
       for (const id in models) models[id].root.visible = id === currentId;
       idle = 9;
-      settle = 0;
+      flyK = 0;
       vy = vp = 0;
     },
     deactivate() {
@@ -290,7 +305,7 @@ export function createWorld(stage) {
     snapshot,
     projectHotspots,
     setDrawer(open) { drawerOpen = open; idle = 0; },
-    fly(t) { settle = t; },
+    fly(t) { flyK = clamp(t); },
     update(time, dt) {
       if (!active) return;
       const aspect = camera.aspect || 1;

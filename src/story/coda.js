@@ -41,11 +41,12 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
   }
 
   function setActive(on) {
-    if (act === on) return;
-    act = on;
-    html.classList.toggle('is-coda', on);
-    hud.classList.toggle('is-hidden', !on);
-    onActive?.(on);
+    const next = !!on;
+    if (act === next) return;
+    act = next;
+    html.classList.toggle('is-coda', next);
+    hud.classList.toggle('is-hidden', !next);
+    onActive?.(next);
   }
 
   function enable() {
@@ -59,9 +60,9 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
         trigger: root,
         start: 'top 70%',
         end: 'bottom 30%',
-        onToggle: (s) => setActive(s.isActive),
+        onToggle: (s) => setActive(!!s.isActive),
       });
-      setActive(trigger.isActive);
+      setActive(!!trigger.isActive);
       onProgress?.(1);
       return;
     }
@@ -73,10 +74,10 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
       onUpdate: (s) => apply(clamp(s.progress)),
       // at the very bottom the trigger sits on its end edge (progress 1, isActive false):
       // the coda is still the section on screen, so keep the wrist world behind the CTA
-      onToggle: (s) => setActive(s.isActive || s.progress >= 1),
-      onRefresh: (s) => apply(clamp(s.progress)),
+      onToggle: (s) => setActive(!!s.isActive || s.progress >= 1),
+      onRefresh: (s) => { apply(clamp(s.progress)); setActive(!!s.isActive || s.progress >= 1); },
     });
-    setActive(trigger.isActive);
+    setActive(!!trigger.isActive || trigger.progress >= 1);
     apply(clamp(trigger.progress));
   }
 

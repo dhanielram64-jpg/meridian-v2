@@ -1,5 +1,7 @@
 import { STUDIO, byId, optionOf, priceOf, money } from '../config/models.js';
 import { variantOf, setVariantOption, resetVariant, addToTray, subscribe } from './store.js';
+import { getSelected, setSelected } from '../core/session.js';
+import { applyStudioAccent } from '../core/theme.js';
 
 // V2.17 Studio page controller: tabs, swatches, hotspots, reserve. 3D lives in gl/worlds/studio.js.
 export function initStudio({ getWorld, drawer, scroll }) {
@@ -10,7 +12,7 @@ export function initStudio({ getWorld, drawer, scroll }) {
   const spotsEl = view.querySelector('[data-studio-hotspots]');
   const dragEl = view.querySelector('[data-studio-drag]');
   const cardEl = view.querySelector('[data-studio-card]');
-  let current = 'origin';
+  let current = getSelected();
   let openSpot = null;
   let raf = 0;
   let active = false;
@@ -89,12 +91,22 @@ export function initStudio({ getWorld, drawer, scroll }) {
     cardEl.hidden = true;
   }
 
+  function syncWorld(instant = false) {
+    const w = getWorld();
+    if (!w) return;
+    boundWorld = w;
+    w.select?.(current, { instant });
+    w.applyVariant?.(current, variantOf(current));
+  }
+
   tabsEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-model]');
     if (!b || b.dataset.model === current) return;
     current = b.dataset.model;
-    getWorld()?.select?.(current);
+    setSelected(current);
+    applyStudioAccent(current);
     renderPanel();
+    syncWorld(false);
   });
 
   panelEl.addEventListener('click', (e) => {
@@ -171,12 +183,7 @@ export function initStudio({ getWorld, drawer, scroll }) {
     raf = requestAnimationFrame(tick);
     const w = getWorld();
     if (!w?.projectHotspots) return;
-    if (w !== boundWorld) {
-      // world arrived after the route event (lazy load): sync selection + variant
-      boundWorld = w;
-      w.select?.(current);
-      w.applyVariant?.(current, variantOf(current));
-    }
+    if (w !== boundWorld) syncWorld(false); // world arrived after the route event (lazy load)
     const list = w.projectHotspots();
     for (const p of list) {
       const b = spotsEl.querySelector(`[data-spot="${p.id}"]`);
@@ -191,8 +198,16 @@ export function initStudio({ getWorld, drawer, scroll }) {
     if (openSpot) {
       const p = list.find((x) => x.id === openSpot);
       if (p && p.visible) {
-        cardEl.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
         cardEl.hidden = false;
+        // V2.20 keep the card inside the viewport (8px margin; CSS margin 26px offsets the box)
+        const pad = 26, gap = 8;
+        const cw = cardEl.offsetWidth || 200, chh = cardEl.offsetHeight || 60;
+        const minX = gap - pad, minY = gap - pad;
+        const maxX = Math.max(minX, innerWidth - gap - pad - cw);
+        const maxY = Math.max(minY, innerHeight - gap - pad - chh);
+        const x = Math.min(Math.max(p.x, minX), maxX);
+        const y = Math.min(Math.max(p.y, minY), maxY);
+        cardEl.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
       } else cardEl.hidden = true;
     }
   }
@@ -214,9 +229,11 @@ export function initStudio({ getWorld, drawer, scroll }) {
   return {
     enter() {
       active = true;
-      current = current || 'origin';
+      current = getSelected();
+      applyStudioAccent(current);
+      boundWorld = null;
       renderPanel();
-      getWorld()?.select?.(current);
+      syncWorld(false);
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(tick);
     },
@@ -226,7 +243,13 @@ export function initStudio({ getWorld, drawer, scroll }) {
       hideCard();
     },
     current: () => current,
-    select(id) { current = id; if (active) { renderPanel(); getWorld()?.select?.(id); } },
+    select(id) {
+      if (!byId(id)) return;
+      current = id;
+      setSelected(id);
+      applyStudioAccent(id);
+      if (active) { renderPanel(); syncWorld(false); }
+    },
     optionOf,
   };
 }

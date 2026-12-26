@@ -17,8 +17,23 @@ const write = (k, v) => {
 };
 
 let variants = read(K_VAR, {});
-let tray = read(K_TRAY, []);
-if (!Array.isArray(tray)) tray = [];
+const rawTray = read(K_TRAY, []);
+// V2.20 sanitize persisted tray: drop corrupt rows before drawer/render can touch them.
+const cleanTray = (list) => (Array.isArray(list) ? list : []).flatMap((it) => {
+  if (!it || typeof it !== 'object' || !STUDIO.some((m) => m.id === it.modelId)) return [];
+  const m = byId(it.modelId);
+  const variant = {};
+  for (const g of m.groups) {
+    const opt = it.variant && g.options.find((o) => o.id === it.variant[g.id]);
+    variant[g.id] = opt ? opt.id : defaultVariant(m)[g.id];
+  }
+  const qty = Math.max(1, Math.min(3, Math.round(Number(it.qty)) || 1));
+  const price = Number(it.price);
+  if (!Number.isFinite(price) || price < 0) return [];
+  return [{ modelId: it.modelId, variant, price, qty, ...(typeof it.thumb === 'string' && it.thumb.startsWith('data:') ? { thumb: it.thumb } : {}) }];
+});
+let tray = cleanTray(rawTray);
+if (JSON.stringify(tray) !== JSON.stringify(rawTray)) write(K_TRAY, tray);
 const subs = new Set();
 const emit = (what) => { for (const f of subs) f(what); };
 
