@@ -74,7 +74,7 @@ export function createWorld(stage) {
     const botPx = Math.max(topPx + 60, Math.min(r ? r.top - 44 : H * 0.52, H - 40));
     const ndcTop = 1 - (2 * topPx) / H, ndcBot = 1 - (2 * botPx) / H;
     const half = Math.max(0.06, (ndcTop - ndcBot) / 2);
-    fitCache = { d: Math.max(6.4, 1.75 / (half * TAN)), ty: (ndcTop + ndcBot) / 2 };
+    fitCache = { d: Math.max(6.4, 1.95 / (half * TAN)), ty: (ndcTop + ndcBot) / 2 };
     return fitCache;
   }
 

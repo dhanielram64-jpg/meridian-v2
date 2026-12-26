@@ -177,7 +177,7 @@ export function createWorld(stage) {
   }
   function withLayout(pose, layout, port) {
     const [x, y, fm] = frameTarget(layout, port);
-    return { ...pose, fill: pose.fill * fm * 1.08, nt: [port ? x : pose.ntx ?? x, port ? y : pose.nty ?? y] };
+    return { ...pose, fill: pose.fill * fm, nt: [port ? x : pose.ntx ?? x, port ? y : pose.nty ?? y] };
   }
 
   /* active copy box in px, cached per chapter+viewport (used to keep sky/moon/lineup off the text) */
@@ -382,7 +382,7 @@ export function createWorld(stage) {
       if (cls.kind === 'intro') {
         setMode('origin');
         copyPose(camA, POSES.intro);
-        if (port) { camA.nt[0] = 0.0; camA.nt[1] = 0.30; }
+        if (port) { camA.nt[0] = 0.08; camA.nt[1] = -0.26; }
         applyCamera(camA, aspect);
         const st = buildState(0, INTRO_END * 0.5, time);
         st.watchSeconds = 36540;
