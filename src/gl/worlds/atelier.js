@@ -246,20 +246,36 @@ export function createWorld(stage) {
   let bandKey = '', curBand = { x: 0, y: 0, r: 240 };
   function bandFor(W, H) {
     const act = document.querySelector('.view--atelier .chapter.is-active');
-    const key = `${act?.dataset.chapter ?? '-'}|${W}x${H}`;
+    const hr = document.querySelector('.hud--atelier')?.getBoundingClientRect();
+    const hud = hr && hr.width > 1 ? { l: hr.left, t: hr.top, r: hr.right, b: hr.bottom } : null;
+    const key = `${act?.dataset.chapter ?? '-'}|${W}x${H}|${hud ? `${Math.round(hud.r)}x${Math.round(hud.b)}` : '-'}`;
     if (key !== bandKey) {
-      const r = act?.querySelector('.ch-text')?.getBoundingClientRect();
-      if (r && r.width > 1) {
-        const bands = [
-          { span: r.left, x: r.left / W - 1, y: 0 },
-          { span: W - r.right, x: r.right / W, y: 0 },
-          { span: r.top, x: 0, y: 1 - r.top / H },
-          { span: H - r.bottom, x: 0, y: -r.bottom / H },
-        ];
-        const b = bands.reduce((m, q) => (q.span > m.span ? q : m));
-        curBand = { x: clamp(b.x, -0.62, 0.62), y: clamp(b.y, -0.6, 0.6), r: clamp(Math.min(0.42 * b.span, 0.3 * H), 60, 420) };
-      } else curBand = { x: 0, y: 0, r: Math.min(0.3 * H, 420) };
       bandKey = key;
+      const r = act?.querySelector('.ch-text')?.getBoundingClientRect();
+      const pad = 14; // clear the copy, the HUD box and the frame edge
+      const free = r && r.width > 1
+        ? [[0, 0, W, r.top], [0, r.bottom, W, H], [0, 0, r.left, H], [r.right, 0, W, H]]
+        : [[0, 0, W, H]];
+      const cut = hud ? [hud.l - pad, hud.t - pad, hud.r + pad, hud.b + pad] : null;
+      let best = null;
+      for (const a of free) {
+        // slice each free band around the HUD box: above, below, left, right
+        const parts = cut ? [
+          [a[0], a[1], a[2], Math.min(a[3], cut[1])],
+          [a[0], Math.max(a[1], cut[3]), a[2], a[3]],
+          [a[0], a[1], Math.min(a[2], cut[0]), a[3]],
+          [Math.max(a[0], cut[2]), a[1], a[2], a[3]],
+        ] : [a];
+        for (const p of parts) {
+          const w = p[2] - p[0] - 2 * pad, h = p[3] - p[1] - 2 * pad;
+          if (w < 40 || h < 40) continue;
+          const rad = Math.min(w, h) / 2;
+          if (!best || rad > best.r) best = { r: rad, x: (p[0] + p[2]) / 2, y: (p[1] + p[3]) / 2 };
+        }
+      }
+      curBand = best
+        ? { x: 2 * best.x / W - 1, y: 1 - 2 * best.y / H, r: Math.min(best.r, 420) }
+        : { x: 0, y: 0, r: Math.min(0.3 * H, 420) };
     }
     return curBand;
   }
@@ -274,7 +290,7 @@ export function createWorld(stage) {
     const b = bandFor(W, H);
     window.__at = { p: +pg.toFixed(3), x: +b.x.toFixed(2), y: +b.y.toFixed(2), r: Math.round(b.r), key: bandKey };
     const radiusPx = (WATCH_R / (d0 * TAN)) * (H / 2);
-    const dist = d0 * clamp(radiusPx / b.r, 1, 2.4);
+    const dist = d0 * clamp(radiusPx / b.r, 1, 8);
     camera.position.set(s.lx + (dx / d0) * dist, s.ly + (dy / d0) * dist, s.lz + (dz / d0) * dist);
     look.set(s.lx, s.ly, s.lz);
     camera.lookAt(look);

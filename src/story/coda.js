@@ -71,7 +71,9 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
       end: 'bottom bottom',
       scrub: 0.5,
       onUpdate: (s) => apply(clamp(s.progress)),
-      onToggle: (s) => setActive(s.isActive),
+      // at the very bottom the trigger sits on its end edge (progress 1, isActive false):
+      // the coda is still the section on screen, so keep the wrist world behind the CTA
+      onToggle: (s) => setActive(s.isActive || s.progress >= 1),
       onRefresh: (s) => apply(clamp(s.progress)),
     });
     setActive(trigger.isActive);

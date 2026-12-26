@@ -358,17 +358,15 @@ html[data-route='studio'] .tray-studio-link { display: none; }
     width: auto;
     top: calc(var(--header-h) + 86px);
     z-index: 14;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    padding-bottom: 2px;
+    /* all five pieces on screen: 3 + 2 wrap instead of a hidden scroll row */
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .studio-models::-webkit-scrollbar { display: none; }
-  .studio-tab { flex: none; padding: 8px 10px; }
+  .studio-tab { padding: 8px 6px; }
   .studio-viewer {
     left: 0;
     right: 0;
-    top: calc(var(--header-h) + 132px);
+    top: calc(var(--header-h) + 186px);
     bottom: 42svh;
   }
   .studio-viewer-hint { display: none; }

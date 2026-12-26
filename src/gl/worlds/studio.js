@@ -229,10 +229,14 @@ export function createWorld(stage) {
     bandAt = now;
     const r = document.querySelector('[data-studio-drag]')?.getBoundingClientRect();
     if (!r || r.width < 20 || r.height < 20) return band;
+    // the viewer box also carries the page title at its top edge: keep the watch below it
+    const hr = document.querySelector('.hero--studio')?.getBoundingClientRect();
+    const top = hr && hr.height > 1 ? Math.max(r.top, hr.bottom + 16) : r.top;
+    const h = Math.max(40, r.bottom - top);
     band = {
       tx: ((r.left + r.width / 2) / window.innerWidth) * 2 - 1,
-      ty: -(((r.top + r.height / 2) / window.innerHeight) * 2 - 1),
-      f: (r.height / window.innerHeight) * 0.84,
+      ty: -((((top + h / 2) / window.innerHeight) * 2) - 1),
+      f: (Math.min(r.width, h) / window.innerHeight) * 0.84,
     };
     return band;
   }
@@ -245,8 +249,9 @@ export function createWorld(stage) {
     const f = Math.max(0.18, b.f - (port ? 0.18 : 0.1) * shift);
     const dist = clamp(1.95 / (TAN * f), 3.6, 42) * (1 - 0.05 * settle);
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
-    camera.position.set(tx * halfW, ty * halfH, dist);
-    camera.lookAt(tx * halfW, ty * halfH, 0);
+    // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
+    camera.position.set(-tx * halfW, -ty * halfH, dist);
+    camera.lookAt(-tx * halfW, -ty * halfH, 0);
   }
 
   return {
