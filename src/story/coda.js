@@ -37,6 +37,8 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
       cta.classList.toggle('is-on', ct);
       beatsBox.classList.toggle('has-cta', ct);
     }
+    // Keep the wrist world behind the CTA even while scrub progress lags behind the scroll end.
+    if (trigger) setActive(!!trigger.isActive || ct);
     onProgress?.(v);
   }
 
@@ -58,8 +60,8 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
       cta.classList.add('is-on');
       trigger = ScrollTrigger.create({
         trigger: root,
-        start: 'top 70%',
-        end: 'bottom 30%',
+        start: 'top bottom',
+        end: 'bottom top',
         onToggle: (s) => setActive(!!s.isActive),
       });
       setActive(!!trigger.isActive);
@@ -74,10 +76,10 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
       onUpdate: (s) => apply(clamp(s.progress)),
       // at the very bottom the trigger sits on its end edge (progress 1, isActive false):
       // the coda is still the section on screen, so keep the wrist world behind the CTA
-      onToggle: (s) => setActive(!!s.isActive || s.progress >= 1),
-      onRefresh: (s) => { apply(clamp(s.progress)); setActive(!!s.isActive || s.progress >= 1); },
+      onToggle: (s) => setActive(!!s.isActive || s.progress >= 0.92),
+      onRefresh: (s) => { apply(clamp(s.progress)); setActive(!!s.isActive || s.progress >= 0.92); },
     });
-    setActive(!!trigger.isActive || trigger.progress >= 1);
+    setActive(!!trigger.isActive || trigger.progress >= 0.92);
     apply(clamp(trigger.progress));
   }
 
