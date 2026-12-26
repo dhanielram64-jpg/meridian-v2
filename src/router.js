@@ -102,6 +102,16 @@ export function createRouter({ scroll }) {
     if (mode) await gl.play(mode, { from, to, swap: doSwap });
     else doSwap();
 
+    // Reduced motion has no transition to wait for: focus the destination immediately.
+    if (reduced) {
+      const h1 = viewOf(to).querySelector('h1');
+      h1?.focus?.({ preventScroll: true });
+      viewOf(to).classList.remove('is-entering');
+      scroll.start();
+      html.classList.remove('is-transitioning');
+      busy = false;
+      return;
+    }
     await nextFrame();
     viewOf(to).classList.remove('is-entering');
     await nextFrame();

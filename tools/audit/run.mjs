@@ -416,16 +416,25 @@ for (const [w, h, vp] of VPS) {
           const cs = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { o: +c.opacity, pe: c.pointerEvents }; };
           return { coda: document.documentElement.classList.contains('is-coda'), rail: cs('.view--showcase .rail'), hud: cs('.view--showcase .hud') };
         });
-        await scrollStory(page, 0.45); await page.waitForTimeout(900);
+        await scrollStory(page, 0.45);
+        await page.waitForFunction(() => {
+          const b = document.querySelector('.view--showcase .chapter.is-active');
+          const r = document.querySelector('.view--showcase .rail'), h = document.querySelector('.view--showcase .hud');
+          return !!b && r && h && +getComputedStyle(r).opacity > 0.5 && +getComputedStyle(h).opacity > 0.5;
+        }, null, { timeout: 8000 }).catch(() => {});
         const mid = await page.evaluate(() => {
           const cs = (s) => { const e = document.querySelector(s); if (!e) return null; const c = getComputedStyle(e); return { o: +c.opacity, pe: c.pointerEvents }; };
           return { beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null, rail: cs('.view--showcase .rail'), hud: cs('.view--showcase .hud') };
         });
         await page.evaluate(() => { const c = document.querySelector('.coda'); window.scrollTo(0, Math.round(c.getBoundingClientRect().top + scrollY + c.getBoundingClientRect().height - innerHeight)); });
-        await page.waitForTimeout(1000);
-        const bottom = await page.evaluate(() => ({ coda: document.documentElement.classList.contains('is-coda'), cta: !!document.querySelector('.coda-cta.is-on') }));
-        await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(1000);
-        const back = await page.evaluate(() => ({ coda: document.documentElement.classList.contains('is-coda'), railOpacity: +(getComputedStyle(document.querySelector('.view--showcase .rail')).opacity) }));
+        await page.waitForFunction(() => document.documentElement.classList.contains('is-coda') && !!document.querySelector('.coda-cta.is-on'), null, { timeout: 8000 }).catch(() => {});
+        const bottom = await page.evaluate(() => ({ coda: document.documentElement.classList.contains('is-coda'), cta: !!document.querySelector('.coda-cta.is-on'), y: Math.round(scrollY) }));
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForFunction(() => {
+          const r = document.querySelector('.view--showcase .rail');
+          return !document.documentElement.classList.contains('is-coda') && r && +getComputedStyle(r).opacity < 0.05;
+        }, null, { timeout: 8000 }).catch(() => {});
+        const back = await page.evaluate(() => ({ coda: document.documentElement.classList.contains('is-coda'), railOpacity: +(getComputedStyle(document.querySelector('.view--showcase .rail')).opacity), y: Math.round(scrollY) }));
         return { top, mid, bottom, back };
       };
       const n = await openPage('/');
@@ -444,7 +453,7 @@ for (const [w, h, vp] of VPS) {
       await scrollStory(g.p, 0.10); await g.p.waitForTimeout(900);
       let tapErr = null;
       try { await g.p.locator('.view--showcase .rail [data-model-go="1"]').click({ timeout: 6000 }); } catch (e) { tapErr = String(e.message || e).slice(0, 160); }
-      await g.p.waitForTimeout(1400);
+      await g.p.waitForFunction(() => (document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || '').startsWith('depth-'), null, { timeout: 8000 }).catch(() => {});
       const tap = await g.p.evaluate(() => ({ y: Math.round(scrollY), beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }));
       await scrollStory(g.p, 0.10); await g.p.waitForTimeout(900);
       const startY = await g.p.evaluate(() => Math.round(scrollY));
@@ -456,7 +465,7 @@ for (const [w, h, vp] of VPS) {
         const dx = Math.max(42, Math.min(110, rb.width * 0.35));
         await g.p.mouse.move(cx, cy); await g.p.mouse.down();
         await g.p.mouse.move(cx - dx, cy, { steps: 8 }); await g.p.mouse.up();
-        await g.p.waitForTimeout(1500);
+        await g.p.waitForFunction((sy) => Math.abs(scrollY - sy) > 800 && !!document.querySelector('.view--showcase .chapter.is-active'), startY, { timeout: 8000 }).catch(() => {});
         drag = await g.p.evaluate((sy) => ({ y: Math.round(scrollY), delta: Math.round(scrollY) - sy, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }), startY);
       }
       await g.c.close();
@@ -472,7 +481,7 @@ for (const [w, h, vp] of VPS) {
       const opened = await g.p.evaluate(() => document.documentElement.classList.contains('index-open') && !document.getElementById('index-overlay').hidden);
       let jumpErr = null;
       try { await g.p.locator('[data-model-jump="4"]').click({ timeout: 6000 }); } catch (e) { jumpErr = String(e.message || e).slice(0, 160); }
-      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active[data-chapter^="veil-"]'), null, { timeout: 5000 }).catch(() => {});
+      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active[data-chapter^="veil-"]'), null, { timeout: 8000 }).catch(() => {});
       await g.p.waitForTimeout(400);
       const res = await g.p.evaluate(() => ({
         open: document.documentElement.classList.contains('index-open'),
@@ -628,7 +637,7 @@ for (const [w, h, vp] of VPS) {
       const g = await openPage('/');
       await scrollStory(g.p, 0.40); await g.p.waitForTimeout(900);
       await g.p.locator('.view--showcase .rail [data-model-go="2"]').click(); await g.p.waitForTimeout(1300);
-      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 4000 }).catch(() => {});
+      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 8000 }).catch(() => {});
       const pre = await g.p.evaluate(() => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null);
       await navTo(g.p, 'studio'); await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(1300);
       const inStudio = await g.p.evaluate(() => {
@@ -700,7 +709,7 @@ for (const [w, h, vp] of VPS) {
           if (nodeId) await g.cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
         } catch {}
         await g.p.waitForTimeout(120);
-        await g.p.evaluate(() => Promise.all((document.querySelector('.view--studio .btn-primary')?.getAnimations?.() || []).map((a) => a.finished.catch(() => {}))));
+        await g.p.waitForFunction(() => !(document.querySelector('.view--studio .btn-primary')?.getAnimations?.() || []).some((a) => a.playState === 'running'), null, { timeout: 2000 }).catch(() => {});
         await g.p.waitForTimeout(80);
         const hov = await g.p.evaluate(() => {
           const num = (s) => {
