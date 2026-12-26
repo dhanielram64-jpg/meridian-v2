@@ -6,7 +6,7 @@
 .story { position: relative; }
 .story-stage { position: relative; }
 .story .chapter { padding-top: clamp(36px, 8vh, 96px); padding-bottom: clamp(36px, 8vh, 96px); }
-.chapter--intro .ch-h { font-size: var(--h1-size); max-width: 9ch; }
+.chapter--intro .ch-h { font-size: clamp(3.4rem, 9.4vw, 9.4rem); max-width: none; }
 .chapter--intro .page-title { max-width: 15ch; }
 @media (min-width: 900px) {
   html.js .chapter--intro .ch-text {
@@ -17,8 +17,9 @@
     padding-left: clamp(16px, 2vw, 28px);
     border-left: 1px solid var(--accent);
   }
-  html.js .chapter--intro .sub,
-  html.js .chapter--finale .sub { text-align: left; }
+  html.js .chapter--intro .sub { text-align: left; }
+  .chapter--intro .ch-h .ln { display: block; }
+  .chapter--intro .ch-h { overflow: visible; }
   .chapter--intro .cue { position: relative; padding-left: 18px; }
   .chapter--intro .cue::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--line); }
   .chapter--intro .cue::after { content: ''; position: absolute; left: -2.5px; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: cue-dot 2.4s var(--ease-io) infinite; }
@@ -59,9 +60,7 @@ html.js .chapter.chapter--finale {
 }
 html.js .chapter[data-layout='center'] .ch-text,
 html.js .chapter[data-layout='bottom'] .ch-text { max-width: 44ch; }
-html.js .chapter--intro .ch-text,
 html.js .chapter--finale .ch-text { align-items: center; text-align: center; max-width: 100%; }
-html.js .chapter--intro .sub,
 html.js .chapter--finale .sub { text-align: center; }
 
 /* ghost numerals sit behind the copy */

@@ -89,6 +89,12 @@ export function createRouter({ scroll }) {
     const mode = !reduced && gl && from ? gl.modeFor(from, to) : null;
     // V2.20 fly-through starts on the click (the camera is already moving at 120ms);
     // other transitions keep the 200ms DOM fade-out lead-in.
+    if (!reduced && mode !== 'fly') {
+      html.classList.remove('is-route-wipe');
+      void html.offsetWidth;
+      html.classList.add('is-route-wipe');
+      setTimeout(() => html.classList.remove('is-route-wipe'), 420);
+    }
     if (fromEl && !reduced && mode !== 'fly') await wait(200);
 
     let swapped = false;
