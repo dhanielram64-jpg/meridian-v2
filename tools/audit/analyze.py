@@ -182,7 +182,7 @@ def main():
                 need(r.get('defStudio') == 'origin', f"fresh studio default {r.get('defStudio')}")
                 need((r.get('defBack') or '').startswith('origin-'), f"fresh showcase default {r.get('defBack')}")
             elif g == 8:
-                EXP = {'origin': [168, 124, 59], 'depth': [88, 166, 255], 'orbit': [217, 179, 108], 'split': [255, 74, 28], 'veil': [47, 107, 102]}
+                EXP = {'origin': [166, 124, 59], 'depth': [88, 166, 255], 'orbit': [210, 174, 107], 'split': [178, 58, 34], 'veil': [47, 107, 102]}
                 items = r.get('items') or []
                 need(len(items) == 5, f"accent items {len(items)}")
                 for it in items:
@@ -225,6 +225,21 @@ def main():
                 need(rc.get('visible') is True and rc.get('opacity', 0) > 0.5, f"reduced coda-hud not visible at coda {rc}")
                 need((r.get('studio') or {}).get('visible') is False, f"coda-hud visible on /studio {r.get('studio')}")
                 need((r.get('atelier') or {}).get('visible') is False, f"coda-hud visible on /atelier {r.get('atelier')}")
+            elif g == 11:
+                need(r.get('bodoni') is True, "Bodoni Moda font not loaded")
+                need(r.get('h1Bodoni') is True, f"h1 font-family lacks Bodoni Moda: {r.get('h1Font')}")
+                need(r.get('wordmarkSvg') is True and 'MERIDIAN' in (r.get('wordmarkText') or ''),
+                     f"wordmark missing monogram/text: svg={r.get('wordmarkSvg')} text={r.get('wordmarkText')}")
+                need(not r.get('badHeader') and not r.get('badPoster'),
+                     f"old identity text visible header={r.get('badHeader')} poster={r.get('badPoster')}")
+                need(r.get('faviconMonogram') is True and r.get('faviconLen', 0) > 60,
+                     f"favicon monogram missing len={r.get('faviconLen')}")
+                need(len(r.get('themes') or []) >= 10, f"themes audited = {len(r.get('themes') or [])}")
+                for t in r.get('themes') or []:
+                    need(t.get('fgField', 0) >= MC, f"{t.get('name')}: fg/field contrast {t.get('fgField')} < {MC}")
+                    need(t.get('accentOn', 0) >= MC, f"{t.get('name')}: accentOn/accent contrast {t.get('accentOn')} < {MC}")
+                    need(t.get('accentTextField', 0) >= MC, f"{t.get('name')}: accent-text/field contrast {t.get('accentTextField')} < {MC}")
+                need(not r.get('orange'), f"old neon orange remains in shipped/source: {r.get('orange')[:6]}")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")
@@ -315,12 +330,18 @@ def main():
             viol.append(f"{vp}: external requests: {e['ext'][:5]}")
         fonts = e.get('fonts', [])
         fams = {f.split('|')[0].strip('"\'') for f in fonts}
-        if not any('Archivo' in f for f in fams) or not any('IBM Plex Mono' in f for f in fams):
+        if not any('Archivo' in f for f in fams) or not any('IBM Plex Mono' in f for f in fams) or not any('Bodoni Moda' in f for f in fams):
             viol.append(f"{vp}: fonts missing, declared={sorted(fams)}")
         if any(f.endswith('|error') for f in fonts):
             viol.append(f"{vp}: font face error: {[f for f in fonts if f.endswith('|error')]}")
-        if len(e.get('woff', [])) < 2:
+        if len(e.get('woff', [])) < 2 or not any('BodoniModa-Variable.woff2' in w for w in e.get('woff', [])):
             viol.append(f"{vp}: woff2 requests {e.get('woff')}")
+        try:
+            htmlsrc = open('index.html', encoding='utf8').read()
+            if 'BodoniModa-Variable.woff2' not in htmlsrc or 'rel="preload"' not in htmlsrc.split('BodoniModa-Variable.woff2')[0][-160:]:
+                viol.append(f"{vp}: Bodoni Moda not preloaded in index.html")
+        except OSError:
+            pass
 
     for vp in sorted({p['vp'] for p in pts}):
         rows_v = [p for p in pts if p['vp'] == vp and 'overlapPct' in p]

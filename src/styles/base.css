@@ -6,7 +6,7 @@
   --ink-2: #1B1A16;
   --accent: #A67C3B;
   --accent-on: #12110E;
-  --accent-text: color-mix(in srgb, var(--accent) 50%, #12110E);
+  --accent-text: color-mix(in srgb, var(--accent) 50%, var(--fg));
 
   /* Theme-driven (JS: core/theme.js) */
   --field: #EFEAE0;

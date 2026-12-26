@@ -4,6 +4,7 @@
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
+import { THEMES, accentOn } from '../../src/core/theme.js';
 
 const URL = (process.env.AUDIT_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
 const OUT = process.env.AUDIT_OUT || 'audit-out';
@@ -27,7 +28,7 @@ const ATELIER = [
   [0.02, 'at-hero'], [0.12, 'at-01'], [0.26, 'at-02'], [0.41, 'at-03'], [0.55, 'at-04'], [0.70, 'at-05'], [0.82, 'at-06'],
   [0.8925, 'at-e0'], [0.9079, 'at-e1'], [0.9238, 'at-e2'], [0.9396, 'at-e3'], [0.9554, 'at-e4'], [0.9692, 'at-e5'], [0.985, 'at-e6'],
 ];
-const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-e5']);
+const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-03', 'at-05', 'at-e5']);
 const RAIL_VPS = new Set(['p375', 'p412']);
 
 const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost{visibility:hidden !important}';
@@ -930,6 +931,55 @@ for (const [w, h, vp] of VPS) {
       await g.c.close();
       emit({ vp, id: 'g-p3-tray', section: 'gate', gate: 'p3-tray', ...tray });
       console.log(vp, 'p3-tray', JSON.stringify({ count: tray.count, qty: tray.qty, thumb: tray.thumb }));
+    }
+
+    /* 11 — Maison Archive identity, fonts, palette */
+    {
+      const g = await openPage('/');
+      await g.p.evaluate(() => document.fonts.ready);
+      const info = await g.p.evaluate(async () => {
+        const h1 = document.querySelector('h1');
+        const wm = document.querySelector('.site-head .wordmark');
+        const headerTxt = document.querySelector('.site-head')?.innerText || '';
+        const posterTxt = document.querySelector('.poster')?.textContent || '';
+        const fav = await fetch('/favicon.svg').then((r) => r.text()).catch(() => '');
+        return {
+          bodoni: document.fonts.check('16px "Bodoni Moda"'),
+          h1Font: h1 ? getComputedStyle(h1).fontFamily : '',
+          wordmarkSvg: !!wm?.querySelector('svg'),
+          wordmarkText: (wm?.innerText || '').replace(/\s+/g, ' ').trim(),
+          badHeader: /MERIDIAN\s+(FIVE|01)/.test(headerTxt),
+          badPoster: /MERIDIAN\s+(FIVE|01)/.test(posterTxt),
+          faviconLen: fav.length,
+          faviconMonogram: /<svg[\s\S]*<(circle|path)/i.test(fav),
+        };
+      });
+      const lum = (c) => {
+        const v = c.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+      };
+      const cr = (a, b) => { const A = lum(a), B = lum(b); return (Math.max(A, B) + 0.05) / (Math.min(A, B) + 0.05); };
+      const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+      const themes = Object.entries(THEMES).map(([name, t]) => ({
+        name,
+        fgField: +cr(t.fg, t.field).toFixed(2),
+        accentOn: +cr(hex(accentOn(t.accent)), t.accent).toFixed(2),
+        accentTextField: +cr(t.accent.map((v, i) => Math.round((v + t.fg[i]) / 2)), t.field).toFixed(2),
+      }));
+      const orange = [];
+      const walk = (d) => {
+        if (!fs.existsSync(d)) return;
+        for (const f of fs.readdirSync(d)) {
+          const p = path.join(d, f);
+          if (fs.statSync(p).isDirectory()) walk(p);
+          else if (/\.(js|css|html|svg)$/.test(f) && /#ff4a1c|0xff4a1c/i.test(fs.readFileSync(p, 'utf8'))) orange.push(p);
+        }
+      };
+      walk('dist'); walk('src');
+      const themesOk = themes.length >= 10 && themes.every((t) => t.fgField >= 4.5 && t.accentOn >= 4.5 && t.accentTextField >= 4.5);
+      await g.c.close();
+      emit({ vp, id: 'g11-identity', section: 'gate', gate: 11, ...info, h1Bodoni: info.h1Font.includes('Bodoni Moda'), themes, themesOk, orange });
+      console.log(vp, 'g11-identity', JSON.stringify({ bodoni: info.bodoni, h1Bodoni: info.h1Font.includes('Bodoni Moda'), wordmarkSvg: info.wordmarkSvg, wordmarkText: info.wordmarkText, badHeader: info.badHeader, badPoster: info.badPoster, faviconMonogram: info.faviconMonogram, themesOk, orange }));
     }
   }
 
