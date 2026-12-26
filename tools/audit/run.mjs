@@ -119,10 +119,16 @@ for (const [w, h, vp] of VPS) {
           return rg;
         }, pt);
         await page.waitForTimeout(900);
-        // the scroll can settle a hair short of a beat boundary; nudge forward until the expected chapter is live
-        const beatNow = () => page.evaluate(() => document.querySelector('.view--showcase .chapters .chapter.is-active')?.dataset.chapter ?? null);
-        for (let k = 0; k < 3 && !expTurn && (await beatNow()) !== expChap; k++) {
-          await page.evaluate((d) => window.scrollBy(0, d), Math.round(range * 0.006));
+        // the scroll can settle a hair short of a beat boundary; nudge until exactly the expected chapter is live
+        const stateNow = () => page.evaluate(() => {
+          const a = [...document.querySelectorAll('.view--showcase .chapters .chapter.is-active')];
+          return { n: a.length, beat: a[0]?.dataset.chapter ?? null };
+        });
+        for (let k = 0; k < 5 && !expTurn; k++) {
+          const st = await stateNow();
+          if (st.n === 1 && st.beat === expChap) break;
+          const step = Math.max(8, Math.round(range * 0.004)) * (k % 2 ? -1 : 1); // alternate direction: a gap between beats needs either side
+          await page.evaluate((d) => window.scrollBy(0, d), step);
           await page.waitForTimeout(600);
         }
         const info = await page.evaluate(({ expTurn }) => {
