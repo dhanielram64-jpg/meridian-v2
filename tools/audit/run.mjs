@@ -881,6 +881,17 @@ for (const [w, h, vp] of VPS) {
       await g.p.evaluate(() => window.scrollTo(0, 0));
       await waitHidden(g.p);
       const back = await hudState(g.p);
+      // beat transition probe: at no sampled coda progress may more than one beat be visible
+      const beats = [];
+      for (const f of [0.285, 0.305, 0.585, 0.605, 0.835, 0.855]) {
+        await scrollCoda(g.p, f);
+        await g.p.waitForTimeout(140);
+        const vis = await g.p.evaluate(() => [...document.querySelectorAll('.coda-beat')].map((b, i) => {
+          const s = getComputedStyle(b);
+          return { i, op: +s.opacity, vis: s.visibility };
+        }).filter((x) => x.vis !== 'hidden' && x.op > 0.05).map((x) => x.i));
+        beats.push({ f, n: vis.length, vis });
+      }
       await g.c.close();
 
       const r = await openPage('/', { reduced: true });
@@ -897,8 +908,8 @@ for (const [w, h, vp] of VPS) {
       const atelier = await hudState(o.p);
       await o.c.close();
 
-      emit({ vp, id: 'g10-coda-hud', section: 'gate', gate: 10, normal: { top, finale, coda, bottom, back }, reduced: { top: rTop, coda: rCoda }, studio, atelier });
-      console.log(vp, 'g10-coda-hud', JSON.stringify({ top: top.opacity, finale: finale.opacity, coda: coda.opacity, bottomCta: bottom.ctaOn, back: back.opacity, rTop: rTop.opacity, rCoda: rCoda.opacity, studio: studio.visible, atelier: atelier.visible }));
+      emit({ vp, id: 'g10-coda-hud', section: 'gate', gate: 10, normal: { top, finale, coda, bottom, back }, reduced: { top: rTop, coda: rCoda }, studio, atelier, beats });
+      console.log(vp, 'g10-coda-hud', JSON.stringify({ top: top.opacity, finale: finale.opacity, coda: coda.opacity, bottomCta: bottom.ctaOn, back: back.opacity, rTop: rTop.opacity, rCoda: rCoda.opacity, studio: studio.visible, atelier: atelier.visible, beatsMax: Math.max(...beats.map((b) => b.n)) }));
     }
 
     /* P3 — tray localStorage sanitisation (desktop once) */

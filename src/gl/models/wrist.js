@@ -40,7 +40,7 @@ export function createWrist(mats, { reduced = false } = {}) {
   /* ---- warm forearm: elliptical lathe, taper 1.0 → 1.24, fades at cut ends ---- */
   const prof = [
     [-1.9, 0], [-1.9, 1.0], [-1.2, 1.0], [-0.5, 1.02], [0, 1.0], [0.5, 1.0],
-    [1.2, 1.07], [2.0, 1.17], [2.8, 1.24], [3.4, 1.22], [3.4, 0],
+    [1.2, 1.05], [1.8, 1.09], [2.2, 1.12], [2.2, 0],
   ].map(([x, y]) => new THREE.Vector2(y, x));
   const armGeo = new THREE.LatheGeometry(prof, 64);
   armGeo.scale(1.23, 1, 0.60);
@@ -66,7 +66,7 @@ export function createWrist(mats, { reduced = false } = {}) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = 'uniform vec3 uField;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying float vAxial;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
-  float fadeEnd = smoothstep(-1.85, -1.15, -vAxial);
+  float fadeEnd = 1.0 - smoothstep(-1.85, -1.15, vAxial);
   float fres = pow(1.0 - clamp(dot(normalize(vWN), normalize(cameraPosition - vWPos)), 0.0, 1.0), 3.0);
   diffuseColor.rgb = mix(diffuseColor.rgb, uField, fadeEnd * 0.96);
   diffuseColor.rgb += vec3(1.0, 0.9, 0.8) * fres * 0.12;`);
@@ -77,13 +77,13 @@ export function createWrist(mats, { reduced = false } = {}) {
   root.add(arm);
 
   /* ---- shirt cuff: bone cotton ring between sleeve and watch ---- */
-  const cuffGeo = new THREE.CylinderGeometry(1, 1, 0.72, 64, 1, true);
+  const cuffGeo = new THREE.CylinderGeometry(1, 1, 0.78, 64, 1, true);
   cuffGeo.rotateZ(-Math.PI / 2);
-  cuffGeo.scale(1, 1.29, 0.66);
-  cuffGeo.translate(1.22, 0, ZC);
+  cuffGeo.scale(1, 1.46, 0.76);
+  cuffGeo.translate(1.20, 0, ZC);
   const cuffMat = new THREE.MeshStandardMaterial({
-    color: 0xefeae0,
-    roughness: 0.88,
+    color: 0xe7dcc6,
+    roughness: 0.90,
     metalness: 0,
     bumpMap: bump || null,
     bumpScale: 0.008,
@@ -92,11 +92,11 @@ export function createWrist(mats, { reduced = false } = {}) {
   const cuff = new THREE.Mesh(cuffGeo, cuffMat);
   cuff.name = 'cuff';
   root.add(cuff);
-  const threadMat = new THREE.MeshStandardMaterial({ color: 0xcfc5b0, roughness: 0.9 });
-  for (const x of [0.92, 1.52]) {
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xc7b99c, roughness: 0.9 });
+  for (const x of [0.88, 1.52]) {
     const stitchGeo = new THREE.TorusGeometry(1, 0.022, 6, 64);
     stitchGeo.rotateY(Math.PI / 2);
-    stitchGeo.scale(1, 1.30, 0.67);
+    stitchGeo.scale(1, 1.47, 0.77);
     const stitch = new THREE.Mesh(stitchGeo, threadMat);
     stitch.position.set(x, 0, ZC);
     stitch.name = 'cuff-stitch';
@@ -104,12 +104,12 @@ export function createWrist(mats, { reduced = false } = {}) {
   }
 
   /* ---- tailored wool sleeve: charcoal, extends right and fades into the field ---- */
-  const sleeveGeo = new THREE.CylinderGeometry(1, 1.02, 2.0, 64, 1, true);
+  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.0, 64, 1, true);
   sleeveGeo.rotateZ(-Math.PI / 2);
-  sleeveGeo.scale(1, 1.34, 0.70);
+  sleeveGeo.scale(1, 1.56, 0.80);
   sleeveGeo.translate(2.42, 0, ZC);
   const sleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x1b1c1a,
+    color: 0x24251f,
     roughness: 0.95,
     metalness: 0,
     bumpMap: bump || null,
@@ -121,7 +121,7 @@ export function createWrist(mats, { reduced = false } = {}) {
     sh.vertexShader = 'varying float vAxial;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;');
     sh.fragmentShader = 'uniform vec3 uField;\nvarying float vAxial;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(2.85, 3.42, vAxial);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uField, fade * 0.96);');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(2.86, 3.42, vAxial);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uField, fade * 0.96);');
   };
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
   sleeve.name = 'sleeve';
@@ -130,7 +130,7 @@ export function createWrist(mats, { reduced = false } = {}) {
   /* ---- strap halves ---- */
   const N = 28, TH = 0.05;
   const strapMat = mats.leather.clone();
-  strapMat.flatShading = true;
+  strapMat.flatShading = false;
   strapMat.side = THREE.DoubleSide;
   const keeperMat = mats.leather.clone();
   keeperMat.flatShading = false;

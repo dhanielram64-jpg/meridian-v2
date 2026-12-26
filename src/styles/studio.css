@@ -96,6 +96,10 @@ html[data-route='studio'] .site-foot { display: none; }
 }
 .studio-tab[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: var(--accent-on, var(--ink)); }
 .studio-tab:hover { border-color: var(--accent); }
+@media (min-width: 900px) {
+  .studio-models { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  .studio-tab { padding: 8px 2px; font-size: 0.62rem; letter-spacing: 0.02em; white-space: nowrap; }
+}
 
 .studio-panel {
   flex: 1;

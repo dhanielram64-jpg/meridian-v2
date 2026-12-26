@@ -225,6 +225,11 @@ def main():
                 need(rc.get('visible') is True and rc.get('opacity', 0) > 0.5, f"reduced coda-hud not visible at coda {rc}")
                 need((r.get('studio') or {}).get('visible') is False, f"coda-hud visible on /studio {r.get('studio')}")
                 need((r.get('atelier') or {}).get('visible') is False, f"coda-hud visible on /atelier {r.get('atelier')}")
+                beats = r.get('beats') or []
+                need(len(beats) > 0, "coda beat transition probe missing")
+                bad = [b for b in beats if b.get('n', 9) > 1]
+                need(not bad, f"coda beat text overlap (multiple beats visible): {bad}")
+                need(any(b.get('n') == 1 for b in beats), f"coda beat probe saw no visible beat: {beats}")
             elif g == 11:
                 need(r.get('bodoni') is True, "Bodoni Moda font not loaded")
                 need(r.get('h1Bodoni') is True, f"h1 font-family lacks Bodoni Moda: {r.get('h1Font')}")

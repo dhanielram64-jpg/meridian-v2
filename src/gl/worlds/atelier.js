@@ -15,8 +15,8 @@ const K = [
   [0.0, 0.3, 1.7, 6.2, 0, 0.1, 0],
   [0.055, 1.3, 1.2, 5.3, 0, 0, 0],
   [0.185, 1.8, 1.0, 4.8, 0, 0, 0],
-  [0.2, 2.5, 0.8, 3.3, 0.2, 0, 0],
-  [0.33, 3.0, 0.7, 2.9, 0.38, 0, 0],
+  [0.2, 2.4, 0.28, 3.0, 0, -0.55, 0],
+  [0.33, 2.9, 0.38, 2.7, 0.15, -0.55, 0],
   [0.345, 0.5, 1.0, 3.1, 0, 0.05, 0.2],
   [0.475, 0.3, 0.8, 2.5, 0, 0.05, 0.25],
   [0.4825, -4.23, 0.85, 1.8, 0, 0.02, -0.1],
@@ -41,11 +41,11 @@ const K = [
 
 const C = (hex) => new THREE.Color(hex);
 const AGE = {
-  leatherNew: C(0x7a4e2e), leatherOld: C(0x3e2618),
-  brushNew: C(0xc6cacd), brushOld: C(0xbfb8a8),
-  polishNew: C(0xd8dcde), polishOld: C(0xc9c2b2),
-  bone: C(0xede6d6), wet: C(0x8a6a3a), aged: C(0xe8dcc0),
-  giltNew: C(0xdcbb80), giltOld: C(0xc9b98a),
+  leatherNew: C(0x7a4e2e), leatherOld: C(0x321d0f),
+  brushNew: C(0xc6cacd), brushOld: C(0xb4a88f),
+  polishNew: C(0xd8dcde), polishOld: C(0xbdb197),
+  bone: C(0xede6d6), wet: C(0x8a6a3a), aged: C(0xdfcda4),
+  giltNew: C(0xdcbb80), giltOld: C(0xbfa873),
 };
 const tmpC = new THREE.Color();
 
@@ -191,33 +191,83 @@ export function createWorld(stage) {
     g.rotateX(Math.PI / 2);
     return g;
   };
+  // upright chamfered cylinder (axis Y) and a hollow case-ring blank
+  const chamferY = (r, h, bev, seg = 64) => {
+    const pts = [
+      [0, -h / 2], [r - bev, -h / 2], [r, -h / 2 + bev], [r, h / 2 - bev],
+      [r - bev, h / 2], [0, h / 2],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    return new THREE.LatheGeometry(pts, seg);
+  };
+  const ring = (rO, rI, h, seg = 64) => {
+    const pts = [
+      [rI, -h / 2], [rO - 0.03, -h / 2], [rO, -h / 2 + 0.03], [rO, h / 2 - 0.03],
+      [rO - 0.03, h / 2], [rI + 0.03, h / 2], [rI, h / 2 - 0.03], [rI, -h / 2 + 0.03], [rI, -h / 2],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    return new THREE.LatheGeometry(pts, seg);
+  };
 
   /* --- 02: press ram + 316L billet + die block + case ring blank --- */
   const ch02G = new THREE.Group();
   ch02G.visible = false;
   root.add(ch02G);
-  const die = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.46, 2.1), mats.steelDark);
-  die.position.set(0, -1.68, 0);
+  const dieMat = mats.steelDark.clone();
+  dieMat.color.setHex(0x262a29);
+  dieMat.roughness = 0.52;
+  const die = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.5, 2.05), dieMat);
+  die.position.set(0, -1.66, 0);
   ch02G.add(die);
-  const dieTop = new THREE.Mesh(chamfer(1.12, 0.12, 0.04), mats.steelDark);
-  dieTop.position.set(0, -1.42, 0);
+  const dieTop = new THREE.Mesh(chamferY(1.08, 0.14, 0.035), mats.steelDark);
+  dieTop.position.set(0, -1.35, 0);
   ch02G.add(dieTop);
   const blankMat = mats.steelBrushed.clone();
   blankMat.color.setHex(0xb9bcbe);
-  const blank = new THREE.Mesh(chamfer(0.98, 0.36, 0.07), blankMat);
-  blank.position.set(0, -1.18, 0);
+  blankMat.side = THREE.DoubleSide;
+  const blank = new THREE.Mesh(ring(0.80, 0.56, 0.26), blankMat);
+  blank.position.set(0, -1.15, 0);
   blank.name = 'case-blank';
   ch02G.add(blank);
   const billetMat = mats.steelBrushed.clone();
+  billetMat.color.setHex(0xd8dad9);
   billetMat.transparent = true;
-  const billet = new THREE.Mesh(chamfer(0.88, 0.52, 0.06), billetMat);
+  billetMat.side = THREE.DoubleSide;
+  const billet = new THREE.Mesh(chamferY(0.72, 0.86, 0.07), billetMat);
   billet.name = 'billet-316l';
   ch02G.add(billet);
+  const stampCv = document.createElement('canvas');
+  stampCv.width = 256; stampCv.height = 128;
+  const stampCtx = stampCv.getContext('2d');
+  if (stampCtx) {
+    stampCtx.clearRect(0, 0, 256, 128);
+    stampCtx.font = '600 64px "IBM Plex Mono", monospace';
+    stampCtx.textAlign = 'center'; stampCtx.textBaseline = 'middle';
+    stampCtx.fillStyle = '#24231f';
+    stampCtx.fillText('316L', 128, 64);
+  }
+  const stampTex = new THREE.CanvasTexture(stampCv);
+  stampTex.colorSpace = THREE.SRGBColorSpace;
+  const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25),
+    new THREE.MeshBasicMaterial({ map: stampTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  stamp.name = 'billet-stamp';
+  ch02G.add(stamp);
   const ramMat = mats.steelDark.clone();
-  ramMat.color.setHex(0x6e7072);
-  const ram = new THREE.Mesh(chamfer(1.12, 0.62, 0.05), ramMat);
+  ramMat.color.setHex(0x555a5c);
+  ramMat.metalness = 0.85;
+  ramMat.roughness = 0.32;
+  const ram = new THREE.Mesh(chamferY(0.92, 0.58, 0.06), ramMat);
   ram.name = 'press-ram';
   ch02G.add(ram);
+  const ramNeckMat = mats.steelBrushed.clone();
+  ramNeckMat.color.setHex(0x72777a);
+  const ramNeck = new THREE.Mesh(chamferY(0.38, 0.75, 0.04), ramNeckMat);
+  ramNeck.name = 'press-ram-neck';
+  ch02G.add(ramNeck);
+  const shadow02 = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.8),
+    new THREE.MeshBasicMaterial({ map: blobTex(0.62), transparent: true, depthWrite: false }));
+  shadow02.rotation.x = -Math.PI / 2;
+  shadow02.position.set(0, -1.925, 0);
+  shadow02.visible = false;
+  root.add(shadow02);
 
   /* --- 03: copper dial blank + wet enamel pool + kiln ring + applied indices --- */
   const ch03G = new THREE.Group();
@@ -494,16 +544,20 @@ export function createWorld(stage) {
       /* --- 02: 316L billet pressed into a 42mm case ring on the die --- */
       const q2 = clamp((p - 0.2) / 0.145);
       ch02G.visible = p >= 0.2 && p < 0.345;
+      shadow02.visible = ch02G.visible;
       if (ch02G.visible) {
-        const k = smoothstep(0.05, 0.72, q2);
-        const press = smoothstep(0.68, 1, q2);
-        const by = 1.05 + (-0.86 - 1.05) * k;
+        const k = smoothstep(0.02, 0.52, q2);
+        const press = smoothstep(0.62, 0.95, q2);
+        const by = 0.90 + (-0.72 - 0.90) * k;
+        const bh = 1 - 0.42 * press;
         billet.position.set(0, by, 0);
-        billet.scale.set(1, 1 - 0.45 * press, 1);
-        billetMat.opacity = 1 - smoothstep(0.88, 1, q2);
-        ram.position.set(0, by + 0.62, 0);
-        ram.scale.set(1, 1, 1);
-        blank.scale.set(1 + 0.025 * press, 1 - 0.08 * press, 1 + 0.025 * press);
+        billet.scale.set(1, bh, 1);
+        billetMat.opacity = 1 - smoothstep(0.90, 1, q2);
+        stamp.position.set(0, by - 0.02, 0.735);
+        stamp.visible = billetMat.opacity > 0.2;
+        ram.position.set(0, by + 0.43 * bh + 0.29 + 0.015, 0);
+        ramNeck.position.set(0, ram.position.y + 0.29 + 0.375, 0);
+        blank.scale.set(1 + 0.02 * press, 1 - 0.10 * press, 1 + 0.02 * press);
         blankMat.color.setHex(press > 0.5 ? 0xd2d5d6 : 0xb9bcbe);
       }
 

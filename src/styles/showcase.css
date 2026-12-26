@@ -251,9 +251,9 @@ html.js .coda-beat {
   align-items: center;
   padding: calc(var(--header-h) + clamp(16px, 3vh, 36px)) var(--pad-x) clamp(44px, 8vh, 84px);
   opacity: 0; visibility: hidden;
-  transition: opacity 240ms var(--ease-out), visibility 0s linear 240ms;
+  transition: none;
 }
-html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opacity 300ms var(--ease-out), visibility 0s; }
+html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opacity 300ms var(--ease-out); }
 .coda-beat .ch-text { background: transparent; }
 
 /* rail, HUD and intertitle off while the wrist is on */
