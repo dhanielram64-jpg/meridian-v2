@@ -20,7 +20,7 @@ html[data-route='studio'] .site-foot { display: none; }
   text-transform: uppercase;
   transition: background 100ms var(--ease-out), color 100ms var(--ease-out);
 }
-.btn-primary:hover { background: var(--fg); border-color: var(--fg); color: var(--field); }
+.btn-primary:hover { background: var(--fg); border-color: var(--fg); color: var(--field); transition-duration: 0s; }
 
 .view--studio .studio-inner {
   position: relative;

@@ -36,7 +36,7 @@ const POSES = {
   finale: { pos: [0, 1.2, 16], look: [0, 0, 0], r: 4.5, fill: 0.9, nt: [0, 0], lineup: true },
   origin: [
     { pos: [3.7, 0.9, 3.3], look: [0.35, 0, 0.05], r: 1.35, fill: 0.62 },
-    { pos: [0.5, 0.85, 3.3], look: [0, 0.12, 0.2], r: 1.0, fill: 0.40 },
+    { pos: [0.5, 0.85, 3.3], look: [0, 0.12, 0.2], r: 1.0, fill: 0.36 },
     { pos: [-2.9, 0.9, -4.6], look: [0, 0, -0.45], r: 0.95, fill: 0.6 },
     { pos: [2.8, 1.6, 4.4], look: [0, -0.35, -0.45], r: 1.3, fill: 0.58 },
   ],
@@ -382,7 +382,7 @@ export function createWorld(stage) {
       if (cls.kind === 'intro') {
         setMode('origin');
         copyPose(camA, POSES.intro);
-        if (port) { camA.nt[0] = 0.08; camA.nt[1] = -0.26; }
+        if (port) { camA.nt[0] = 0.08; camA.nt[1] = -0.18; }
         applyCamera(camA, aspect);
         const st = buildState(0, INTRO_END * 0.5, time);
         st.watchSeconds = 36540;
