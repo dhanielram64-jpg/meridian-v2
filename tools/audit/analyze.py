@@ -24,6 +24,57 @@ def L(r, g, b):
     return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
 
 
+def box(rect, W, H):
+    return max(0, int(rect['l'])), max(0, int(rect['t'])), min(W, int(rect['r'])), min(H, int(rect['b']))
+
+
+def field_overlap(im, rect):
+    """% of pixels in rect that differ from the per-channel median field inside rect.
+    The median is the scene's own soft vignette, not a subject sitting under the copy."""
+    px = im.load()
+    W, H = im.size
+    x0, y0, x1, y1 = box(rect, W, H)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    ch = [[], [], []]
+    for y in range(y0, y1, 4):
+        for x in range(x0, x1, 4):
+            c2 = px[x, y]
+            for i in range(3):
+                ch[i].append(c2[i])
+    br, bg, bb = (sorted(c2)[len(c2) // 2] for c2 in ch)
+    area = hit = 0
+    for y in range(y0, y1, 2):
+        for x in range(x0, x1, 2):
+            r2, g2, b2 = px[x, y]
+            area += 1
+            if abs(r2 - br) + abs(g2 - bg) + abs(b2 - bb) > 36:
+                hit += 1
+    return round(100.0 * hit / area, 2) if area else 0.0
+
+
+def nonfield_bbox(im, thr=24):
+    """bbox of pixels that differ from the corner field colour (watch-only shot)."""
+    px = im.load()
+    W, H = im.size
+    bg = px[2, 2]
+    x0, y0, x1, y1 = W, H, -1, -1
+    for y in range(0, H, 2):
+        for x in range(0, W, 2):
+            c2 = px[x, y]
+            if abs(c2[0] - bg[0]) + abs(c2[1] - bg[1]) + abs(c2[2] - bg[2]) > thr:
+                if x < x0: x0 = x
+                if x > x1: x1 = x
+                if y < y0: y0 = y
+                if y > y1: y1 = y
+    return None if x1 < 0 else (x0, y0, x1, y1)
+
+
+def hits(bb, q, pad=0):
+    """bbox intersects rect q grown by pad px."""
+    return not (bb[2] < q['l'] - pad or bb[0] > q['r'] + pad or bb[3] < q['t'] - pad or bb[1] > q['b'] + pad)
+
+
 def analyze(row):
     """overlapPct + minContrast for one row (rect in the watch-only JPEG)."""
     rect = row.get('rect')
@@ -35,20 +86,11 @@ def analyze(row):
     W, H = im.size
     tr, tg, tb = nums(row.get('color'))
     Lt = L(tr, tg, tb)
-    x0, y0 = max(0, int(rect['l'])), max(0, int(rect['t']))
-    x1, y1 = min(W, int(rect['r'])), min(H, int(rect['b']))
-    # reference field = per-channel median inside the copy box: the scene's own
-    # soft vignette (a few units of gradient) is not a subject sitting under text
-    ch = [[], [], []]
-    for y in range(y0, y1, 4):
-        for x in range(x0, x1, 4):
-            c2 = px[x, y]
-            for i in range(3):
-                ch[i].append(c2[i])
-    if not ch[0]:
+    x0, y0, x1, y1 = box(rect, W, H)
+    ov = field_overlap(im, rect)
+    if ov is None:
         return None
-    br, bg, bb = (sorted(c2)[len(c2) // 2] for c2 in ch)
-    area = hit = 0
+    area = 0
     worst = 99.0
     for y in range(y0, y1, 2):
         for x in range(x0, x1, 2):
@@ -58,9 +100,7 @@ def analyze(row):
             c = (max(Lt, Lb) + 0.05) / (min(Lt, Lb) + 0.05)
             if c < worst:
                 worst = c
-            if abs(r2 - br) + abs(g2 - bg) + abs(b2 - bb) > 36:
-                hit += 1
-    return {'overlapPct': round(100.0 * hit / area, 2) if area else 0.0, 'minContrast': round(worst, 2), 'areaPx': area}
+    return {'overlapPct': ov, 'minContrast': round(worst, 2), 'areaPx': area}
 
 
 def main():
@@ -96,6 +136,28 @@ def main():
                 viol.append(f"{tag}: no usable GL (hasGl={r.get('hasGl')} glLost={r.get('glLost')})")
             if r.get('fallbackShown'):
                 viol.append(f"{tag}: studio fallback shown")
+            f = os.path.join(OUT, r.get('file') or '')
+            if r.get('file') and os.path.exists(f):
+                bb = nonfield_bbox(Image.open(f).convert('RGB'))
+                if bb:
+                    rec['bbox'] = list(bb)
+                    small = r['vp'] in ('p375', 'p412', 't768')
+                    for k in ('panel', 'side'):
+                        q = r.get(k)
+                        if q and q.get('w', 0) > 1 and hits(bb, q, 0 if small else 16):
+                            viol.append(f"{tag}: watch bbox {bb} hits .studio-{k} {q['l']},{q['t']}-{q['r']},{q['b']}"
+                                        + ('' if small else ' (needs 16px margin)'))
+                    if small:
+                        v = r.get('viewer')
+                        if not v or bb[0] < v['l'] + 12 or bb[1] < v['t'] + 12 or bb[2] > v['r'] - 12 or bb[3] > v['b'] - 12:
+                            viol.append(f"{tag}: watch bbox {bb} not inside .studio-viewer {v} (needs 12px margin)")
+        if r['section'] == 'atelier' and r['vp'] in ('p375', 'p412'):
+            q, f = r.get('hud'), os.path.join(OUT, r.get('file') or '')
+            if q and r.get('file') and os.path.exists(f):
+                ov = field_overlap(Image.open(f).convert('RGB'), q)
+                rec['hudOverlapPct'] = ov
+                if ov is not None and ov > VG:
+                    viol.append(f"{tag}: object in .hud--atelier {ov}% > {VG}%")
         if r['section'] == 'atelier' and (not r.get('hasGl') or r.get('glLost')):
             viol.append(f"{tag}: no usable GL (hasGl={r.get('hasGl')} glLost={r.get('glLost')})")
         if r['section'] == 'showcase':
@@ -105,8 +167,15 @@ def main():
                 viol.append(f"{tag}: beat {r.get('beat')} != {r['expChap']}")
             if r.get('expTurn') and not r.get('itOn'):
                 viol.append(f"{tag}: intertitle off, expected {r['expTurn']}")
-        if r['id'] == 'coda-cta' and not r.get('ctaOn'):
-            viol.append(f"{tag}: coda CTA not active")
+        if r['id'] == 'coda-cta':
+            if not r.get('ctaOn'):
+                viol.append(f"{tag}: coda CTA not active")
+            q, f = r.get('ctaRect'), os.path.join(OUT, r.get('file') or '')
+            if q and r.get('file') and os.path.exists(f):
+                ov = field_overlap(Image.open(f).convert('RGB'), {'l': q[0], 't': q[1], 'r': q[2], 'b': q[3]})
+                rec['ctaOverlapPct'] = ov
+                if ov is not None and ov > VG:
+                    viol.append(f"{tag}: scene behind coda CTA {ov}% > {VG}%")
 
     for vp, e in env.items():
         for err in e.get('errs', []):

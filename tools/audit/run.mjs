@@ -192,7 +192,8 @@ for (const [w, h, vp] of VPS) {
     });
     const d = await docW(page);
     await page.screenshot({ path: path.join(OUT, `${vp}-coda-cta-full.jpg`), type: 'jpeg', quality: 82 });
-    emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: null });
+    await shot(page, cdp, vp, 'coda-cta', HIDE_SHOW, false);
+    emit({ ...base, ...d, ...cta, id: 'coda-cta', section: 'coda', rect: null, file: `${vp}-coda-cta-watch.jpg` });
     console.log(vp, 'coda-cta', 'ctaOn=' + cta.ctaOn);
     await page.close();
   }
@@ -217,7 +218,9 @@ for (const [w, h, vp] of VPS) {
           const ch = root?.querySelector('.chapter.is-active');
           const tx = ch?.querySelector('.ch-text');
           const r = tx?.getBoundingClientRect();
+          const hr = document.querySelector('.hud--atelier')?.getBoundingClientRect();
           return {
+            hud: hr && hr.width > 1 ? { l: Math.round(hr.left), t: Math.round(hr.top), r: Math.round(hr.right), b: Math.round(hr.bottom) } : null,
             rect: r && r.width ? { l: Math.max(0, Math.ceil(r.left) + 1), t: Math.max(0, Math.ceil(r.top) + 1), r: Math.min(innerWidth, Math.floor(r.right) - 1), b: Math.min(innerHeight, Math.floor(r.bottom) - 1) } : null,
             color: tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null,
             bg: getComputedStyle(document.body).backgroundColor,
