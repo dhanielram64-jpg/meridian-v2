@@ -410,7 +410,8 @@ export function createWorld(stage) {
             camera.updateMatrixWorld();
             moonV.set(bx, by, 0.5).unproject(camera).sub(camera.position).normalize();
             moonTgt.copy(camera.position).addScaledVector(moonV, camera.position.length() * 1.5);
-            orb.bigMoon.position.lerp(moonTgt, 0.15);
+            // snap when the target jumps (a scroll jump would otherwise drag the moon across the copy)
+            orb.bigMoon.position.lerp(moonTgt, orb.bigMoon.position.distanceTo(moonTgt) > 1.5 * orb.bigMoon.scale.x ? 1 : 0.15);
             orb.bigMoon.scale.setScalar(camera.position.length() * 0.075); // constant apparent size (~15% half-height)
           }
         }

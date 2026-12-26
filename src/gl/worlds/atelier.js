@@ -243,7 +243,7 @@ export function createWorld(stage) {
      beside the text block and pull back until it fits (desktop + portrait alike) */
   const TAN = Math.tan((15 * Math.PI) / 180);
   const WATCH_R = 1.4; // nominal radius of the bench subject (origin case + lugs)
-  let bandKey = '', curBand = { x: 0, y: 0, r: 240 };
+  let bandKey = '', curBand = { x: 0, y: 0, r: 240, box: [0, 0, 1, 1] };
   function bandFor(W, H) {
     const act = document.querySelector('.view--atelier .chapter.is-active');
     const hr = document.querySelector('.hud--atelier')?.getBoundingClientRect();
@@ -270,36 +270,84 @@ export function createWorld(stage) {
           const w = p[2] - p[0] - 2 * pad, h = p[3] - p[1] - 2 * pad;
           if (w < 40 || h < 40) continue;
           const rad = Math.min(w, h) / 2;
-          if (!best || rad > best.r) best = { r: rad, x: (p[0] + p[2]) / 2, y: (p[1] + p[3]) / 2 };
+          if (!best || rad > best.r) best = { r: rad, x: (p[0] + p[2]) / 2, y: (p[1] + p[3]) / 2, box: [p[0] + pad, p[1] + pad, p[2] - pad, p[3] - pad] };
         }
       }
       curBand = best
-        ? { x: 2 * best.x / W - 1, y: 1 - 2 * best.y / H, r: Math.min(best.r, 420) }
-        : { x: 0, y: 0, r: Math.min(0.3 * H, 420) };
+        ? { x: 2 * best.x / W - 1, y: 1 - 2 * best.y / H, r: Math.min(best.r, 420), box: best.box }
+        : { x: 0, y: 0, r: Math.min(0.3 * H, 420), box: [0, 0, W, H] };
     }
     return curBand;
   }
 
   const look = new THREE.Vector3();
-  const rightV = new THREE.Vector3(), upV = new THREE.Vector3();
+  const dirV = new THREE.Vector3(), rightV = new THREE.Vector3(), upV = new THREE.Vector3();
+  const corner = new THREE.Vector3();
+  const sBox = new THREE.Box3(), tBox = new THREE.Box3();
+  function grow(obj, box) {
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      for (let n = o; n; n = n.parent) if (!n.visible) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      box.union(tBox.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+    });
+  }
+  function subjectBox(pg) {
+    sBox.makeEmpty();
+    root.updateWorldMatrix(true, true);
+    if (watch.root.visible) grow(watch.root, sBox);
+    if (billet.visible) grow(billet, sBox);
+    if (copper.visible) grow(copper, sBox);
+    if (wire.visible && pg < 0.2) grow(wire, sBox);
+    for (const r of rings) if (r.visible) grow(r, sBox);
+    return sBox;
+  }
+  function screenBox(W, H) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? sBox.max.x : sBox.min.x, i & 2 ? sBox.max.y : sBox.min.y, i & 4 ? sBox.max.z : sBox.min.z).project(camera);
+      if (corner.z > 1 || corner.z < -1) return null;
+      const sx = (corner.x * 0.5 + 0.5) * W, sy = (-corner.y * 0.5 + 0.5) * H;
+      if (sx < x0) x0 = sx; if (sx > x1) x1 = sx;
+      if (sy < y0) y0 = sy; if (sy > y1) y1 = sy;
+    }
+    return { x0, y0, x1, y1 };
+  }
   function applyCamera(pg, aspect) {
     const s = poseAt(pg);
     const W = window.innerWidth || 1, H = window.innerHeight || 1;
-    const dx = s.px - s.lx, dy = s.py - s.ly, dz = s.pz - s.lz;
-    const d0 = Math.hypot(dx, dy, dz) || 1;
+    const d0 = Math.hypot(s.px - s.lx, s.py - s.ly, s.pz - s.lz) || 1;
     const b = bandFor(W, H);
     window.__at = { p: +pg.toFixed(3), x: +b.x.toFixed(2), y: +b.y.toFixed(2), r: Math.round(b.r), key: bandKey };
-    const radiusPx = (WATCH_R / (d0 * TAN)) * (H / 2);
-    const dist = d0 * clamp(radiusPx / b.r, 1, 8);
-    camera.position.set(s.lx + (dx / d0) * dist, s.ly + (dy / d0) * dist, s.lz + (dz / d0) * dist);
+    dirV.set((s.px - s.lx) / d0, (s.py - s.ly) / d0, (s.pz - s.lz) / d0);
     look.set(s.lx, s.ly, s.lz);
-    camera.lookAt(look);
-    const halfW = dist * TAN * aspect, halfH = dist * TAN;
-    rightV.set(1, 0, 0).applyQuaternion(camera.quaternion);
-    upV.set(0, 1, 0).applyQuaternion(camera.quaternion);
-    const sx = -b.x * halfW, sy = -b.y * halfH;
-    camera.position.addScaledVector(rightV, sx).addScaledVector(upV, sy);
-    look.addScaledVector(rightV, sx).addScaledVector(upV, sy);
+    let dist = d0 * clamp((WATCH_R / (d0 * TAN)) * (H / 2) / b.r, 0.8, 4);
+    const [bl, bt, br, bb] = b.box;
+    const rw = Math.max(40, br - bl), rh = Math.max(40, bb - bt);
+    const rcx = (bl + br) / 2, rcy = (bt + bb) / 2;
+    const box = subjectBox(pg);
+    // fit the measured subject into the free band, then centre it there
+    for (let i = 0; i < 3 && !box.isEmpty(); i++) {
+      camera.position.copy(look).addScaledVector(dirV, dist);
+      camera.lookAt(look);
+      camera.updateMatrixWorld();
+      const q = screenBox(W, H);
+      if (!q) break;
+      dist *= clamp(Math.max((q.x1 - q.x0) / rw, (q.y1 - q.y0) / rh), 0.55, 4);
+      camera.position.copy(look).addScaledVector(dirV, dist);
+      camera.lookAt(look);
+      camera.updateMatrixWorld();
+      const q2 = screenBox(W, H);
+      if (!q2) break;
+      const halfW = dist * TAN * aspect, halfH = dist * TAN;
+      rightV.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      upV.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      const mv = corner.set(0, 0, 0)
+        .addScaledVector(rightV, -((rcx - (q2.x0 + q2.x1) / 2) / W) * 2 * halfW)
+        .addScaledVector(upV, ((rcy - (q2.y0 + q2.y1) / 2) / H) * 2 * halfH);
+      camera.position.add(mv);
+      look.add(mv);
+    }
     camera.lookAt(look);
   }
 
