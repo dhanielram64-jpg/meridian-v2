@@ -181,20 +181,75 @@ export function createWorld(stage) {
     return lines;
   })();
 
-  // steel billet that presses down into the case
-  const billet = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 0.96, 0.42, 56, 1), mats.steelBrushed);
-  billet.rotation.x = Math.PI / 2;
-  billet.visible = false;
-  root.add(billet);
+  // chamfered lathe helper (axis Z after rotation)
+  const chamfer = (r, h, bev, seg = 64) => {
+    const pts = [
+      [0, -h / 2], [r - bev, -h / 2], [r, -h / 2 + bev], [r, h / 2 - bev],
+      [r - bev, h / 2], [0, h / 2],
+    ].map(([x, y]) => new THREE.Vector2(x, y));
+    const g = new THREE.LatheGeometry(pts, seg);
+    g.rotateX(Math.PI / 2);
+    return g;
+  };
 
-  // copper blank under the enamel
-  const copper = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.82, 0.82, 0.03, 48, 1),
-    new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.42, metalness: 1, transparent: true })
-  );
+  /* --- 02: press ram + 316L billet + die block + case ring blank --- */
+  const ch02G = new THREE.Group();
+  ch02G.visible = false;
+  root.add(ch02G);
+  const die = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.46, 2.1), mats.steelDark);
+  die.position.set(0, -1.68, 0);
+  ch02G.add(die);
+  const dieTop = new THREE.Mesh(chamfer(1.12, 0.12, 0.04), mats.steelDark);
+  dieTop.position.set(0, -1.42, 0);
+  ch02G.add(dieTop);
+  const blankMat = mats.steelBrushed.clone();
+  blankMat.color.setHex(0xb9bcbe);
+  const blank = new THREE.Mesh(chamfer(0.98, 0.36, 0.07), blankMat);
+  blank.position.set(0, -1.18, 0);
+  blank.name = 'case-blank';
+  ch02G.add(blank);
+  const billetMat = mats.steelBrushed.clone();
+  billetMat.transparent = true;
+  const billet = new THREE.Mesh(chamfer(0.88, 0.52, 0.06), billetMat);
+  billet.name = 'billet-316l';
+  ch02G.add(billet);
+  const ramMat = mats.steelDark.clone();
+  ramMat.color.setHex(0x6e7072);
+  const ram = new THREE.Mesh(chamfer(1.12, 0.62, 0.05), ramMat);
+  ram.name = 'press-ram';
+  ch02G.add(ram);
+
+  /* --- 03: copper dial blank + wet enamel pool + kiln ring + applied indices --- */
+  const ch03G = new THREE.Group();
+  ch03G.visible = false;
+  root.add(ch03G);
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xb87333, roughness: 0.4, metalness: 1, transparent: true });
+  const copper = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.86, 0.035, 64), copperMat);
   copper.rotation.x = Math.PI / 2;
-  copper.visible = false;
-  root.add(copper);
+  copper.position.set(0, 0.02, -0.07);
+  ch03G.add(copper);
+  const enamelMat = new THREE.MeshPhysicalMaterial({
+    color: 0x8a6a3a, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.06, transparent: true, opacity: 0.94,
+  });
+  const enamel = new THREE.Mesh(new THREE.CylinderGeometry(0.83, 0.83, 0.028, 64), enamelMat);
+  enamel.rotation.x = Math.PI / 2;
+  enamel.position.set(0, 0.02, -0.035);
+  ch03G.add(enamel);
+  const kilnMat = new THREE.MeshBasicMaterial({ color: 0xffb066, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const kiln = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.018, 8, 96), kilnMat);
+  kiln.position.set(0, 0.02, 0.0);
+  ch03G.add(kiln);
+  const idxMat = new THREE.MeshStandardMaterial({ color: 0x2b2620, metalness: 0.7, roughness: 0.32, transparent: true, opacity: 0 });
+  const indices = new THREE.Group();
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const w = i % 3 === 0 ? 0.07 : 0.04;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, i % 3 === 0 ? 0.2 : 0.15, 0.02), idxMat);
+    m.position.set(Math.sin(a) * 0.62, Math.cos(a) * 0.62, 0.0);
+    m.rotation.z = -a;
+    indices.add(m);
+  }
+  ch03G.add(indices);
 
   // timing rings around the movement (chapter 05)
   const ringMat = new THREE.MeshBasicMaterial({ color: 0x9a6b2f, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
@@ -293,8 +348,8 @@ export function createWorld(stage) {
     root.updateWorldMatrix(true, true);
     if (watch.root.visible) grow(watch.root, sBox);
     if (wire.visible) grow(wire, sBox);
-    if (billet.visible) grow(billet, sBox);
-    if (copper.visible) grow(copper, sBox);
+    if (ch02G.visible) grow(ch02G, sBox);
+    if (ch03G.visible) grow(ch03G, sBox);
     for (const r of rings) if (r.visible) grow(r, sBox);
     return sBox;
   }
@@ -417,7 +472,7 @@ export function createWorld(stage) {
       else if (p >= 0.345 && p < 0.49) explode = 0.62 - 0.17 * smoothstep(0, 1, (p - 0.345) / 0.145);
       else if (p >= 0.49 && p < 0.62) explode = 0.45 * (1 - smoothstep(0, 1, (p - 0.49) / 0.13));
       const strapT = p < 0.775 ? 0 : smoothstep(0, 1, (p - 0.775) / 0.1);
-      const watchOn = p >= 0.2;
+      const watchOn = p >= 0.49;
 
       /* --- sketch wireframe: draws on in 01, hides at 02, returns faint at the very end --- */
       const q1 = clamp((p - 0.055) / (0.185 - 0.055));
@@ -436,27 +491,42 @@ export function createWorld(stage) {
         wire.scale.setScalar(1.04);
       }
 
-      /* --- 02 billet --- */
+      /* --- 02: 316L billet pressed into a 42mm case ring on the die --- */
       const q2 = clamp((p - 0.2) / 0.145);
-      billet.visible = p >= 0.2 && p < 0.345;
-      if (billet.visible) {
-        const k = smoothstep(0.1, 0.8, q2);
-        billet.scale.setScalar(1 - 0.92 * k);
-        billet.position.set(0, 0.1 + 0.85 * (1 - k), 0.05);
-        billet.rotation.z = reduced ? 0 : time * 0.4;
+      ch02G.visible = p >= 0.2 && p < 0.345;
+      if (ch02G.visible) {
+        const k = smoothstep(0.05, 0.72, q2);
+        const press = smoothstep(0.68, 1, q2);
+        const by = 1.05 + (-0.86 - 1.05) * k;
+        billet.position.set(0, by, 0);
+        billet.scale.set(1, 1 - 0.45 * press, 1);
+        billetMat.opacity = 1 - smoothstep(0.88, 1, q2);
+        ram.position.set(0, by + 0.62, 0);
+        ram.scale.set(1, 1, 1);
+        blank.scale.set(1 + 0.025 * press, 1 - 0.08 * press, 1 + 0.025 * press);
+        blankMat.color.setHex(press > 0.5 ? 0xd2d5d6 : 0xb9bcbe);
       }
 
-      /* --- 03 enamel firing --- */
+      /* --- 03: enamel wet → bone across three firing pulses --- */
       const q3 = clamp((p - 0.345) / 0.13);
       const firing = p >= 0.345 && p < 0.49;
-      copper.visible = firing;
+      ch03G.visible = firing;
       if (firing) {
-        copper.position.set(0, 0, -0.06);
-        copper.material.opacity = 1 - smoothstep(0.05, 0.55, q3);
-        copper.scale.setScalar(0.96 + 0.04 * q3);
+        const pulse = reduced ? 0.4 : Math.abs(Math.sin(q3 * Math.PI * 3));
+        copperMat.opacity = 1 - smoothstep(0.04, 0.5, q3);
+        copper.scale.setScalar(0.98 + 0.02 * q3);
+        const boneT = smoothstep(0.12, 0.94, q3);
+        tmpC.lerpColors(AGE.wet, AGE.bone, boneT);
+        enamelMat.color.copy(tmpC);
+        enamelMat.roughness = 0.1 + 0.28 * (1 - smoothstep(0.55, 1, q3));
+        enamelMat.clearcoatRoughness = 0.04 + 0.1 * pulse * (1 - smoothstep(0.8, 1, q3));
+        kilnMat.opacity = 0.55 * pulse * (1 - smoothstep(0.82, 1, q3));
+        kiln.scale.setScalar(0.94 + 0.12 * q3);
+        idxMat.opacity = 0.95 * smoothstep(0.52, 0.95, q3);
       }
+      fire.position.set(0, 0.02, 1.3);
       fire.intensity = firing && !reduced ? 7 * Math.abs(Math.sin(q3 * Math.PI * 3)) * (1 - smoothstep(0.82, 1, q3)) : 0;
-      mats.dialPrint.opacity = p < 0.345 ? 0 : p < 0.49 ? 0.85 * smoothstep(0.45, 0.95, q3) : 0.85;
+      mats.dialPrint.opacity = p < 0.49 ? 0 : 0.85;
 
       /* --- 05 timing rings --- */
       const q5 = clamp((p - 0.635) / 0.13);

@@ -410,7 +410,8 @@ export function createWatch(mats) {
 
   // buckle at the end of the 12-o'clock half
   const buckle = new THREE.Group();
-  buckle.position.set(0, -0.44, -1.53);
+  buckle.position.set(0, -1.52, -1.52);
+  buckle.rotation.x = Math.PI + 0.05;
   strapLug12.add(buckle);
   const bPlate = mesh(new THREE.BoxGeometry(0.78, 0.12, 0.06), steelPolished);
   buckle.add(bPlate);
@@ -429,12 +430,16 @@ export function createWatch(mats) {
   pin.position.set(0.06, 0, 0.02);
   buckle.add(pin);
 
-  // keeper loops
+  // keeper loops: leather bands wrapping the strap curve at the 12-o'clock tail
   for (const [y, z] of [
-    [-0.1, -1.5],
-    [-0.24, -1.49],
+    [-1.2, -1.48],
+    [-1.36, -1.47],
   ]) {
-    const k = mesh(new RoundedBoxGeometry(0.76, 0.1, 0.075, 3, 0.02), leather);
+    const kg = new THREE.TorusGeometry(0.36, 0.042, 8, 24);
+    kg.rotateX(Math.PI / 2);
+    kg.scale(1.05, 1, 0.26);
+    const k = mesh(kg, leather);
+    k.name = 'keeper';
     k.position.set(0, y, z);
     strapLug12.add(k);
   }
