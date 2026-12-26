@@ -30,7 +30,7 @@ export function initStudio({ getWorld, drawer, scroll }) {
     const v = variantOf(current);
     panelEl.innerHTML = `
       <div class="studio-panel-head">
-        <p class="kicker">${m.num} — ${m.name.toUpperCase()}</p>
+        <p class="kicker studio-name">${m.num} — ${m.name}</p>
         <p class="studio-price" aria-live="polite" data-studio-price>${money(price())}</p>
       </div>
       ${m.groups

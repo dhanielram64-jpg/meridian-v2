@@ -11,16 +11,16 @@ html[data-route='studio'] .site-foot { display: none; }
   justify-content: center;
   min-height: 48px;
   padding: 12px 20px;
-  border: 1px solid var(--fg);
-  background: var(--fg);
-  color: var(--field);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-on, var(--ink));
   font-family: var(--font-mono);
   font-size: 0.74rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
   transition: background 180ms var(--ease-out), color 180ms var(--ease-out);
 }
-.btn-primary:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-on, var(--ink)); }
+.btn-primary:hover { background: var(--fg); border-color: var(--fg); color: var(--field); }
 
 .view--studio .studio-inner {
   position: relative;
@@ -39,7 +39,7 @@ html[data-route='studio'] .site-foot { display: none; }
   padding: 0;
   gap: clamp(8px, 1.2vh, 14px);
 }
-.view--studio .page-title { font-size: clamp(2.2rem, 5.2vw, 5rem); max-width: 10ch; }
+.view--studio .page-title { font-size: clamp(2.8rem, 6.4vw, 6.4rem); max-width: 9ch; line-height: .95; }
 .view--studio .hero .sub { max-width: 34ch; font-size: 0.94rem; }
 
 /* the drag surface is the empty band the camera frames the watch into */
@@ -68,12 +68,14 @@ html[data-route='studio'] .site-foot { display: none; }
 .studio-side {
   position: fixed;
   right: var(--pad-x);
-  top: calc(var(--header-h) + 22px);
-  bottom: 22px;
-  width: min(340px, 32vw);
+  top: calc(var(--header-h) + 26px);
+  bottom: 26px;
+  width: min(360px, 33vw);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
+  padding-left: 22px;
+  border-left: 1px solid var(--line);
   z-index: 13;
 }
 .studio-models {
@@ -87,13 +89,12 @@ html[data-route='studio'] .site-foot { display: none; }
   padding: 8px 12px;
   border: 1px solid var(--line);
   background: transparent;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-body);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
   transition: border-color 180ms var(--ease-out), color 180ms var(--ease-out);
 }
-.studio-tab[aria-pressed='true'] { border-color: var(--fg); background: var(--fg); color: var(--field); }
+.studio-tab[aria-pressed='true'] { border-color: var(--accent); background: var(--accent); color: var(--accent-on, var(--ink)); }
 .studio-tab:hover { border-color: var(--accent); }
 
 .studio-panel {
@@ -106,7 +107,8 @@ html[data-route='studio'] .site-foot { display: none; }
   gap: clamp(10px, 1.6vh, 18px);
   padding-right: 4px;
 }
-.studio-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.studio-panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.studio-name { font-family: var(--font-display); font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 500; letter-spacing: -0.01em; text-transform: none; line-height: 1.05; color: var(--fg); }
 .studio-price { font-family: var(--font-mono); font-size: 0.95rem; letter-spacing: 0.04em; }
 .studio-group { border: 0; padding: 0; margin: 0; }
 .studio-group legend { padding: 0 0 6px; font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-dim); }
@@ -171,11 +173,11 @@ html[data-route='studio'] .site-foot { display: none; }
   height: 12px;
   border-radius: 50%;
   background: var(--field);
-  box-shadow: 0 0 0 1px var(--fg), 0 0 0 5px rgb(13 14 12 / 0.12);
+  box-shadow: 0 0 0 1px var(--fg), 0 0 0 5px rgb(18 17 14 / 0.12);
   transition: background 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
 }
 .studio-spot:hover .studio-dot,
-.studio-spot.is-open .studio-dot { background: var(--accent); box-shadow: 0 0 0 1px var(--fg), 0 0 0 7px rgb(255 74 28 / 0.22); }
+.studio-spot.is-open .studio-dot { background: var(--accent); box-shadow: 0 0 0 1px var(--fg), 0 0 0 7px rgb(166 124 59 / 0.22); }
 .studio-spot:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-radius: 50%; }
 .studio-spot-label {
   position: absolute;
@@ -226,7 +228,7 @@ html.no-gl .studio-viewer-hint { display: none; }
 .tray-scrim {
   position: absolute;
   inset: 0;
-  background: rgb(13 14 12 / 0.34);
+  background: rgb(18 17 14 / 0.34);
   opacity: 0;
   transition: opacity 300ms var(--ease-out);
 }
@@ -381,6 +383,7 @@ html[data-route='studio'] .tray-studio-link { display: none; }
     max-height: 42svh;
     padding: 14px var(--pad-x) calc(14px + env(safe-area-inset-bottom));
     background: var(--field);
+    border-left: 0;
     border-top: 1px solid var(--line);
     z-index: 14;
     gap: 12px;

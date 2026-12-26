@@ -299,9 +299,9 @@ export function createMaterials(renderer) {
   const leatherBump = tex(grainC, { maxAniso, repeat: [3, 1] });
 
   const steelBrushed = new THREE.MeshStandardMaterial({
-    color: 0xc6cacd,
+    color: 0xc9cbcc,
     metalness: 1,
-    roughness: 0.32,
+    roughness: 0.28,
     roughnessMap: brushedRough,
     envMapIntensity: 1.25,
   });
@@ -316,10 +316,10 @@ export function createMaterials(renderer) {
   }
 
   const steelPolished = new THREE.MeshStandardMaterial({
-    color: 0xd8dcde,
+    color: 0xdde0e1,
     metalness: 1,
-    roughness: 0.07,
-    envMapIntensity: 1.4,
+    roughness: 0.05,
+    envMapIntensity: 1.55,
   });
 
   const steelDark = new THREE.MeshStandardMaterial({
@@ -403,8 +403,8 @@ export function createMaterials(renderer) {
     metalness: 0,
     roughness: 0.02,
     transparent: true,
-    opacity: 0.1,
-    envMapIntensity: 1.8,
+    opacity: 0.12,
+    envMapIntensity: 2.0,
     clearcoat: 1,
     clearcoatRoughness: 0.02,
     depthWrite: false,

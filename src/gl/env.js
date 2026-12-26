@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // V2.6: three themes — bright (Origin/Split/Veil), deep (Depth), night (Orbit).
 const THEMES = {
   bright: {
-    stops: [[0, '#4a5a54'], [0.42, '#161d1a'], [0.7, '#080c0b'], [1, '#242b28']],
+    stops: [[0, '#5a5348'], [0.42, '#1d1a15'], [0.7, '#0b0a08'], [1, '#2b2822']],
     cards: [
       [0xffe7c4, 6], [0xb9d2ff, 3], [0xffffff, 2], [0xfff1dc, 5.5],
       [0xffd9a8, 3.2], [0xfff1dc, 4.2], [0xffffff, 16], [0xfff6e8, 11],
@@ -19,7 +19,7 @@ const THEMES = {
     ],
   },
   night: {
-    stops: [[0, '#1a2145'], [0.42, '#0b0e1f'], [0.7, '#05060e'], [1, '#0d1124']],
+    stops: [[0, '#20254d'], [0.42, '#0a0d1c'], [0.7, '#04050d'], [1, '#11142b']],
     cards: [
       [0xdfe4ff, 3.5], [0x6f7fd0, 1.6], [0xe8ecff, 1.6], [0xaab4ff, 3.2],
       [0x8f9be8, 1.8], [0xbcc4ff, 2.4], [0xffffff, 9], [0xe8ecff, 6],

@@ -6,7 +6,25 @@
 .story { position: relative; }
 .story-stage { position: relative; }
 .story .chapter { padding-top: clamp(36px, 8vh, 96px); padding-bottom: clamp(36px, 8vh, 96px); }
+.chapter--intro .ch-h { font-size: var(--h1-size); max-width: 9ch; }
 .chapter--intro .page-title { max-width: 15ch; }
+@media (min-width: 900px) {
+  html.js .chapter--intro .ch-text {
+    grid-column: 1 / span 5;
+    align-items: flex-start;
+    text-align: left;
+    max-width: min(44vw, 38rem);
+    padding-left: clamp(16px, 2vw, 28px);
+    border-left: 1px solid var(--accent);
+  }
+  html.js .chapter--intro .sub,
+  html.js .chapter--finale .sub { text-align: left; }
+  .chapter--intro .cue { position: relative; padding-left: 18px; }
+  .chapter--intro .cue::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .chapter--intro .cue::after { content: ''; position: absolute; left: -2.5px; top: 50%; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: cue-dot 2.4s var(--ease-io) infinite; }
+  .hero-edition { position: absolute; right: var(--pad-x); bottom: clamp(18px, 4vh, 44px); color: var(--fg-dim); letter-spacing: 0.14em; }
+}
+@keyframes cue-dot { 0%, 100% { transform: translateY(-6px); opacity: .35; } 50% { transform: translateY(6px); opacity: 1; } }
 .chapter--intro .sub,
 .chapter--finale .sub { max-width: 52ch; }
 .chapter--intro .strip { color: var(--fg-dim); letter-spacing: 0.14em; margin-top: clamp(14px, 3vh, 30px); }
@@ -137,8 +155,10 @@ html.is-ended .intertitle { opacity: 0; pointer-events: none; }
   html.js .chapter.chapter--finale { align-items: flex-start; padding-top: calc(var(--header-h) + 16px); }
   html.js .chapter--intro .ch-text,
   html.js .chapter--finale .ch-text { grid-column: 1 / -1; }
-  html.js .chapter .ch-h { font-size: clamp(1.9rem, 8.6vw, 3rem); }
-  html.js .chapter--intro .page-title { font-size: clamp(2.6rem, 12.5vw, 4rem); }
+  html.js .chapter .ch-h { font-size: clamp(2rem, 8.6vw, 3.1rem); }
+  html.js .chapter--intro .ch-h { font-size: clamp(2.7rem, 12.5vw, 4.2rem); max-width: 10ch; }
+  html.js .chapter--intro .ch-text { align-items: flex-start; text-align: left; }
+  html.js .chapter--intro .sub { text-align: left; }
   html.js .chapter .ch-body { font-size: 0.98rem; line-height: 1.48; }
   html.js .chapter .ch-num { right: 12px; bottom: 26vh; font-size: 38vw; }
   html.js .story .chapter,

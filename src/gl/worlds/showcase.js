@@ -32,7 +32,7 @@ function frameTarget(layout, port) {
 
 // base pose = camera direction + lens + subject nominal radius + fill + layout target
 const POSES = {
-  intro: { pos: [2.6, 2.2, 7.6], look: [0, 0.2, 0.1], r: 1.35, fill: 0.26, nt: [0.53, -0.40] },
+  intro: { pos: [2.6, 2.2, 7.6], look: [0, 0.2, 0.1], r: 1.35, fill: 0.44, nt: [0.30, 0.02] },
   finale: { pos: [0, 1.2, 16], look: [0, 0, 0], r: 4.5, fill: 0.9, nt: [0, 0], lineup: true },
   origin: [
     { pos: [3.7, 0.9, 3.3], look: [0.35, 0, 0.05], r: 1.35, fill: 0.62 },
@@ -70,10 +70,10 @@ const BUILDERS = { origin: createOrigin, depth: createDepth, orbit: createOrbit,
 const ENV_OF = { origin: 'bright', depth: 'deep', orbit: 'night', split: 'bright', veil: 'bright' };
 // V2.5 per-pair dissolve character
 const TURN_FX = [
-  { swirl: 0.18, additive: true, a: 0xa87c3b, b: 0x58a6ff },
-  { swirl: 0.45, additive: true, a: 0x58a6ff, b: 0xd9b36c },
-  { swirl: 0.95, additive: false, a: 0xd9b36c, b: 0xff4a1c },
-  { swirl: 0.5, additive: false, a: 0xff4a1c, b: 0x2f6b66 },
+  { swirl: 0.18, additive: true, a: 0xa67c3b, b: 0x58a6ff },
+  { swirl: 0.45, additive: true, a: 0x58a6ff, b: 0xd2ae6b },
+  { swirl: 0.95, additive: false, a: 0xd2ae6b, b: 0xb23a22 },
+  { swirl: 0.5, additive: false, a: 0xb23a22, b: 0x2f6b66 },
 ];
 
 export function createWorld(stage) {
@@ -177,7 +177,7 @@ export function createWorld(stage) {
   }
   function withLayout(pose, layout, port) {
     const [x, y, fm] = frameTarget(layout, port);
-    return { ...pose, fill: pose.fill * fm, nt: [port ? x : pose.ntx ?? x, port ? y : pose.nty ?? y] };
+    return { ...pose, fill: pose.fill * fm * 1.08, nt: [port ? x : pose.ntx ?? x, port ? y : pose.nty ?? y] };
   }
 
   /* active copy box in px, cached per chapter+viewport (used to keep sky/moon/lineup off the text) */
@@ -382,7 +382,7 @@ export function createWorld(stage) {
       if (cls.kind === 'intro') {
         setMode('origin');
         copyPose(camA, POSES.intro);
-        if (port) { camA.nt[0] = 0.08; camA.nt[1] = -0.26; }
+        if (port) { camA.nt[0] = 0.0; camA.nt[1] = 0.30; }
         applyCamera(camA, aspect);
         const st = buildState(0, INTRO_END * 0.5, time);
         st.watchSeconds = 36540;
