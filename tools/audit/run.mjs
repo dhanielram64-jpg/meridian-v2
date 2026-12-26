@@ -885,12 +885,16 @@ for (const [w, h, vp] of VPS) {
       const beats = [];
       for (const f of [0.285, 0.305, 0.585, 0.605, 0.835, 0.855]) {
         await scrollCoda(g.p, f);
-        await g.p.waitForTimeout(140);
-        const vis = await g.p.evaluate(() => [...document.querySelectorAll('.coda-beat')].map((b, i) => {
-          const s = getComputedStyle(b);
-          return { i, op: +s.opacity, vis: s.visibility };
-        }).filter((x) => x.vis !== 'hidden' && x.op > 0.05).map((x) => x.i));
-        beats.push({ f, n: vis.length, vis });
+        let worst = { n: 0, vis: [] };
+        for (const wait of [80, 220]) {
+          await g.p.waitForTimeout(wait === 80 ? 80 : 140);
+          const vis = await g.p.evaluate(() => [...document.querySelectorAll('.coda-beat')].map((b, i) => {
+            const s = getComputedStyle(b);
+            return { i, op: +s.opacity, vis: s.visibility };
+          }).filter((x) => x.vis !== 'hidden' && x.op > 0.05).map((x) => x.i));
+          if (vis.length > worst.n) worst = { n: vis.length, vis };
+        }
+        beats.push({ f, n: worst.n, vis: worst.vis });
       }
       await g.c.close();
 
@@ -992,6 +996,36 @@ for (const [w, h, vp] of VPS) {
       emit({ vp, id: 'g11-identity', section: 'gate', gate: 11, ...info, h1Bodoni: info.h1Font.includes('Bodoni Moda'), themes, themesOk, orange });
       console.log(vp, 'g11-identity', JSON.stringify({ bodoni: info.bodoni, h1Bodoni: info.h1Font.includes('Bodoni Moda'), wordmarkSvg: info.wordmarkSvg, wordmarkText: info.wordmarkText, badHeader: info.badHeader, badPoster: info.badPoster, faviconMonogram: info.faviconMonogram, themesOk, orange }));
     }
+  }
+
+  /* gate 10 beat-overlap probe at d1920 (wide desktop) */
+  if (vp === 'd1920') {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'no-preference' });
+    const p = await c.newPage(); watch(p);
+    await p.goto(URL + '/', { waitUntil: 'load', timeout: 90000 }); await waitGl(p);
+    await p.waitForTimeout(800);
+    const beats = [];
+    for (const f of [0.285, 0.305, 0.585, 0.605, 0.835, 0.855]) {
+      await p.evaluate((f) => {
+        const c = document.querySelector('.coda');
+        const top = c.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
+        window.scrollTo(0, Math.round(top + rg * f));
+      }, f);
+      let worst = { n: 0, vis: [] };
+      for (const wait of [80, 220]) {
+        await p.waitForTimeout(wait === 80 ? 80 : 140);
+        const vis = await p.evaluate(() => [...document.querySelectorAll('.coda-beat')].map((b, i) => {
+          const s = getComputedStyle(b);
+          return { i, op: +s.opacity, vis: s.visibility };
+        }).filter((x) => x.vis !== 'hidden' && x.op > 0.05).map((x) => x.i));
+        if (vis.length > worst.n) worst = { n: vis.length, vis };
+      }
+      beats.push({ f, n: worst.n, vis: worst.vis });
+    }
+    await c.close();
+    emit({ vp, id: 'g10-coda-hud', section: 'gate', gate: 10, beatsOnly: true, beats });
+    console.log(vp, 'g10-coda-beats', JSON.stringify({ beatsMax: Math.max(...beats.map((b) => b.n)), beats }));
   }
 
   /* ---------------- fonts + requests ---------------- */

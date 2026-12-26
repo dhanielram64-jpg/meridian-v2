@@ -221,17 +221,22 @@ export function createWorld(stage) {
   dieTop.position.set(0, -1.35, 0);
   ch02G.add(dieTop);
   const blankMat = mats.steelBrushed.clone();
-  blankMat.color.setHex(0xb9bcbe);
+  blankMat.color.setHex(0xd9dcdc);
+  blankMat.metalness = 0.78;
+  blankMat.roughness = 0.22;
   blankMat.side = THREE.DoubleSide;
-  const blank = new THREE.Mesh(ring(0.80, 0.56, 0.26), blankMat);
-  blank.position.set(0, -1.15, 0);
+  const blank = new THREE.Mesh(ring(0.98, 0.68, 0.28), blankMat);
+  blank.position.set(0, -1.14, 0);
   blank.name = 'case-blank';
   ch02G.add(blank);
   const billetMat = mats.steelBrushed.clone();
-  billetMat.color.setHex(0xd8dad9);
+  billetMat.color.setHex(0xe1e3e2);
+  billetMat.metalness = 0.6;
+  billetMat.roughness = 0.34;
+  billetMat.envMapIntensity = 0.95;
   billetMat.transparent = true;
   billetMat.side = THREE.DoubleSide;
-  const billet = new THREE.Mesh(chamferY(0.72, 0.86, 0.07), billetMat);
+  const billet = new THREE.Mesh(chamferY(0.64, 0.86, 0.07), billetMat);
   billet.name = 'billet-316l';
   ch02G.add(billet);
   const stampCv = document.createElement('canvas');
@@ -246,19 +251,20 @@ export function createWorld(stage) {
   }
   const stampTex = new THREE.CanvasTexture(stampCv);
   stampTex.colorSpace = THREE.SRGBColorSpace;
-  const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25),
+  const stamp = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.28),
     new THREE.MeshBasicMaterial({ map: stampTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   stamp.name = 'billet-stamp';
+  stamp.rotation.y = 0.675;
   ch02G.add(stamp);
   const ramMat = mats.steelDark.clone();
-  ramMat.color.setHex(0x555a5c);
-  ramMat.metalness = 0.85;
-  ramMat.roughness = 0.32;
+  ramMat.color.setHex(0x707678);
+  ramMat.metalness = 0.7;
+  ramMat.roughness = 0.38;
   const ram = new THREE.Mesh(chamferY(0.92, 0.58, 0.06), ramMat);
   ram.name = 'press-ram';
   ch02G.add(ram);
   const ramNeckMat = mats.steelBrushed.clone();
-  ramNeckMat.color.setHex(0x72777a);
+  ramNeckMat.color.setHex(0x8a9092);
   const ramNeck = new THREE.Mesh(chamferY(0.38, 0.75, 0.04), ramNeckMat);
   ramNeck.name = 'press-ram-neck';
   ch02G.add(ramNeck);
@@ -553,7 +559,7 @@ export function createWorld(stage) {
         billet.position.set(0, by, 0);
         billet.scale.set(1, bh, 1);
         billetMat.opacity = 1 - smoothstep(0.90, 1, q2);
-        stamp.position.set(0, by - 0.02, 0.735);
+        stamp.position.set(0.42, by - 0.02, 0.50);
         stamp.visible = billetMat.opacity > 0.2;
         ram.position.set(0, by + 0.43 * bh + 0.29 + 0.015, 0);
         ramNeck.position.set(0, ram.position.y + 0.29 + 0.375, 0);

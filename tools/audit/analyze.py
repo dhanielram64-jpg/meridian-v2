@@ -204,6 +204,13 @@ def main():
                 need(r.get('reducedMs', 9999) < 400, f"reduced transition {r.get('reducedMs')}ms >= 400ms")
                 need(r.get('focusOk') is True and (r.get('rFocus') or {}).get('h1') is True, f"reduced focus on destination h1 failed {r.get('rFocus')}")
             elif g == 10:
+                if r.get('beatsOnly'):
+                    beats = r.get('beats') or []
+                    need(len(beats) == 6, f"coda beat probe missing at {r.get('vp')}")
+                    bad = [b for b in beats if b.get('n', 9) > 1]
+                    need(not bad, f"coda beat text overlap (multiple beats visible): {bad}")
+                    need(any(b.get('n') == 1 for b in beats), f"coda beat probe saw no visible beat: {beats}")
+                    continue
                 n = r.get('normal') or {}
                 top, fin, coda, bot, back = n.get('top') or {}, n.get('finale') or {}, n.get('coda') or {}, n.get('bottom') or {}, n.get('back') or {}
                 need(top.get('visible') is False and (top.get('opacity', 9) < 0.05 or top.get('visibility') == 'hidden'),

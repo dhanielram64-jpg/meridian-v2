@@ -86,7 +86,7 @@ export function createWrist(mats, { reduced = false } = {}) {
     roughness: 0.90,
     metalness: 0,
     bumpMap: bump || null,
-    bumpScale: 0.008,
+    bumpScale: 0.015,
     side: THREE.DoubleSide,
   });
   const cuff = new THREE.Mesh(cuffGeo, cuffMat);
@@ -109,11 +109,11 @@ export function createWrist(mats, { reduced = false } = {}) {
   sleeveGeo.scale(1, 1.56, 0.80);
   sleeveGeo.translate(2.42, 0, ZC);
   const sleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x24251f,
+    color: 0x232320,
     roughness: 0.95,
     metalness: 0,
     bumpMap: bump || null,
-    bumpScale: 0.012,
+    bumpScale: 0.02,
     side: THREE.DoubleSide,
   });
   sleeveMat.onBeforeCompile = (sh) => {
@@ -126,6 +126,15 @@ export function createWrist(mats, { reduced = false } = {}) {
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
   sleeve.name = 'sleeve';
   root.add(sleeve);
+  // clean tailored hem at the sleeve mouth
+  const hemGeo = new THREE.TorusGeometry(1, 0.042, 8, 64);
+  hemGeo.rotateY(Math.PI / 2);
+  hemGeo.scale(1, 1.615, 0.825);
+  const hemMat = new THREE.MeshStandardMaterial({ color: 0x1b1c19, roughness: 0.97 });
+  const hem = new THREE.Mesh(hemGeo, hemMat);
+  hem.position.set(1.435, 0, ZC);
+  hem.name = 'sleeve-hem';
+  root.add(hem);
 
   /* ---- strap halves ---- */
   const N = 28, TH = 0.05;
@@ -252,7 +261,7 @@ export function createWrist(mats, { reduced = false } = {}) {
 
   function update({ appear = 1, bend = 0, snap = 1, sep = 0 }) {
     const on = appear > 0.005;
-    for (const o of [arm, cuff, sleeve, ...root.children.filter((c) => c.name === 'cuff-stitch')]) o.visible = on;
+    for (const o of [arm, cuff, sleeve, hem, ...root.children.filter((c) => c.name === 'cuff-stitch')]) o.visible = on;
     armMat.opacity = appear;
     armMat.transparent = appear < 0.995;
     armMat.depthWrite = appear >= 0.995;
@@ -274,6 +283,7 @@ export function createWrist(mats, { reduced = false } = {}) {
       armMat.dispose();
       cuffMat.dispose();
       sleeveMat.dispose();
+      hemMat.dispose();
       threadMat.dispose();
       strapMat.dispose();
       keeperMat.dispose();
