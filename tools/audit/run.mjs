@@ -230,12 +230,16 @@ for (const [w, h, vp] of VPS) {
         const d = await docW(page);
         const file = `${vp}-${id}-watch.jpg`;
         await shot(page, cdp, vp, id, HIDE_AT, FULL_UI.has(id) && !reloaded);
-        emit({ ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded });
-        return d.glLost;
+        // if the epilogue beats drifted while the capture ran, the plate under the measured rect is gone: re-shoot
+        const beatAfter = await page.evaluate(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter ?? null);
+        return { ...base, ...d, ...info, id, section: 'atelier', pt, file, reloaded, beatAfter, lost: d.glLost, drift: beatAfter !== info.beat };
       };
-      let lost = await run(false);
-      if (lost) { await page.reload({ waitUntil: 'load' }); await waitGl(page); lost = await run(true); }
-      console.log(vp, id, 'done', lost ? 'GL-LOST' : '');
+      let res = await run(false);
+      if (res.drift) res = await run(false);
+      if (res.lost) { await page.reload({ waitUntil: 'load' }); await waitGl(page); res = await run(true); }
+      const { lost, drift, ...row } = res;
+      emit(row);
+      console.log(vp, id, 'done', lost ? 'GL-LOST' : '', drift ? 'DRIFT' : '');
     }
     await page.close();
   }
