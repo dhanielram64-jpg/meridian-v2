@@ -806,6 +806,100 @@ for (const [w, h, vp] of VPS) {
       console.log(vp, 'g9-fly', JSON.stringify({ flyFwd, flyBack, landed, backLand, reducedMs, focusOk }));
     }
 
+    /* 10 — coda-hud hidden outside Coda (P1-F) */
+    {
+      const hudState = async (page) => page.evaluate(() => {
+        const hud = document.querySelector('.coda-hud');
+        if (!hud) return { missing: true };
+        const label = document.querySelector('.coda-label');
+        const readout = document.querySelector('.coda-readout');
+        const cta = document.querySelector('.coda-cta');
+        const cs = (e) => e ? getComputedStyle(e) : null;
+        const hs = cs(hud), ls = cs(label), rs = cs(readout), cts = cs(cta);
+        const h = hud.getBoundingClientRect();
+        const intro = document.querySelector('.chapter--intro h1') || document.querySelector('.chapter--intro .ch-text');
+        let overlapPx = 0;
+        if (intro) {
+          const q = intro.getBoundingClientRect();
+          const x = Math.max(0, Math.min(h.right, q.right) - Math.max(h.left, q.left));
+          const y = Math.max(0, Math.min(h.bottom, q.bottom) - Math.max(h.top, q.top));
+          overlapPx = x > 0 && y > 0 ? +y.toFixed(1) : 0;
+        }
+        const rendered = hud.getClientRects().length > 0;
+        const visible = rendered && !!hs && hs.visibility !== 'hidden' && +hs.opacity > 0.05;
+        const cr = cta ? cta.getBoundingClientRect() : null;
+        const ctaInView = !!cr && cr.bottom > 0 && cr.top < innerHeight && cr.right > 0 && cr.left < innerWidth
+          && !!cts && cts.visibility !== 'hidden' && +cts.opacity > 0.05;
+        return {
+          hidden: hud.classList.contains('is-hidden'),
+          on: hud.classList.contains('is-on'),
+          opacity: hs ? +hs.opacity : null,
+          visibility: hs?.visibility || null,
+          labelVisible: visible && !!ls && ls.visibility !== 'hidden' && +ls.opacity > 0.05,
+          readoutOpacity: rs ? +rs.opacity : null,
+          ctaOn: !!cta && cta.classList.contains('is-on'),
+          ctaInView,
+          codaClass: document.documentElement.classList.contains('is-coda'),
+          overlapPx,
+          visibleOverlapPx: visible ? overlapPx : 0,
+          visible,
+        };
+      });
+      const scrollCoda = async (page, f) => page.evaluate((f) => {
+        const c = document.querySelector('.coda');
+        const top = c.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
+        window.scrollTo(0, Math.round(top + rg * f));
+      }, f);
+      const waitHidden = (page) => page.waitForFunction(() => {
+        const h = document.querySelector('.coda-hud');
+        if (!h) return false;
+        const s = getComputedStyle(h);
+        return h.classList.contains('is-hidden') && (s.visibility === 'hidden' || +s.opacity < 0.05);
+      }, null, { timeout: 8000 }).catch(() => {});
+      const waitVisible = (page) => page.waitForFunction(() => {
+        const h = document.querySelector('.coda-hud');
+        if (!h) return false;
+        const s = getComputedStyle(h);
+        return !h.classList.contains('is-hidden') && s.visibility !== 'hidden' && +s.opacity > 0.5;
+      }, null, { timeout: 8000 }).catch(() => {});
+
+      const g = await openPage('/');
+      const top = await hudState(g.p);
+      await scrollStory(g.p, 0.96);
+      await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active[data-chapter="finale"]'), null, { timeout: 8000 }).catch(() => {});
+      await waitHidden(g.p);
+      const finale = await hudState(g.p);
+      await scrollCoda(g.p, 0.68);
+      await waitVisible(g.p);
+      await g.p.waitForFunction(() => { const q = document.querySelector('.coda-readout'); return q && +getComputedStyle(q).opacity > 0.5; }, null, { timeout: 8000 }).catch(() => {});
+      const coda = await hudState(g.p);
+      await scrollCoda(g.p, 1);
+      await g.p.waitForFunction(() => document.querySelector('.coda-cta')?.classList.contains('is-on'), null, { timeout: 8000 }).catch(() => {});
+      const bottom = await hudState(g.p);
+      await g.p.evaluate(() => window.scrollTo(0, 0));
+      await waitHidden(g.p);
+      const back = await hudState(g.p);
+      await g.c.close();
+
+      const r = await openPage('/', { reduced: true });
+      const rTop = await hudState(r.p);
+      await scrollCoda(r.p, 0.68);
+      await waitVisible(r.p);
+      const rCoda = await hudState(r.p);
+      await r.c.close();
+
+      const o = await openPage('/');
+      await navTo(o.p, 'studio'); await waitRoute(o.p, 'studio'); await o.p.waitForTimeout(800);
+      const studio = await hudState(o.p);
+      await navTo(o.p, 'atelier'); await waitRoute(o.p, 'atelier'); await o.p.waitForTimeout(800);
+      const atelier = await hudState(o.p);
+      await o.c.close();
+
+      emit({ vp, id: 'g10-coda-hud', section: 'gate', gate: 10, normal: { top, finale, coda, bottom, back }, reduced: { top: rTop, coda: rCoda }, studio, atelier });
+      console.log(vp, 'g10-coda-hud', JSON.stringify({ top: top.opacity, finale: finale.opacity, coda: coda.opacity, bottomCta: bottom.ctaOn, back: back.opacity, rTop: rTop.opacity, rCoda: rCoda.opacity, studio: studio.visible, atelier: atelier.visible }));
+    }
+
     /* P3 — tray localStorage sanitisation (desktop once) */
     if (vp === 'd1440') {
       const g = await openPage('/');

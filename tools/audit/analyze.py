@@ -203,6 +203,28 @@ def main():
                 need((r.get('backLand') or {}).get('route') == 'showcase', f"fly back landed {r.get('backLand')}")
                 need(r.get('reducedMs', 9999) < 400, f"reduced transition {r.get('reducedMs')}ms >= 400ms")
                 need(r.get('focusOk') is True and (r.get('rFocus') or {}).get('h1') is True, f"reduced focus on destination h1 failed {r.get('rFocus')}")
+            elif g == 10:
+                n = r.get('normal') or {}
+                top, fin, coda, bot, back = n.get('top') or {}, n.get('finale') or {}, n.get('coda') or {}, n.get('bottom') or {}, n.get('back') or {}
+                need(top.get('visible') is False and (top.get('opacity', 9) < 0.05 or top.get('visibility') == 'hidden'),
+                     f"coda-hud visible at top {top}")
+                need(top.get('labelVisible') is False, f"coda-label visible at top {top}")
+                need(top.get('visibleOverlapPx', 0) == 0, f"coda-hud overlaps intro at top {top}")
+                need(fin.get('visible') is False and (fin.get('opacity', 9) < 0.05 or fin.get('visibility') == 'hidden'),
+                     f"coda-hud visible at finale {fin}")
+                need(coda.get('visible') is True and coda.get('opacity', 0) > 0.5, f"coda-hud not visible at coda {coda}")
+                need(coda.get('readoutOpacity', 0) > 0.5, f"coda-readout not visible at coda {coda}")
+                need(bot.get('ctaOn') is True, f"coda-cta not on at bottom {bot}")
+                need(bot.get('visible') is True, f"coda-hud not visible at bottom {bot}")
+                need(back.get('visible') is False and (back.get('opacity', 9) < 0.05 or back.get('visibility') == 'hidden'),
+                     f"coda-hud not hidden after back top {back}")
+                red = r.get('reduced') or {}
+                rt, rc = red.get('top') or {}, red.get('coda') or {}
+                need(rt.get('visible') is False and rt.get('opacity', 9) < 0.05, f"reduced coda-hud visible at top {rt}")
+                need(rt.get('ctaInView') is False, f"reduced coda-cta in viewport at top {rt}")
+                need(rc.get('visible') is True and rc.get('opacity', 0) > 0.5, f"reduced coda-hud not visible at coda {rc}")
+                need((r.get('studio') or {}).get('visible') is False, f"coda-hud visible on /studio {r.get('studio')}")
+                need((r.get('atelier') or {}).get('visible') is False, f"coda-hud visible on /atelier {r.get('atelier')}")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

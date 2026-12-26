@@ -44,10 +44,10 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
 
   function setActive(on) {
     const next = !!on;
-    if (act === next) return;
-    act = next;
     html.classList.toggle('is-coda', next);
     hud.classList.toggle('is-hidden', !next);
+    if (act === next) return;
+    act = next;
     onActive?.(next);
   }
 
