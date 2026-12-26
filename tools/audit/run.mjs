@@ -31,7 +31,7 @@ const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-e5'
 const RAIL_VPS = new Set(['p375', 'p412']);
 
 const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost{visibility:hidden !important}';
-const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.hud--atelier,.at-readout,.at-labels,.story--other{visibility:hidden !important}';
+const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.hud--atelier,.at-readout,.at-labels,.story--other,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after{visibility:hidden !important}';
 const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP

@@ -33,11 +33,21 @@ def analyze(row):
     im = Image.open(f).convert('RGB')
     px = im.load()
     W, H = im.size
-    br, bg, bb = nums(row.get('bg'))
     tr, tg, tb = nums(row.get('color'))
     Lt = L(tr, tg, tb)
     x0, y0 = max(0, int(rect['l'])), max(0, int(rect['t']))
     x1, y1 = min(W, int(rect['r'])), min(H, int(rect['b']))
+    # reference field = per-channel median inside the copy box: the scene's own
+    # soft vignette (a few units of gradient) is not a subject sitting under text
+    ch = [[], [], []]
+    for y in range(y0, y1, 4):
+        for x in range(x0, x1, 4):
+            c2 = px[x, y]
+            for i in range(3):
+                ch[i].append(c2[i])
+    if not ch[0]:
+        return None
+    br, bg, bb = (sorted(c2)[len(c2) // 2] for c2 in ch)
     area = hit = 0
     worst = 99.0
     for y in range(y0, y1, 2):
