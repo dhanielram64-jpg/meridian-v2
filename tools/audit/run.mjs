@@ -406,6 +406,12 @@ for (const [w, h, vp] of VPS) {
     const waitRoute = async (page, key, ms = 3000) => {
       await page.waitForFunction((k) => document.documentElement.dataset.route === k, key, { timeout: ms }).catch(() => {});
     };
+    // after a route change the scroll lerp keeps easing for a moment: wait for the showcase to
+    // settle on some chapter before reading the beat (does not assume which one)
+    const anyChapter = async (page) => {
+      await page.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 7000 }).catch(() => {});
+      await page.waitForTimeout(400);
+    };
     const scrollStory = async (page, p) => page.evaluate((p) => {
       const s = document.querySelector('.story'); const top = s.getBoundingClientRect().top + scrollY;
       const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
@@ -655,6 +661,7 @@ for (const [w, h, vp] of VPS) {
         };
       });
       await navTo(g.p, 'showcase'); await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      await anyChapter(g.p);
       const back = await g.p.evaluate(() => {
         const s = document.querySelector('.story'); const rg = Math.max(0, s.offsetHeight - innerHeight);
         const expected = s.offsetTop + 0.432 * rg;
@@ -671,6 +678,7 @@ for (const [w, h, vp] of VPS) {
       await navTo(g.p, 'studio'); await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(1200);
       await g.p.locator('.studio-tab[data-model="split"]').click(); await g.p.waitForTimeout(500);
       await navTo(g.p, 'showcase'); await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      await anyChapter(g.p);
       const split = await g.p.evaluate(() => ({ beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null, route: document.documentElement.dataset.route }));
       await g.c.close();
       /* fresh defaults */
@@ -678,6 +686,7 @@ for (const [w, h, vp] of VPS) {
       await d.p.waitForTimeout(900);
       const defStudio = await d.p.evaluate(() => document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null);
       await navTo(d.p, 'showcase'); await waitRoute(d.p, 'showcase'); await d.p.waitForTimeout(1600);
+      await anyChapter(d.p);
       const defBack = await d.p.evaluate(() => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null);
       await d.c.close();
       emit({ vp, id: 'g7-roundtrip', section: 'gate', gate: 7, pre, inStudio, back, split, defStudio, defBack });
@@ -733,6 +742,7 @@ for (const [w, h, vp] of VPS) {
         items.push({ id, ...info, hover: hov });
       }
       await navTo(g.p, 'showcase'); await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
+      await anyChapter(g.p);
       const show = await g.p.evaluate(() => {
         const num = (s) => { const m = (s || '').match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]]; };
         return { accent: num(getComputedStyle(document.documentElement).getPropertyValue('--accent')), theme: document.documentElement.dataset.theme || null, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null };
@@ -1002,6 +1012,15 @@ for (const [w, h, vp] of VPS) {
       }).map((el) => el.dataset.callout));
 
       /* Atelier: callout in 02 and 04, inactive elsewhere, clean on /studio */
+      const settleAt = async (page, id) => {
+        await page.waitForFunction((id) => {
+          const els = [...document.querySelectorAll('#atelier-callouts .callout')];
+          const own = els.find((e) => e.dataset.callout === id);
+          return !!own && +getComputedStyle(own).opacity > 0.95
+            && els.every((e) => e === own || +getComputedStyle(e).opacity < 0.05);
+        }, id, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(200);
+      };
       const ga = await openPage('/atelier');
       await ga.p.waitForTimeout(600);
       const scrollAt = async (page, pt) => page.evaluate(({ pt, vh }) => {
@@ -1011,23 +1030,18 @@ for (const [w, h, vp] of VPS) {
       }, { pt, vh: h });
       await scrollAt(ga.p, 0.26);
       await ga.p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '02', null, { timeout: 8000 }).catch(() => {});
-      await ga.p.waitForTimeout(900);
+      await settleAt(ga.p, '02');
       const at02 = await calloutState(ga.p, '#atelier-callouts');
       const at02Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
       await scrollAt(ga.p, 0.55);
       await ga.p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '04', null, { timeout: 8000 }).catch(() => {});
-      await ga.p.waitForTimeout(900);
+      await settleAt(ga.p, '04');
       const at04 = await calloutState(ga.p, '#atelier-callouts');
       const atContrast = await labelContrast(ga.p);
       const at04Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
       await scrollAt(ga.p, 0.40);
       await ga.p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '03', null, { timeout: 8000 }).catch(() => {});
-      await ga.p.waitForFunction(() => {
-        const on = [...document.querySelectorAll('#atelier-callouts .callout')].filter((e) => +getComputedStyle(e).opacity > 0.8);
-        return on.length === 1 && on[0].dataset.callout === '03'
-          && [...document.querySelectorAll('#atelier-callouts .callout')].every((e) => e === on[0] || +getComputedStyle(e).opacity < 0.05);
-      }, null, { timeout: 6000 }).catch(() => {});
-      await ga.p.waitForTimeout(200);
+      await settleAt(ga.p, '03');
       const at03 = await calloutState(ga.p, '#atelier-callouts');
       const at03Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
       await navTo(ga.p, 'studio'); await waitRoute(ga.p, 'studio'); await ga.p.waitForTimeout(700);
