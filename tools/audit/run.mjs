@@ -31,11 +31,11 @@ const ATELIER = [
 const FULL_UI = new Set(['intro', 'finale', 'coda-0', 'coda-3', 'studio', 'at-02', 'at-03', 'at-04', 'at-05', 'at-e5', 'origin-3']);
 const RAIL_VPS = new Set(['p375', 'p412']);
 
-const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost,.callout-layer{visibility:hidden !important}';
+const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost,.callout-layer,.callout-layer *{visibility:hidden !important}';
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
-const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.callout-layer{visibility:hidden !important}';
+const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.callout-layer,.callout-layer *{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
   ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })
@@ -1020,8 +1020,14 @@ for (const [w, h, vp] of VPS) {
       const at04 = await calloutState(ga.p, '#atelier-callouts');
       const atContrast = await labelContrast(ga.p);
       const at04Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
-      await scrollAt(ga.p, 0.41);
-      await ga.p.waitForTimeout(800);
+      await scrollAt(ga.p, 0.40);
+      await ga.p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '03', null, { timeout: 8000 }).catch(() => {});
+      await ga.p.waitForFunction(() => {
+        const on = [...document.querySelectorAll('#atelier-callouts .callout')].filter((e) => +getComputedStyle(e).opacity > 0.8);
+        return on.length === 1 && on[0].dataset.callout === '03'
+          && [...document.querySelectorAll('#atelier-callouts .callout')].every((e) => e === on[0] || +getComputedStyle(e).opacity < 0.05);
+      }, null, { timeout: 6000 }).catch(() => {});
+      await ga.p.waitForTimeout(200);
       const at03 = await calloutState(ga.p, '#atelier-callouts');
       const at03Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
       await navTo(ga.p, 'studio'); await waitRoute(ga.p, 'studio'); await ga.p.waitForTimeout(700);
@@ -1139,7 +1145,6 @@ for (const [w, h, vp] of VPS) {
         const v = document.querySelector('.view--studio');
         return { focus: v?.dataset.focus || null, isFocus: !!v?.classList.contains('is-focus'), card: !document.querySelector('[data-studio-card]')?.hidden,
           dragFocus: !!document.querySelector('[data-studio-drag]')?.classList.contains('is-focus'),
-          dbg: (window.__st || []).map((x) => ({ id: x.id, v: x.visible, x: Math.round(x.x), y: Math.round(x.y), dot: x.dot, yaw: x.yaw, pitch: x.pitch, cam: x.cam })),
           spots: [...document.querySelectorAll('.studio-spot')].map((b) => ({ id: b.dataset.spot, vis: b.style.visibility, tf: b.style.transform })) };
       });
       const sFocusShot = srect ? await clipShot(gst.p, gst.cdp, srect) : null;

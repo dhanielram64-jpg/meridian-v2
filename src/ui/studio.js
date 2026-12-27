@@ -201,7 +201,6 @@ export function initStudio({ getWorld, drawer, scroll }) {
     if (!w?.projectHotspots) return;
     if (w !== boundWorld) syncWorld(false); // world arrived after the route event (lazy load)
     const list = w.projectHotspots();
-    window.__st = list; // TMPDBG
     for (const p of list) {
       const b = spotsEl.querySelector(`[data-spot="${p.id}"]`);
       if (!b) continue;

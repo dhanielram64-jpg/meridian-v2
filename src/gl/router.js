@@ -100,7 +100,9 @@ export function createGLRouter(canvas, opts = {}) {
   const frame = (_time, dt) => {
     if (document.hidden || stage.lost()) return;
     const r = stage.renderer;
-    active?.update?.(performance.now() / 1000, dt || 0.016);
+    // lagSmoothing is off for the scroll lerp: a stalled frame hands us the whole gap as dt,
+    // so cap it or a tab that was throttled for minutes spins the turntables on the next frame
+    active?.update?.(performance.now() / 1000, Math.min(dt || 0.016, 0.05));
     r.setRenderTarget(null);
     r.clear();
     r.render(stage.scene, stage.camera);
