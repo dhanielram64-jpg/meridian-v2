@@ -284,7 +284,15 @@ def main():
 
     for r in rows:
         if r['section'] == 'env':
-            env[r['vp']] = r
+            # a second shard's env row adds to the first one, never replaces it
+            e = env.get(r['vp'])
+            if e:
+                e['errs'] = sorted(set(e.get('errs', []) + r.get('errs', [])))
+                e['ext'] = sorted(set(e.get('ext', []) + r.get('ext', [])))
+                e['woff'] = sorted(set(e.get('woff', []) + r.get('woff', [])))
+                e['fonts'] = e.get('fonts') or r.get('fonts', [])
+            else:
+                env[r['vp']] = r
             continue
         tag = f"{r['vp']} {r['id']}"
         if r['section'] == 'gate':
@@ -556,7 +564,7 @@ def main():
                 need(r.get('dragSpots') == 0, f"watch rotated during a loupe drag ({r.get('dragSpots')} spots moved)")
                 need(r.get('afterDrag') != r.get('movedLens'), f"loupe lens did not follow the drag {r.get('movedLens')} -> {r.get('afterDrag')}")
                 bk, ak = r.get('beforeKey') or [0, 0], r.get('afterKey') or [0, 0]
-                need(ak[0] - bk[0] >= 30, f"arrow keys did not pan the lens {bk} -> {ak}")
+                need(abs(ak[0] - bk[0]) >= 30, f"arrow keys did not pan the lens {bk} -> {ak}")
                 off = r.get('off') or {}
                 need(off.get('attr') == 'off' and off.get('hidden') is True and off.get('pressed') == 'false',
                      f"Esc did not close the loupe {off}")

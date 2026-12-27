@@ -8,6 +8,10 @@ import { THEMES, accentOn } from '../../src/core/theme.js';
 
 const URL = (process.env.AUDIT_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
 const OUT = process.env.AUDIT_OUT || 'audit-out';
+// AUDIT_GATES: all (default) | base (gates 1-12 + P3) | new (gates 13-15, §29) — keeps each CI shard <15m
+const PART = (process.env.AUDIT_GATES || 'all').trim();
+const NEW = PART === 'all' || PART === 'new';
+const BASE = PART === 'all' || PART === 'base';
 fs.mkdirSync(OUT, { recursive: true });
 
 const VPS = [
@@ -139,6 +143,7 @@ for (const [w, h, vp] of VPS) {
   const base = { vp, docW: 0, cliW: 0, hasGl: false, glLost: false };
   const docW = async (page) => page.evaluate(() => ({ docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth, hasGl: document.documentElement.classList.contains('has-gl'), glLost: document.documentElement.classList.contains('gl-lost') }));
 
+  if (BASE) {
   /* ---------------- Showcase `/` + Coda ---------------- */
   {
     const page = await ctx.newPage();
@@ -421,6 +426,8 @@ for (const [w, h, vp] of VPS) {
     await page.close();
   }
 
+  }
+
   /* ---------------- §25/§25b/§25c functional gates ---------------- */
   if (vp === 'p375' || vp === 'd1440') {
     const mkCtx = (reduced = false) => browser.newContext({
@@ -478,6 +485,7 @@ for (const [w, h, vp] of VPS) {
       window.scrollTo(0, Math.round(top + rg * p));
     }, p);
 
+    if (BASE) {
     /* 1 — is-coda (normal + reduced) */
     {
       const codaState = async (page) => {
@@ -1315,8 +1323,10 @@ for (const [w, h, vp] of VPS) {
       }));
     }
 
+    }
+
     /* 13 — V2.21 (§29) live horology: local clock readout + Split chronograph */
-    if (vp === 'd1440' || vp === 'p375') {
+    if (NEW && (vp === 'd1440' || vp === 'p375')) {
       const s = await openPage('/studio?model=split&clock=10:09:30');
       await s.p.waitForTimeout(1400);
       const live = await s.p.evaluate(() => {
@@ -1389,7 +1399,7 @@ for (const [w, h, vp] of VPS) {
     }
 
     /* 14 — V2.21 (§29) Watchmaker's Loupe */
-    if (vp === 'd1440' || vp === 'p375') {
+    if (NEW && (vp === 'd1440' || vp === 'p375')) {
       const l = await openPage('/studio');
       await l.p.waitForTimeout(1600);
       await l.p.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
@@ -1512,7 +1522,7 @@ for (const [w, h, vp] of VPS) {
     }
 
     /* 15 — V2.21 (§29) deep-linkable Studio state + Showcase deep links */
-    if (vp === 'd1440' || vp === 'p375') {
+    if (NEW && (vp === 'd1440' || vp === 'p375')) {
       const q0 = 'model=orbit&case=rose&dial=green&strap=cognac';
       const d = await openPage('/studio?' + q0);
       await d.c.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
@@ -1592,6 +1602,7 @@ for (const [w, h, vp] of VPS) {
       console.log(vp, 'g15-deeplinks', JSON.stringify({ tab: deep.tab, pressed: deep.pressed, price: deep.price, accent: deep.accent, search: deep.search, changed: changed.search, reloaded: reloaded.pressed, copy: copy.status, clip: (copy.clip || '').slice(0, 90), split3: s3.info.active, veil: veil.info.active, badRoute: bad.info.route }));
     }
 
+    if (BASE) {
     /* P3 — tray localStorage sanitisation (desktop once) */
     if (vp === 'd1440') {
       const g = await openPage('/');
@@ -1674,8 +1685,10 @@ for (const [w, h, vp] of VPS) {
     }
   }
 
+  }
+
   /* gate 10 beat-overlap probe at d1920 (wide desktop) */
-  if (vp === 'd1920') {
+  if (BASE && vp === 'd1920') {
     const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'no-preference' });
     const p = await c.newPage(); watch(p);
     await p.goto(URL + '/', { waitUntil: 'load', timeout: 90000 }); await waitGl(p);

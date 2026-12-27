@@ -76,6 +76,7 @@ jobs:
       - run: node tools/audit/run.mjs
         env:
           AUDIT_VPS: ${{ matrix.vp }}
+          AUDIT_GATES: base
           AUDIT_OUT: audit-out/${{ matrix.vp }}
       - uses: actions/upload-artifact@v4
         if: always()
@@ -84,8 +85,51 @@ jobs:
           path: audit-out/${{ matrix.vp }}/
           retention-days: 3
 
+  # §29 gates 13-15 run in their own shard so no job nears the 15m timeout
+  audit-new:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        vp: [d1440, p375]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.66.1
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: preview
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4173/ >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:4173/ >/dev/null
+      - run: node tools/audit/run.mjs
+        env:
+          AUDIT_VPS: ${{ matrix.vp }}
+          AUDIT_GATES: new
+          AUDIT_OUT: audit-out/new-${{ matrix.vp }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-part-new-${{ matrix.vp }}
+          path: audit-out/new-${{ matrix.vp }}/
+          retention-days: 3
+
   merge:
-    needs: [prepare, audit]
+    needs: [prepare, audit, audit-new]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
