@@ -232,6 +232,18 @@ for (const [w, h, vp] of VPS) {
     const runCoda = async (c, id, reloaded) => {
       await page.evaluate(({ top, ch, vh, c }) => window.scrollTo(0, Math.round(top + c * Math.max(0, ch - vh))), { top: geo.codaTop, ch: geo.codaH, vh: h, c });
       await page.waitForTimeout(1000);
+      if (id === 'coda-0') {
+        // the exploded pose is damped: wait until the beat-0 callouts have settled before the full shot
+        await page.waitForFunction(() => {
+          const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+          const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+          const on = labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length;
+          const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
+            .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
+          return on >= need && ln >= need;
+        }, null, { timeout: 6000 }).catch(() => {});
+        await page.waitForTimeout(350);
+      }
       const info = await page.evaluate(() => {
         const beat = document.querySelector('.coda-beat.is-active');
         const tx = beat?.querySelector('.ch-text');
