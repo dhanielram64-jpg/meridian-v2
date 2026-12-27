@@ -173,6 +173,7 @@ export function createCallouts({
   minLeader,
   maxLeader = null,
   autoSide = false,
+  wrapSafe = false,
   reduced = prefersReducedMotion(),
 }) {
   if (!layer) return { start() {}, stop() {}, setActive() {}, hideAll() {}, refresh() {} };
@@ -433,7 +434,13 @@ export function createCallouts({
       let wrapW = 0;
       if (S) {
         // horizontal slot widths beside the silhouette — wrap to 2 lines only if it buys room
-        const widest = Math.max(S.l - margin - pad, W - pad - (S.r + margin));
+        let widest = Math.max(S.l - margin - pad, W - pad - (S.r + margin));
+        // §28b ronde 3: a safe block on the label's own side (the copy column) narrows that band,
+        // so a wide label wraps there rather than being pushed to a far band past the leader cap
+        if (wrapSafe && c.side === 'left') {
+          const lim = safe.filter((q) => q.r <= S.l && q.b > S.t && q.t < S.b).reduce((m, q) => Math.max(m, q.r), pad);
+          widest = Math.min(widest, S.l - margin - Math.max(pad, lim + 12));
+        }
         if (dim.w > widest && widest >= 96) {
           const lw = Math.floor(widest);
           const wd = wrappedSize(c.it.id, lw);
