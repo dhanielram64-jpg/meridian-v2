@@ -103,22 +103,21 @@ export function calloutSlots({ ax, ay, w, h, side, S, W, H, pad = 12, top = 60, 
   return out;
 }
 
-// §28b: does an elbow leader polyline cross any other part's screen box?
-export function leaderHits(d, rects) {
+// §28b: how many px of an elbow leader run over OTHER watch parts' screen boxes (0 = clean)
+export function leaderDepth(d, rects) {
   const n = (d.match(/-?[\d.]+/g) || []).map(Number);
-  if (n.length < 6 || !rects?.length) return false;
+  if (n.length < 6 || !rects?.length) return 0;
   const pts = [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]]];
-  for (const q of rects) {
-    for (let s = 0; s < 2; s++) {
-      const [x1, y1] = pts[s], [x2, y2] = pts[s + 1];
-      const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 6));
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
-        if (x > q.l + 2 && x < q.r - 2 && y > q.t + 2 && y < q.b - 2) return true;
-      }
+  let deep = 0;
+  for (let s = 0; s < 2; s++) {
+    const [x1, y1] = pts[s], [x2, y2] = pts[s + 1];
+    const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 3));
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
+      if (rects.some((q) => x > q.l + 2 && x < q.r - 2 && y > q.t + 2 && y < q.b - 2)) deep += 3;
     }
   }
-  return false;
+  return deep;
 }
 
 // Pure: elbow leader from the part anchor to the nearest edge of the label.
@@ -409,8 +408,11 @@ export function createCallouts({
       for (const c of candidates) {
         c.side = c.cx < mid ? 'left' : 'right';
         if (c.part) {
-          c.ax = c.side === 'left' ? c.part.l : c.part.r;
-          if (c.part.b - c.part.t > 8) c.ay = clampN(c.ay, c.part.t + 2, c.part.b - 2);
+          const ex = c.side === 'left' ? c.part.l : c.part.r;
+          const ys = [clampN(c.ay, c.part.t + 2, c.part.b - 2), c.part.t + 2, c.part.b - 2];
+          c.dots = ys.map((y) => [ex, y]).filter((d, i) => i === 0 || Math.abs(d[1] - ys[0]) > 6);
+          if (c.dots.length > 2 && Math.abs(c.dots[2][1] - c.dots[1][1]) <= 6) c.dots.pop();
+          [c.ax, c.ay] = c.dots[0];
         }
         c.blockers = candidates.filter((o) => o !== c && o.part).map((o) => o.part);
       }
@@ -429,33 +431,35 @@ export function createCallouts({
           if (wd) { dim = wd; wrapW = lw; } else wrapW = 0;
         }
       }
-      const slots = calloutSlots({ ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
-      let pl = null, geo = null, cross = 0;
-      // prefer a leader that crosses no other part, a comfortable gap to copy/HUD (24px), then bare non-overlap
-      for (const allowCross of (c.blockers?.length ? [false, true] : [false])) {
+      // §28b: try the dot on the part's own edge (then its top/bottom corner), preferring a leader
+      // that runs over no other part; a comfortable gap to copy/HUD (24px) first, then bare non-overlap
+      const dots = c.dots || [[c.ax, c.ay]];
+      let pl = null, geo = null, deep = 0, fb = null;
+      for (const [dax, day] of dots) {
+        const slots = calloutSlots({ ax: dax, ay: day, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
         for (const clear of [24, 0]) {
           for (const s of slots) {
             const rect = { l: s.x, t: s.y, r: s.x + dim.w, b: s.y + dim.h };
             if (S && overlapArea(rect, S) > 0) continue;
             if (safe.some((q) => overlapArea(expandRect(rect, clear), q) > 0)) continue;
             if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
-            const g = leaderPath(c.ax, c.ay, s.x, s.y, dim.w, dim.h, s.side);
+            const g = leaderPath(dax, day, s.x, s.y, dim.w, dim.h, s.side);
             if (g.len < minLead) continue;
-            const hitP = c.blockers?.length ? leaderHits(g.d, c.blockers) : false;
-            if (hitP && !allowCross) continue;
-            pl = { x: s.x, y: s.y, side: s.side, rect };
+            const p = c.blockers?.length ? leaderDepth(g.d, c.blockers) : 0;
+            if (p) { if (!fb || p < fb.deep) fb = { deep: p, pl: { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }, geo: g }; continue; }
+            pl = { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day };
             geo = g;
-            cross = hitP ? 1 : 0;
             break;
           }
           if (pl) break;
         }
         if (pl) break;
       }
+      if (!pl && fb) { pl = fb.pl; geo = fb.geo; deep = fb.deep; }
       if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, S }); continue; }
       placed.push(pl.rect);
       chosen.add(c.it.id);
-      why(c.it.id, 'ok', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side, cross, S });
+      why(c.it.id, 'ok', { ax: pl.ax ?? c.ax, ay: pl.ay ?? c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side, cross: deep, S });
       const el = labelEls.get(c.it.id);
       el.classList.remove('is-hidden');
       el.classList.add('is-active');
@@ -468,8 +472,8 @@ export function createCallouts({
       const ln = lineEls.get(c.it.id);
       if (ln) {
         ln.p.setAttribute('d', geo.d);
-        ln.c.setAttribute('cx', c.ax.toFixed(1));
-        ln.c.setAttribute('cy', c.ay.toFixed(1));
+        ln.c.setAttribute('cx', (pl.ax ?? c.ax).toFixed(1));
+        ln.c.setAttribute('cy', (pl.ay ?? c.ay).toFixed(1));
         ln.g.classList.add('is-active');
       }
     }

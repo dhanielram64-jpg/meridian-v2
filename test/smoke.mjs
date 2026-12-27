@@ -5,7 +5,7 @@ import { createWatch } from '../src/gl/watch.js';
 import { createMaterials } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
-import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderHits } from '../src/ui/callouts.js';
+import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderDepth } from '../src/ui/callouts.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -143,7 +143,7 @@ for (const [group, list] of Object.entries(CALLOUT_ITEMS)) {
     .find((s) => overlapArea({ l: s.x, t: s.y, r: s.x + w, b: s.y + h }, S) === 0);
   assert.ok(edge && edge.x >= 700 + 48, `pushed-out label too close to its dot: ${edge && edge.x}`);
   const gh = leaderPath(700, 400, 1239, 380, w, h, 'right');
-  assert.ok(leaderHits(gh.d, [{ l: 750, t: 300, r: 1100, b: 500 }]), 'leaderHits missed an obvious crossing');
-  assert.ok(!leaderHits(gh.d, [{ l: 750, t: 520, r: 1100, b: 600 }]), 'leaderHits false positive');
+  assert.ok(leaderDepth(gh.d, [{ l: 750, t: 300, r: 1100, b: 500 }]) > 100, 'leaderDepth missed an obvious crossing');
+  assert.ok(leaderDepth(gh.d, [{ l: 750, t: 520, r: 1100, b: 600 }]) === 0, 'leaderDepth false positive');
 }
 console.log('callouts ok');
