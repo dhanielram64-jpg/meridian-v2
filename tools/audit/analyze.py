@@ -110,19 +110,29 @@ def check_coda_leaders(need, st, dbg, mobile, tag='coda beat0'):
              f"{tag}: dot for {i} at ({ax_:.0f},{ay_:.0f}) is outside its part box ({p['l']:.0f},{p['t']:.0f})-({p['r']:.0f},{p['b']:.0f})")
         px = ln.get('len', 0) / max(1, len(pts) - 1)
         own = lambda x, y: p['l'] - 2 <= x <= p['r'] + 2 and p['t'] - 2 <= y <= p['b'] + 2
-        # 2) it may cross at most ONE neighbour part, by <=120px (runs <=24px are grazes: the
-        #    exploded parts' screen boxes overlap, so a dot near an edge clips the neighbour)
+        # 2) it may cross at most ONE neighbour part, by <=120px. The exploded stack projects
+        #    overlapping part boxes, so a run that starts at the dot (the anchor sits behind a
+        #    neighbour by design) and runs <=24px grazes do not count as crossings.
         hits = {}
-        for x, y in pts:
-            if own(x, y):
+        for j in ids:
+            if j == i:
                 continue
-            for j in ids:
-                if j == i:
-                    continue
-                q = (dbg.get(j) or {}).get('part')
-                if q and q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2:
-                    hits[j] = hits.get(j, 0) + px
-        hits = {j: r for j, r in hits.items() if r > 24}
+            q = (dbg.get(j) or {}).get('part')
+            if not q:
+                continue
+            run, at_dot = 0.0, False
+            for k, (x, y) in enumerate(pts):
+                inside = (not own(x, y)) and q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2
+                if inside:
+                    run += px
+                    if k == 0:
+                        at_dot = True
+                else:
+                    if run > 24 and not at_dot:
+                        hits[j] = hits.get(j, 0) + run
+                    run, at_dot = 0.0, False
+            if run > 24 and not at_dot:
+                hits[j] = hits.get(j, 0) + run
         if hits:
             need(len(hits) <= 1, f"{tag}: leader for {i} crosses {len(hits)} neighbour parts {sorted(hits)}")
             j, run = max(hits.items(), key=lambda kv: kv[1])

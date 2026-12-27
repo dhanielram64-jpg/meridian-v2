@@ -174,6 +174,7 @@ export function createCallouts({
   maxLeader = null,
   autoSide = false,
   wrapSafe = false,
+  depthWeight = 400,
   reduced = prefersReducedMotion(),
 }) {
   if (!layer) return { start() {}, stop() {}, setActive() {}, hideAll() {}, refresh() {} };
@@ -365,6 +366,7 @@ export function createCallouts({
     const minLead = minLeader ?? (isMobile ? 32 : 48);
     const maxLead = typeof maxLeader === 'function' ? maxLeader(isMobile) : (maxLeader ?? Infinity);
     const margin = isMobile ? 12 : 14;
+    const depthW = depthWeight;
     const top = Math.max(pad, 60);
     const cap = typeof maxVisible === 'function' ? maxVisible(act) : maxVisible;
     placed.length = 0;
@@ -463,7 +465,7 @@ export function createCallouts({
             if (g.len > maxLead) { if (!over || g.len < over.geo.len) over = { pl: { x: s.x, y: s.y, side: s.side, rect, ax: c.ax, ay: c.ay }, geo: g }; continue; }
             const p = c.blockers?.length ? leaderDepth(g.d, c.blockers) : 0;
             const x = leaders.some((d) => leaderCross(g.d, d)) ? 1 : 0;
-            const sc = x * 1e6 + p * 400 + g.len;
+            const sc = x * 1e6 + p * depthW + g.len;
             if (sc < best) { best = sc; deep = p; pl = { x: s.x, y: s.y, side: s.side, rect, ax: c.ax, ay: c.ay }; geo = g; }
           }
           if (best < Infinity) break;

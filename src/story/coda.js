@@ -43,6 +43,9 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     ],
     autoSide: true,
     wrapSafe: true,
+    // §28b ronde 3: length first (short, parallel leaders) — the exploded stack's part boxes
+    // overlap, so a depth-weighted score pushed labels to diagonals that crossed other leaders
+    depthWeight: 2,
     maxLeader: (m) => (m ? 140 : 340),
     reduced,
   });
