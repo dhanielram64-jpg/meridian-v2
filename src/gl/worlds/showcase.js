@@ -401,11 +401,26 @@ export function createWorld(stage) {
     return list;
   }
 
+  // §28b: screen box of the visible model (+ exploded parts) — labels park outside it
+  const silBox = new THREE.Box3(), silTmp = new THREE.Box3();
+  function calloutSilhouette() {
+    if (!active) return null;
+    silBox.makeEmpty();
+    for (const id in models) {
+      const rootObj = models[id].m.root;
+      if (!rootObj?.visible) continue;
+      silTmp.setFromObject(rootObj);
+      if (!silTmp.isEmpty()) silBox.union(silTmp);
+    }
+    return silBox.isEmpty() ? null : silBox;
+  }
+
   return {
     getCamera() { return camera; },
     setCalloutTarget(id) { calloutTarget = id; },
     calloutAnchors,
     calloutOccluders,
+    calloutSilhouette,
     setProgress(v) { p = clamp(v); },
     activate() {
       active = true;

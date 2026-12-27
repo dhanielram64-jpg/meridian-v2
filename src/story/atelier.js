@@ -143,12 +143,13 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     getCamera: () => getWorld?.()?.getCamera?.() || null,
     getAnchors: () => getWorld?.()?.calloutAnchors?.() || {},
     getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    getSilhouette: () => getWorld?.()?.calloutSilhouette?.() || null,
     active: () => activeIds,
     maxVisible: () => (lastId === '04' ? 2 : 1),
     reduced: scroll.reduced,
     safeRects: () => {
       const act = root?.querySelector('.chapter.is-active');
-      return [act?.querySelector('.ch-text'), root?.querySelector('.hud--atelier'), root?.querySelector('.at-readout')];
+      return [act?.querySelector('.ch-text'), root?.querySelector('.hud--atelier'), root?.querySelector('.at-readout'), document.querySelector('.site-head')];
     },
   });
   function setCalloutChapter(id) {

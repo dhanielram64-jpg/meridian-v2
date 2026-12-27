@@ -534,6 +534,13 @@ export function createWorld(stage) {
     return 1;
   };
 
+  // §28b: measured subject box — callout labels park outside it
+  function calloutSilhouette() {
+    if (!active) return null;
+    const b = subjectBox();
+    return b.isEmpty() ? null : b.clone();
+  }
+
   return {
     activate() {
       active = true;

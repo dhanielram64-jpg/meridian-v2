@@ -8,6 +8,59 @@ OUT = os.environ.get('AUDIT_OUT', 'audit-out')
 VG = 0.5          # max overlap %
 MC = 4.5          # min contrast
 RAIL_GAP = 16     # px
+MOBILE_VPS = ('p375', 'p412', 't768')
+
+
+def rect_area(a, b):
+    w = min(a['r'], b['r']) - max(a['l'], b['l'])
+    h = min(a['b'], b['b']) - max(a['t'], b['t'])
+    return w * h if w > 0 and h > 0 else 0.0
+
+
+def rect_ov(a, b):
+    """% of a covered by b"""
+    inter = rect_area(a, b)
+    if inter <= 0:
+        return 0.0
+    own = max(1.0, (a['r'] - a['l']) * (a['b'] - a['t']))
+    return round(100.0 * inter / own, 2)
+
+
+def rect_gap(a, b):
+    dx = max(0.0, max(a['l'] - b['r'], b['l'] - a['r']))
+    dy = max(0.0, max(a['t'] - b['b'], b['t'] - a['b']))
+    return round((dx * dx + dy * dy) ** 0.5, 1)
+
+
+def check_callout_geometry(need, tag, st, min_len, gap_copy=None):
+    """§28b Director: a label must be the top-most paint at its own centre, sit outside the
+    subject silhouette, clear its siblings, and carry a real elbow leader (>=2 segments, >=min_len)."""
+    labs = [l for l in (st.get('labels') or []) if l.get('on')]
+    for l in labs:
+        L = l.get('rect') or {}
+        cid = l.get('id')
+        need(L.get('w', 0) > 1 and L.get('h', 0) > 1, f"{tag}: callout {cid} box {L.get('w')}x{L.get('h')}")
+        need(l.get('hit') is True, f"{tag}: callout {cid} not top-most at its centre (elementFromPoint)")
+        sil = l.get('sil')
+        need(bool(sil), f"{tag}: callout {cid} silhouette rect missing")
+        if sil:
+            o = rect_ov(L, sil)
+            need(o == 0, f"{tag}: callout {cid} overlaps the watch silhouette {o}%")
+        if gap_copy is not None:
+            g = rect_gap(L, gap_copy)
+            need(g >= 24, f"{tag}: callout {cid} only {g}px from the copy block (<24)")
+    for i in range(len(labs)):
+        for j in range(i + 1, len(labs)):
+            o = rect_ov(labs[i]['rect'], labs[j]['rect'])
+            need(o == 0, f"{tag}: callouts {labs[i].get('id')} / {labs[j].get('id')} overlap {o}%")
+    lines = {x.get('id'): x for x in (st.get('lines') or [])}
+    for l in labs:
+        cid = l.get('id')
+        ln = lines.get(cid) or {}
+        need(ln.get('active') is True, f"{tag}: leader for {cid} inactive")
+        need(ln.get('len', 0) >= min_len, f"{tag}: leader for {cid} is a stub: {ln.get('len')}px < {min_len}px")
+        need(ln.get('segs', 0) >= 2, f"{tag}: leader for {cid} has {ln.get('segs')} segments (<2)")
+    return labs
 VPS = ['p375', 'p412', 't768', 'l1024', 'l1280', 'd1440', 'd1920']
 
 
@@ -253,6 +306,7 @@ def main():
                     need(t.get('accentTextField', 0) >= MC, f"{t.get('name')}: accent-text/field contrast {t.get('accentTextField')} < {MC}")
                 need(not r.get('orange'), f"old neon orange remains in shipped/source: {r.get('orange')[:6]}")
             elif g == 12:
+                need_len = 32 if r['vp'] in MOBILE_VPS else 48
                 at = r.get('atelier') or {}
                 for key in ('at02', 'at04'):
                     st = at.get(key) or {}
@@ -272,6 +326,8 @@ def main():
                 need(at.get('at03Overlap', 0) <= VG, f"atelier chapter 03 callout overlaps copy/HUD {at.get('at03Overlap')}% > {VG}%")
                 need(at.get('at03Inside') is True, "atelier chapter 03 callout outside viewport")
                 need(at.get('at03Paths', 0) >= 1, f"atelier chapter 03 leader path missing: {at.get('at03Paths')}")
+                for key in ('at02', 'at03', 'at04'):
+                    check_callout_geometry(need, f"atelier {key}", at.get(key) or {}, need_len)
                 need(not at.get('atStudioLeak'), f"atelier callout leaked on /studio: {at.get('atStudioLeak')}")
                 need((r.get('contrast') or 0) >= MC, f"callout label contrast {r.get('contrast')} < {MC}")
                 c = r.get('coda') or {}
@@ -283,6 +339,11 @@ def main():
                     need(c0.get('count', 0) == 4, f"coda desktop callouts {c0.get('count')} != 4")
                 need(c.get('paths', 0) >= 1, f"coda leader path missing: {c.get('paths')}")
                 need(c.get('coda0Overlap', 0) <= VG, f"coda callout overlaps copy/HUD/CTA {c.get('coda0Overlap')}% > {VG}%")
+                labs0 = check_callout_geometry(need, 'coda beat0', c0, need_len)
+                vis0 = [l for l in labs0 if l.get('op', 0) > 0.8 and l.get('inVp') and l.get('hit')]
+                need_vis0 = 2 if c.get('mobile') else 4
+                need(len(vis0) == need_vis0,
+                     f"coda beat0 visible labels {len(vis0)} != {need_vis0} (opacity+in-viewport+elementFromPoint)")
                 for key in ('coda1', 'codaBottom', 'codaTop', 'codaFinale', 'codaBack', 'rTop', 'rB1'):
                     need((c.get(key) or {}).get('count') == 0, f"coda callout visible at {key}: {(c.get(key) or {}).get('count')}")
                 need(not c.get('codaStudioLeak'), f"coda callout leaked on /studio: {c.get('codaStudioLeak')}")
@@ -292,6 +353,7 @@ def main():
                 need(all(l.get('op', 0) > 0.8 for l in (rb0.get('labels') or []) if l.get('on')), "reduced coda callout opacity")
                 rlines = [l for l in (rb0.get('lines') or []) if l.get('active')]
                 need(any(l.get('len', 0) > 0 for l in rlines), "reduced coda leader path missing")
+                check_callout_geometry(need, 'coda reduced', rb0, need_len)
                 need(all(str(l.get('dash')).strip() in ('0px', '0') for l in rlines), "reduced coda leader still animating")
                 sc = r.get('showcase') or {}
                 for x in (sc.get('show') or []):
@@ -302,6 +364,11 @@ def main():
                         need(any(l.get('len', 0) > 0 for l in (x.get('lines') or [])), f"showcase {x.get('id')}: leader path missing")
                         need(x.get('pointer') == 'none', f"showcase {x.get('id')}: callout captures pointer {x.get('pointer')}")
                         need(x.get('opMin', 0) > 0.8, f"showcase {x.get('id')}: callout opacity {x.get('opMin')}")
+                        if x.get('id') == 'origin-3' and r['vp'] == 'd1440':
+                            need(x.get('gapCopy') is not None, "showcase origin-3: heading box missing")
+                            need((x.get('gapCopy') or 0) >= 24,
+                                 f"showcase origin-3: label only {x.get('gapCopy')}px from the heading block (<24)")
+                        check_callout_geometry(need, f"showcase {x.get('id')}", x, need_len)
                     elif r['vp'] == 'd1440':
                         need(False, f"showcase {x.get('id')}: no callout on desktop")
                 for z in (sc.get('zero') or []):

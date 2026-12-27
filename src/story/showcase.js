@@ -35,6 +35,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
       return w?.calloutAnchors?.() || {};
     },
     getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    getSilhouette: () => getWorld?.()?.calloutSilhouette?.() || null,
     active: () => activeCalloutSet,
     maxVisible: () => 1,
     reduced: scroll.reduced,

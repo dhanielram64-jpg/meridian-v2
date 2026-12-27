@@ -38,22 +38,94 @@ export function validateCalloutItems(items) {
   return true;
 }
 
+const clampN = (v, a, b) => (a > b ? a : Math.min(b, Math.max(a, v)));
 
-// §28b generic 3D→2D callout controller: DOM labels + elbow SVG leaders,
-// occlusion-aware raycast with hysteresis, auto-flip/clamp/declutter.
-// The caller supplies world-space anchors each frame; the controller never reads
-// layout inside the projection math (label sizes are cached and invalidated on resize/fonts).
+// Sliding search along one axis: start at the preferred coordinate, then walk outwards.
+function spread(c0, size, step, lo, hi) {
+  const max = hi - size;
+  if (max < lo) return [];
+  const out = [clampN(c0, lo, max)];
+  const span = Math.max(hi - lo, 1);
+  for (let d = step; d <= span; d += step) {
+    for (const v of [c0 + d, c0 - d]) {
+      const c = clampN(v, lo, max);
+      if (!out.includes(c)) out.push(c);
+    }
+  }
+  return out;
+}
+
+export function expandRect(r, by) {
+  return { l: r.l - by, t: r.t - by, r: r.r + by, b: r.b + by };
+}
+
+export function overlapArea(a, b) {
+  const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+  const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+// Pure: candidate label slots. Labels park OUTSIDE the projected watch silhouette (S),
+// never on top of it: preferred side → opposite side → below → above.
+export function calloutSlots({ ax, ay, w, h, side, S, W, H, pad = 12, top = 60, margin = 18, minLead = 48, step = 18 }) {
+  const pref = side === 'left' || side === 'right' ? side : (ax > W * 0.5 ? 'left' : 'right');
+  const out = [];
+  for (const dir of [pref, pref === 'left' ? 'right' : 'left']) {
+    const x = S ? (dir === 'left' ? S.l - margin - w : S.r + margin)
+      : (dir === 'left' ? ax - minLead - w : ax + minLead);
+    if (x < pad || x + w > W - pad) continue;
+    for (const y of spread(ay - h / 2, h, step, top, H - pad)) out.push({ x, y, side: dir });
+  }
+  for (const dir of ['bottom', 'top']) {
+    const ys = [];
+    for (const m of [margin, margin * 0.5]) {
+      const y = S ? (dir === 'bottom' ? S.b + m : S.t - m - h)
+        : (dir === 'bottom' ? ay + m : ay - m - h);
+      if (y >= top && y + h <= H - pad && !ys.includes(y)) ys.push(y);
+    }
+    for (const y of ys) {
+      for (const x of spread(ax - w / 2, w, 24, pad, W - pad)) out.push({ x, y, side: dir });
+    }
+  }
+  return out;
+}
+
+// Pure: elbow leader from the part anchor to the nearest edge of the label.
+export function leaderPath(ax, ay, x, y, w, h, side, stub = 14) {
+  if (side === 'left' || side === 'right') {
+    const ex = ax + (side === 'left' ? -stub : stub);
+    const edgeX = side === 'left' ? x + w : x;
+    const edgeY = clampN(ay, y + 3, y + h - 3);
+    return {
+      d: `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${ex.toFixed(1)} ${ay.toFixed(1)} L ${edgeX.toFixed(1)} ${edgeY.toFixed(1)}`,
+      len: stub + Math.hypot(edgeX - ex, edgeY - ay),
+    };
+  }
+  const ey = ay + (side === 'bottom' ? stub : -stub);
+  const edgeY = side === 'bottom' ? y : y + h;
+  const edgeX = clampN(ax, x + 3, x + w - 3);
+  return {
+    d: `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${ax.toFixed(1)} ${ey.toFixed(1)} L ${edgeX.toFixed(1)} ${edgeY.toFixed(1)}`,
+    len: stub + Math.hypot(edgeX - ax, edgeY - ey),
+  };
+}
+
+// §28b generic 3D→2D callout controller: DOM labels + elbow SVG leaders parked in free
+// margins, occlusion-aware raycast with hysteresis, auto-flip/clamp/declutter.
+// The caller supplies world-space anchors and (optionally) the subject's Box3 silhouette.
 export function createCallouts({
   layer,
   items,
   getCamera,
   getAnchors,
   getOccluders,
+  getSilhouette,
   active,
   maxVisible = 2,
   safeRects,
   pad = 12,
   gap = 16,
+  minLeader,
   reduced = prefersReducedMotion(),
 }) {
   if (!layer) return { start() {}, stop() {}, setActive() {}, hideAll() {}, refresh() {} };
@@ -61,16 +133,18 @@ export function createCallouts({
   const labelEls = new Map();
   const lineEls = new Map();
   const dims = new Map();
+  const wrapDims = new Map();
   const occl = new Map(); // id -> { blocked, since }
   const ray = new THREE.Raycaster();
   const camPos = new THREE.Vector3();
   const dir = new THREE.Vector3();
-  const anchorsOut = new Map();
   const placed = [];
   let currentActive = new Set();
   let raf = 0;
   let running = false;
   let frame = 0;
+  const mobileMq = matchMedia('(max-width: 900px), (orientation: portrait)');
+  const silSvg = new Map(); // id -> rect (debug/audit handle)
 
   const NS = 'http://www.w3.org/2000/svg';
   for (const it of items) {
@@ -92,7 +166,7 @@ export function createCallouts({
   }
   layer.classList.toggle('is-reduced', !!reduced);
 
-  const clearDims = () => dims.clear();
+  const clearDims = () => { dims.clear(); wrapDims.clear(); };
   addEventListener('resize', clearDims, { passive: true });
   addEventListener('orientationchange', clearDims, { passive: true });
   document.fonts?.ready?.then(clearDims).catch(() => {});
@@ -101,8 +175,24 @@ export function createCallouts({
     let d = dims.get(id);
     if (!d) {
       const el = labelEls.get(id);
+      if (el) { el.style.maxWidth = ''; el.classList.remove('is-wrap'); }
       d = { w: Math.max(24, el?.offsetWidth || 120), h: Math.max(12, el?.offsetHeight || 18) };
       dims.set(id, d);
+    }
+    return d;
+  }
+  function wrappedSize(id, maxW) {
+    const key = `${id}@${maxW}`;
+    let d = wrapDims.get(key);
+    if (!d) {
+      const el = labelEls.get(id);
+      if (!el) return null;
+      el.style.maxWidth = `${maxW}px`;
+      el.classList.add('is-wrap');
+      d = { w: Math.max(24, el.offsetWidth), h: Math.max(12, el.offsetHeight) };
+      el.style.maxWidth = '';
+      el.classList.remove('is-wrap');
+      wrapDims.set(key, d);
     }
     return d;
   }
@@ -112,9 +202,13 @@ export function createCallouts({
     if (el) {
       el.classList.remove('is-active');
       el.classList.add('is-hidden');
+      el.style.maxWidth = '';
+      el.classList.remove('is-wrap');
     }
     const ln = lineEls.get(id);
     if (ln) ln.g.classList.remove('is-active');
+    silSvg.delete(id);
+    if (layer.__sil) delete layer.__sil[id];
   }
 
   function hideAll() {
@@ -143,10 +237,26 @@ export function createCallouts({
     return out;
   }
 
-  function overlapArea(a, b) {
-    const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
-    const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
-    return w > 0 && h > 0 ? w * h : 0;
+  // Screen bbox of the subject (watch / movement / billet) — labels must stay outside it.
+  const _v = new THREE.Vector3();
+  let silAt = -1e9;
+  let silCache = null;
+  function silhouette(cam, W, H, now) {
+    if (now - silAt < 200) return silCache;
+    silAt = now;
+    const box = getSilhouette?.();
+    if (!box || !Number.isFinite(box.min?.x) || box.isEmpty?.()) { silCache = null; return null; }
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      _v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam);
+      const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
+      if (x < l) l = x;
+      if (x > r) r = x;
+      if (y < t) t = y;
+      if (y > b) b = y;
+    }
+    silCache = { l, t, r, b };
+    return silCache;
   }
 
   function blockedByOccluder(id, anchor) {
@@ -182,32 +292,6 @@ export function createCallouts({
     return blocked;
   }
 
-  function bestPlacement(it, ax, ay, w, h, W, H, safe) {
-    const top = Math.max(pad, 62);
-    const maxX = Math.max(pad, W - pad - w);
-    const maxY = Math.max(top, H - pad - h);
-    const preferred = it.side === 'left' || it.side === 'right' ? it.side : (ax > W * 0.5 ? 'left' : 'right');
-    const sides = [preferred, preferred === 'left' ? 'right' : 'left'];
-    const dys = [0, -22, 22, -44, 44, -66, 66, -88, 88, -110, 110];
-    let best = null;
-    for (const side of sides) {
-      const rawX = side === 'left' ? ax - gap - w : ax + gap;
-      const x = Math.min(maxX, Math.max(pad, rawX));
-      for (const dy of dys) {
-        const y = Math.min(maxY, Math.max(top, ay - h / 2 + dy));
-        const rect = { l: x, t: y, r: x + w, b: y + h };
-        let score = 0, safeOv = 0;
-        for (const q of safe) { const a = overlapArea(rect, q); safeOv += a; score += a * 6; }
-        for (const q of placed) score += overlapArea(rect, q) * 1.4;
-        score += (side === preferred ? 0 : 8) + Math.abs(dy) * 0.08;
-        // prefer labels not covering their own anchor marker
-        if (ax > rect.l - 3 && ax < rect.r + 3 && ay > rect.t - 3 && ay < rect.b + 3) score += 120;
-        if (!best || score < best.score) best = { x, y, side, rect, score, safeOv };
-      }
-    }
-    return best;
-  }
-
   function tick(now) {
     if (!running) return;
     raf = requestAnimationFrame(tick);
@@ -222,6 +306,11 @@ export function createCallouts({
     const W = innerWidth || 1;
     const H = innerHeight || 1;
     const safe = safeList();
+    const S = silhouette(cam, W, H, now);
+    const isMobile = mobileMq.matches;
+    const minLead = minLeader ?? (isMobile ? 32 : 48);
+    const margin = isMobile ? 12 : 18;
+    const top = Math.max(pad, 60);
     const cap = typeof maxVisible === 'function' ? maxVisible(act) : maxVisible;
     placed.length = 0;
     const candidates = [];
@@ -258,23 +347,44 @@ export function createCallouts({
     const chosen = new Set();
     for (const c of candidates) {
       if (chosen.size >= cap) break;
-      const { w, h } = sizeOf(c.it.id);
-      const pl = bestPlacement(c.it, c.ax, c.ay, w, h, W, H, safe);
-      if (!pl) continue;
-      if (pl.score > w * h * 0.92 || pl.safeOv > 0) { hideItem(c.it.id); continue; }
+      let dim = sizeOf(c.it.id);
+      let wrapW = 0;
+      if (S) {
+        // horizontal slot widths beside the silhouette — wrap to 2 lines only if it buys room
+        const widest = Math.max(S.l - margin - pad, W - pad - (S.r + margin));
+        if (dim.w > widest && widest >= 96) {
+          const lw = Math.floor(widest);
+          const wd = wrappedSize(c.it.id, lw);
+          if (wd) { dim = wd; wrapW = lw; } else wrapW = 0;
+        }
+      }
+      let pl = null, geo = null;
+      for (const s of calloutSlots({ ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, side: c.it.side, S, W, H, pad, top, margin, minLead })) {
+        const rect = { l: s.x, t: s.y, r: s.x + dim.w, b: s.y + dim.h };
+        if (S && overlapArea(rect, S) > 0) continue;
+        if (safe.some((q) => overlapArea(rect, q) > 0)) continue;
+        if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
+        const g = leaderPath(c.ax, c.ay, s.x, s.y, dim.w, dim.h, s.side);
+        if (g.len < minLead) continue;
+        pl = { x: s.x, y: s.y, side: s.side, rect };
+        geo = g;
+        break;
+      }
+      if (!pl) { hideItem(c.it.id); continue; }
       placed.push(pl.rect);
       chosen.add(c.it.id);
       const el = labelEls.get(c.it.id);
       el.classList.remove('is-hidden');
       el.classList.add('is-active');
+      if (wrapW) { el.style.maxWidth = `${wrapW}px`; el.classList.add('is-wrap'); }
+      else { el.style.maxWidth = ''; el.classList.remove('is-wrap'); }
       el.dataset.side = pl.side;
       el.style.transform = `translate3d(${pl.x.toFixed(1)}px, ${pl.y.toFixed(1)}px, 0)`;
+      if (S) { if (!layer.__sil) layer.__sil = {}; layer.__sil[c.it.id] = { l: S.l, t: S.t, r: S.r, b: S.b }; }
+      else if (layer.__sil) delete layer.__sil[c.it.id];
       const ln = lineEls.get(c.it.id);
       if (ln) {
-        const edgeX = pl.side === 'left' ? pl.x + w : pl.x;
-        const edgeY = pl.y + h / 2;
-        const elbow = c.ax + (pl.side === 'left' ? -12 : 12);
-        ln.p.setAttribute('d', `M ${c.ax.toFixed(1)} ${c.ay.toFixed(1)} L ${elbow.toFixed(1)} ${c.ay.toFixed(1)} L ${edgeX.toFixed(1)} ${edgeY.toFixed(1)}`);
+        ln.p.setAttribute('d', geo.d);
         ln.c.setAttribute('cx', c.ax.toFixed(1));
         ln.c.setAttribute('cy', c.ay.toFixed(1));
         ln.g.classList.add('is-active');

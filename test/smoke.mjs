@@ -5,7 +5,7 @@ import { createWatch } from '../src/gl/watch.js';
 import { createMaterials } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
-import { CALLOUT_ITEMS, validateCalloutItems } from '../src/ui/callouts.js';
+import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea } from '../src/ui/callouts.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -127,5 +127,16 @@ console.log('smoke ok');
 // §28b callout inventory (unique ids, non-empty text, anchor defined)
 for (const [group, list] of Object.entries(CALLOUT_ITEMS)) {
   assert.ok(validateCalloutItems(list), `invalid ${group} callout items`);
+}
+// placement: labels park outside the subject silhouette, leader is a real elbow (>=48px desktop)
+{
+  const W = 1440, H = 900, S = { l: 816, t: 213, r: 1141, b: 693 }, w = 170, h = 18;
+  const slot = calloutSlots({ ax: 900, ay: 400, w, h, side: 'left', S, W, H })
+    .find((s) => overlapArea({ l: s.x, t: s.y, r: s.x + w, b: s.y + h }, S) === 0);
+  assert.ok(slot, 'no free callout slot outside the silhouette');
+  assert.ok(slot.x + w <= S.l, 'left-hand label intrudes into the silhouette');
+  const g = leaderPath(900, 400, slot.x, slot.y, w, h, slot.side);
+  assert.ok(g.len >= 48, `leader stub ${g.len}px`);
+  assert.ok((g.d.match(/[LQC]/g) || []).length >= 2, 'leader must be an elbow (>=2 segments)');
 }
 console.log('callouts ok');

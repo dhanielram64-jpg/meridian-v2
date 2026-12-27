@@ -52,7 +52,8 @@
   will-change: transform;
   transition: opacity 180ms var(--ease-out), visibility 0s linear 180ms;
 }
-.callout.is-active {
+.callout.is-wrap{white-space:normal;text-wrap:balance}
+.callout.is-active{
   opacity: 1;
   visibility: visible;
   transition: opacity 180ms var(--ease-out), visibility 0s;

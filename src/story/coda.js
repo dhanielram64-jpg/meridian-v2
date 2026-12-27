@@ -28,6 +28,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     getCamera: () => getWorld?.()?.getCamera?.() || null,
     getAnchors: () => getWorld?.()?.calloutAnchors?.() || {},
     getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    getSilhouette: () => getWorld?.()?.calloutSilhouette?.() || null,
     active: () => calloutIds,
     maxVisible: () => (matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4),
     safeRects: () => [

@@ -23,7 +23,7 @@ const SHOWCASE = [
   [0.773, null, 'VEIL'], [0.806, 'veil-1', null], [0.846, 'veil-2', null], [0.886, 'veil-3', null], [0.926, 'veil-4', null],
   [0.975, 'finale', null],
 ];
-const CODA = [[0.14, 'coda-0'], [0.44, 'coda-1'], [0.72, 'coda-2'], [0.93, 'coda-3']];
+const CODA = [[0.10, 'coda-0'], [0.44, 'coda-1'], [0.72, 'coda-2'], [0.93, 'coda-3']];
 const ATELIER = [
   [0.02, 'at-hero'], [0.12, 'at-01'], [0.26, 'at-02'], [0.41, 'at-03'], [0.55, 'at-04'], [0.70, 'at-05'], [0.82, 'at-06'],
   [0.8925, 'at-e0'], [0.9079, 'at-e1'], [0.9238, 'at-e2'], [0.9396, 'at-e3'], [0.9554, 'at-e4'], [0.9692, 'at-e5'], [0.985, 'at-e6'],
@@ -961,7 +961,19 @@ for (const [w, h, vp] of VPS) {
             const cs = getComputedStyle(el);
             const op = +cs.opacity;
             const on = cs.visibility !== 'hidden' && cs.display !== 'none' && op > 0.05 && r.width > 0 && r.height > 0;
-            return { id: el.dataset.callout, op, vis: cs.visibility, pe: cs.pointerEvents, on,
+            // §28b: is the label really the top-most paint at its own centre?
+            let hit = false;
+            if (on) {
+              const cx = Math.round(r.left + r.width / 2), cy = Math.round(r.top + r.height / 2);
+              const prev = el.style.pointerEvents;
+              el.style.pointerEvents = 'auto';
+              const top = document.elementFromPoint(cx, cy);
+              el.style.pointerEvents = prev;
+              hit = !!top && (top === el || el.contains(top));
+            }
+            const inVp = r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5;
+            const sil = layer.__sil && layer.__sil[el.dataset.callout] ? { ...layer.__sil[el.dataset.callout] } : null;
+            return { id: el.dataset.callout, op, vis: cs.visibility, pe: cs.pointerEvents, on, hit, inVp, sil,
               rect: { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } };
           });
         const lines = [...layer.querySelectorAll('.callout-line')]
@@ -971,7 +983,8 @@ for (const [w, h, vp] of VPS) {
             const cs = p ? getComputedStyle(p) : null;
             let len = 0;
             try { len = p ? p.getTotalLength() : 0; } catch {}
-            return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), op: cs ? +cs.opacity : 0, dash: cs ? cs.strokeDashoffset : null };
+            const segs = ((p && p.getAttribute('d')) || '').match(/[LQC]/g)?.length || 0;
+            return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), segs, op: cs ? +cs.opacity : 0, dash: cs ? cs.strokeDashoffset : null };
           });
         const pe = layer.querySelector('.callout') ? getComputedStyle(layer.querySelector('.callout')).pointerEvents : null;
         return { labels, lines, count: labels.filter((x) => x.on).length, pointer: pe };
@@ -991,6 +1004,11 @@ for (const [w, h, vp] of VPS) {
         const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
         if (w <= 0 || h <= 0 || a.w <= 0 || a.h <= 0) return 0;
         return +(100 * w * h / (a.w * a.h)).toFixed(2);
+      };
+      const rectGap = (a, b) => {
+        const dx = Math.max(0, Math.max(a.l - b.r, b.l - a.r));
+        const dy = Math.max(0, Math.max(a.t - b.b, b.t - a.b));
+        return +Math.hypot(dx, dy).toFixed(1);
       };
       const maxOverlap = (st, safe) => {
         let m = 0;
@@ -1138,7 +1156,10 @@ for (const [w, h, vp] of VPS) {
         const all = await calloutState(gs.p, '#showcase-callouts');
         const own = { ...all, labels: all.labels.filter((l) => !(l.id || '').startsWith('coda-') && (l.id === id || !l.on)), };
         const safe = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text', '.view--showcase .hud', '.view--showcase .rail']);
-        scShow.push({ id, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length,
+        const chText = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text']);
+        const actLab = all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-'));
+        scShow.push({ id, labels: actLab,
+          gapCopy: chText.length && actLab.length ? Math.min(...actLab.map((l) => rectGap(l.rect, chText[0]))) : null, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length,
           active: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.id),
           opMin: Math.min(...all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.op), 1),
           overlap: maxOverlap({ labels: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')) }, safe),

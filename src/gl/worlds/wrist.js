@@ -206,10 +206,20 @@ export function createWorld(stage) {
     return list;
   }
 
+  // §28b: exploded watch screen box — callout labels park outside it
+  const silBox = new THREE.Box3();
+  function calloutSilhouette() {
+    if (!active) return null;
+    watch.root.updateMatrixWorld(true);
+    silBox.setFromObject(watch.root);
+    return silBox.isEmpty() ? null : silBox;
+  }
+
   return {
     getCamera() { return camera; },
     calloutAnchors,
     calloutOccluders,
+    calloutSilhouette,
     setProgress(v) { c = clamp(v); },
     activate() {
       active = true;
