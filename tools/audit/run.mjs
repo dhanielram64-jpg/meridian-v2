@@ -1090,10 +1090,16 @@ for (const [w, h, vp] of VPS) {
       const gr = await openPage('/', { reduced: true });
       await gr.p.waitForTimeout(700);
       const rTop = await calloutState(gr.p, '#showcase-callouts', 'coda-');
-      await gr.p.evaluate(() => document.querySelector('.coda-beat[data-beat="0"]')?.scrollIntoView({ block: 'center' }));
-      await gr.p.waitForTimeout(1000);
+      // deterministic coda progress (beat centring lands past beat 0 when the section is short)
+      await scrollCoda(gr.p, 0.08);
+      await gr.p.waitForFunction(() => {
+        const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+        const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+        return labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length >= need;
+      }, null, { timeout: 4000 }).catch(() => {});
+      await gr.p.waitForTimeout(300);
       const rB0 = await calloutState(gr.p, '#showcase-callouts', 'coda-');
-      await gr.p.evaluate(() => document.querySelector('.coda-beat[data-beat="1"]')?.scrollIntoView({ block: 'center' }));
+      await scrollCoda(gr.p, 0.42);
       await gr.p.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
         .filter((e) => e.dataset.callout.startsWith('coda-'))
         .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 6000 }).catch(() => {});
