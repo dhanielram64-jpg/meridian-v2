@@ -27,6 +27,15 @@ function clothBump() {
     g.lineTo(256, y + (rnd() - 0.5) * 3);
     g.stroke();
   }
+  for (let i = -256; i < 512; i += 6) {
+    const v = 80 + Math.floor(rnd() * 100);
+    g.strokeStyle = `rgba(${v},${v},${v},0.16)`;
+    g.lineWidth = 0.8;
+    g.beginPath();
+    g.moveTo(i, 0);
+    g.lineTo(i + 256, 256);
+    g.stroke();
+  }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.repeat.set(4, 4);
@@ -104,16 +113,28 @@ export function createWrist(mats, { reduced = false } = {}) {
   }
 
   /* ---- tailored wool sleeve: charcoal, extends right and fades into the field ---- */
-  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.0, 64, 1, true);
+  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.0, 64, 28, true);
   sleeveGeo.rotateZ(-Math.PI / 2);
   sleeveGeo.scale(1, 1.56, 0.80);
   sleeveGeo.translate(2.42, 0, ZC);
+  const sp = sleeveGeo.attributes.position;
+  for (let i = 0; i < sp.count; i++) {
+    const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i) - ZC;
+    const t = Math.min(1, Math.max(0, (x - 1.42) / 2.0));
+    const env = Math.sin(t * Math.PI);
+    const ang = Math.atan2(y / 1.56, z / 0.80);
+    const f = 0.05 * env * (0.62 * Math.sin(ang * 5 + x * 2.1) + 0.38 * Math.sin(ang * 9 - x * 3.4));
+    sp.setY(i, y * (1 + f));
+    sp.setZ(i, ZC + z * (1 + f));
+  }
+  sp.needsUpdate = true;
+  sleeveGeo.computeVertexNormals();
   const sleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x232320,
+    color: 0x2b2c27,
     roughness: 0.95,
     metalness: 0,
     bumpMap: bump || null,
-    bumpScale: 0.02,
+    bumpScale: 0.045,
     side: THREE.DoubleSide,
   });
   sleeveMat.onBeforeCompile = (sh) => {
@@ -137,7 +158,7 @@ export function createWrist(mats, { reduced = false } = {}) {
   root.add(hem);
 
   /* ---- strap halves ---- */
-  const N = 28, TH = 0.05;
+  const N = 40, TH = 0.05;
   const strapMat = mats.leather.clone();
   strapMat.flatShading = false;
   strapMat.side = THREE.DoubleSide;
