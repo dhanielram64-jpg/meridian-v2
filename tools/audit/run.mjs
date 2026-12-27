@@ -238,17 +238,28 @@ for (const [w, h, vp] of VPS) {
         window.scrollTo(0, Math.round(top + rg * c));
       }, c);
       await page.waitForTimeout(1000);
+      let settleOk = null, callDbg = null;
       if (id === 'coda-0') {
-        // the exploded pose is damped: wait until the beat-0 callouts have settled before the full shot
-        await page.waitForFunction(() => {
-          const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
-          const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
-          const on = labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length;
-          const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
-            .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
-          return on >= need && ln >= need;
-        }, null, { timeout: 6000 }).catch(() => {});
-        await page.waitForTimeout(350);
+        // the exploded pose keeps damping and flips occlusion mid-fade, so require the beat-0
+        // callouts to hold steady for ~1s before the full shot, then shoot at once
+        settleOk = false;
+        let hold = null, streak = 0;
+        for (let i = 0; i < 30; i++) {
+          await page.waitForTimeout(250);
+          const st = await page.evaluate(() => {
+            const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+            const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+            const on = labs.filter((e) => { const c = getComputedStyle(e); const r = e.getBoundingClientRect(); return c.visibility !== 'hidden' && +c.opacity > 0.95 && r.width > 0; }).length;
+            const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
+              .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
+            return { on, need, ln, ids: labs.filter((e) => e.classList.contains('is-active')).map((e) => e.dataset.callout).sort().join(',') };
+          });
+          callDbg = st;
+          if (st.on >= st.need && st.ln >= st.need) { streak = st.ids === hold ? streak + 1 : 1; hold = st.ids; }
+          else streak = 0;
+          if (streak >= 3) { settleOk = true; break; }
+        }
+        console.log('coda0 settle', settleOk, JSON.stringify(callDbg));
       } else {
         // §28b: no stale beat-0 leader may linger in the shot — wait for hidden lines
         await page.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout-line')]
@@ -272,7 +283,7 @@ for (const [w, h, vp] of VPS) {
       const d = await docW(page);
       const file = `${vp}-${id}-watch.jpg`;
       const cap = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded, info.rect, info.color);
-      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk: cap.hideOk, retried: cap.retried });
+      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk: cap.hideOk, retried: cap.retried, settleOk, callDbg });
       return cap.hideOk;
     };
     for (const [c, id] of CODA) {

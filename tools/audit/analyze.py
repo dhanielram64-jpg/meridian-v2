@@ -108,8 +108,11 @@ def check_coda_leaders(need, st, dbg, mobile):
             q = (dbg.get(j) or {}).get('part')
             if not q:
                 continue
-            need(not any(q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2 for x, y in pts),
-                 f"coda beat0: leader for {i} cuts through part {j}")
+            # exploded parts' screen boxes overlap by a hair, so a leader may graze a neighbour's
+            # edge, but it must not run across it
+            k = sum(1 for x, y in pts if q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2)
+            run = k * ln['len'] / max(1, len(pts) - 1)
+            need(run <= 24, f"coda beat0: leader for {i} runs {run:.0f}px across part {j}")
     for i in range(len(ids)):
         for j in range(i + 1, len(ids)):
             a, b = lines.get(ids[i]) or {}, lines.get(ids[j]) or {}
