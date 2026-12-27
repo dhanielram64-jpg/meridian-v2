@@ -987,7 +987,7 @@ for (const [w, h, vp] of VPS) {
             return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), segs, op: cs ? +cs.opacity : 0, dash: cs ? cs.strokeDashoffset : null };
           });
         const pe = layer.querySelector('.callout') ? getComputedStyle(layer.querySelector('.callout')).pointerEvents : null;
-        return { labels, lines, count: labels.filter((x) => x.on).length, pointer: pe };
+        return { labels, lines, count: labels.filter((x) => x.on).length, pointer: pe, dbg: layer.__dbg || null, silAll: layer.__silAll || null };
       }, { sel, prefix });
 
       const safeRects = async (page, sels) => page.evaluate((sels) => sels.map((s) => {
@@ -1158,7 +1158,7 @@ for (const [w, h, vp] of VPS) {
         const safe = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text', '.view--showcase .hud', '.view--showcase .rail']);
         const chText = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text', '.view--showcase .hud']);
         const actLab = all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-'));
-        scShow.push({ id, labels: actLab,
+        scShow.push({ id, labels: actLab, dbg: (all.dbg || {})[id] || null, silAll: all.silAll || null,
           gapCopy: chText.length && actLab.length ? Math.min(...actLab.flatMap((l) => chText.map((q) => rectGap(l.rect, q)))) : null, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length,
           active: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.id),
           opMin: Math.min(...all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.op), 1),

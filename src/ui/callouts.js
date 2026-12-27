@@ -249,20 +249,25 @@ export function createCallouts({
   const _v = new THREE.Vector3();
   let silAt = -1e9;
   let silCache = null;
+  // getSilhouette() may return a Box3 (8 corners) or { pts: Vector3[] } (tighter hull)
   function silhouette(cam, W, H, now) {
     if (now - silAt < 200) return silCache;
     silAt = now;
-    const box = getSilhouette?.();
-    if (!box || !Number.isFinite(box.min?.x) || box.isEmpty?.()) { silCache = null; return null; }
+    const sil = getSilhouette?.();
+    const pts = sil?.pts;
+    const isBox = sil && !pts && Number.isFinite(sil.min?.x) && !sil.isEmpty?.();
+    if (!pts?.length && !isBox) { silCache = null; return null; }
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-    for (let i = 0; i < 8; i++) {
-      _v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(cam);
+    const add = (vx, vy, vz) => {
+      _v.set(vx, vy, vz).project(cam);
       const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
       if (x < l) l = x;
       if (x > r) r = x;
       if (y < t) t = y;
       if (y > b) b = y;
-    }
+    };
+    if (pts?.length) for (const p of pts) add(p.x, p.y, p.z);
+    else for (let i = 0; i < 8; i++) add(i & 1 ? sil.max.x : sil.min.x, i & 2 ? sil.max.y : sil.min.y, i & 4 ? sil.max.z : sil.min.z);
     silCache = { l, t, r, b };
     return silCache;
   }
@@ -315,6 +320,7 @@ export function createCallouts({
     const H = innerHeight || 1;
     const safe = safeList();
     const S = silhouette(cam, W, H, now);
+    layer.__silAll = S || null;
     const isMobile = mobileMq.matches;
     const minLead = minLeader ?? (isMobile ? 32 : 48);
     const margin = isMobile ? 12 : 18;
@@ -322,39 +328,42 @@ export function createCallouts({
     const cap = typeof maxVisible === 'function' ? maxVisible(act) : maxVisible;
     placed.length = 0;
     const candidates = [];
+    const dbg = layer.__dbg || (layer.__dbg = {});
+    const why = (id, r, extra) => { dbg[id] = { r, ...extra }; };
     for (const it of items) {
-      if (!act.has(it.id)) { hideItem(it.id); continue; }
+      if (!act.has(it.id)) { hideItem(it.id); why(it.id, 'inactive'); continue; }
       const a = anchors[it.id];
       const pos = a?.pos;
-      if (!pos) { hideItem(it.id); continue; }
+      if (!pos) { hideItem(it.id); why(it.id, 'no-anchor'); continue; }
       const p = pos.clone().project(cam);
-      if (p.z < -1 || p.z > 1) { hideItem(it.id); continue; }
+      if (p.z < -1 || p.z > 1) { hideItem(it.id); why(it.id, 'behind'); continue; }
       const ax = (p.x * 0.5 + 0.5) * W;
       const ay = (-p.y * 0.5 + 0.5) * H;
-      if (ax < -20 || ax > W + 20 || ay < -20 || ay > H + 20) { hideItem(it.id); continue; }
-      // occlusion hysteresis ~140ms: only hide once the part stays covered
+      if (ax < -20 || ax > W + 20 || ay < -20 || ay > H + 20) { hideItem(it.id); why(it.id, 'offscreen'); continue; }
+      // occlusion hysteresis ~140ms in both directions: hide only after the anchor stays
+      // covered, re-show only after it stays clear (prevents frame-to-frame flapping)
       const anchorV = pos.clone();
       anchorV.userData = { exclude: a.exclude || [] };
-      const prevBlocked = occl.get(it.id)?.blocked ?? false;
-      const blocked = frame % 2 === 0 ? blockedByOccluder(it.id, anchorV) : prevBlocked;
-      const st = occl.get(it.id) || { blocked: false, since: 0 };
-      if (blocked) {
-        if (!st.since) st.since = now;
-        st.blocked = true;
-        occl.set(it.id, st);
-        if (now - st.since < 140) { /* keep showing during hysteresis */ }
-        else { hideItem(it.id); continue; }
+      const blockedNow = frame % 2 === 0 ? blockedByOccluder(it.id, anchorV) : !!occl.get(it.id)?.raw;
+      const st = occl.get(it.id) || { blocked: false, bs: 0, us: 0, raw: false };
+      st.raw = blockedNow;
+      if (blockedNow) {
+        if (!st.bs) st.bs = now;
+        st.us = 0;
+        if (!st.blocked && now - st.bs >= 140) st.blocked = true;
       } else {
-        st.blocked = false;
-        st.since = 0;
-        occl.set(it.id, st);
+        if (!st.us) st.us = now;
+        st.bs = 0;
+        if (st.blocked && now - st.us >= 140) st.blocked = false;
       }
+      occl.set(it.id, st);
+      if (st.blocked) { hideItem(it.id); why(it.id, 'occluded', { ax, ay }); continue; }
       candidates.push({ it, ax, ay });
     }
     candidates.sort((a, b) => (b.it.priority || 0) - (a.it.priority || 0));
     const chosen = new Set();
     for (const c of candidates) {
-      if (chosen.size >= cap) break;
+      if (chosen.size >= cap) { why(c.it.id, 'cap'); break; }
       let dim = sizeOf(c.it.id);
       let wrapW = 0;
       if (S) {
@@ -366,21 +375,27 @@ export function createCallouts({
           if (wd) { dim = wd; wrapW = lw; } else wrapW = 0;
         }
       }
+      const slots = calloutSlots({ ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, side: c.it.side, S, W, H, pad, top, margin, minLead });
       let pl = null, geo = null;
-      for (const s of calloutSlots({ ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, side: c.it.side, S, W, H, pad, top, margin, minLead })) {
-        const rect = { l: s.x, t: s.y, r: s.x + dim.w, b: s.y + dim.h };
-        if (S && overlapArea(rect, S) > 0) continue;
-        if (safe.some((q) => overlapArea(rect, q) > 0)) continue;
-        if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
-        const g = leaderPath(c.ax, c.ay, s.x, s.y, dim.w, dim.h, s.side);
-        if (g.len < minLead) continue;
-        pl = { x: s.x, y: s.y, side: s.side, rect };
-        geo = g;
-        break;
+      // prefer a comfortable gap to copy/HUD (24px), fall back to a bare non-overlap
+      for (const clear of [24, 0]) {
+        for (const s of slots) {
+          const rect = { l: s.x, t: s.y, r: s.x + dim.w, b: s.y + dim.h };
+          if (S && overlapArea(rect, S) > 0) continue;
+          if (safe.some((q) => overlapArea(expandRect(rect, clear), q) > 0)) continue;
+          if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
+          const g = leaderPath(c.ax, c.ay, s.x, s.y, dim.w, dim.h, s.side);
+          if (g.len < minLead) continue;
+          pl = { x: s.x, y: s.y, side: s.side, rect };
+          geo = g;
+          break;
+        }
+        if (pl) break;
       }
-      if (!pl) { hideItem(c.it.id); continue; }
+      if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, S }); continue; }
       placed.push(pl.rect);
       chosen.add(c.it.id);
+      why(c.it.id, 'ok', { ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side });
       const el = labelEls.get(c.it.id);
       el.classList.remove('is-hidden');
       el.classList.add('is-active');

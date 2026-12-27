@@ -402,29 +402,30 @@ export function createWorld(stage) {
   }
 
   // §28b: screen box of the visible model (+ exploded parts) — labels park outside it
-  const silBox = new THREE.Box3(), silV = new THREE.Vector3();
-  function growVisible(obj, box) {
-    obj.updateWorldMatrix(true, true);
-    obj.traverse((o) => {
-      if (!o.isMesh || !o.geometry) return;
-      for (let n = o; n; n = n.parent) if (!n.visible) return;
-      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      const bb = o.geometry.boundingBox;
-      for (let i = 0; i < 8; i++) {
-        silV.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld);
-        box.expandByPoint(silV);
-      }
-    });
-  }
+  // sampled vertex cloud in world space — tighter than a bbox for rotated discs
+  const silPts = [];
+  let silN = 0;
   function calloutSilhouette() {
     if (!active) return null;
-    silBox.makeEmpty();
+    silN = 0;
     for (const id in models) {
       const rootObj = models[id].m.root;
       if (!rootObj?.visible) continue;
-      growVisible(rootObj, silBox);
+      rootObj.updateWorldMatrix(true, true);
+      rootObj.traverse((o) => {
+        if (!o.isMesh || !o.geometry?.attributes?.position) return;
+        for (let n = o; n; n = n.parent) if (!n.visible) return;
+        const pa = o.geometry.attributes.position;
+        const stride = Math.max(1, Math.floor(pa.count / 320));
+        for (let i = 0; i < pa.count; i += stride) {
+          const v = silPts[silN] || (silPts[silN] = new THREE.Vector3());
+          v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld);
+          silN++;
+        }
+      });
     }
-    return silBox.isEmpty() ? null : silBox;
+    silPts.length = silN;
+    return silN ? { pts: silPts } : null;
   }
 
   return {
