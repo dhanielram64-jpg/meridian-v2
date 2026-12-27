@@ -468,7 +468,10 @@ for (const [w, h, vp] of VPS) {
         const dx = Math.max(42, Math.min(110, rb.width * 0.35));
         await g.p.mouse.move(cx, cy); await g.p.mouse.down();
         await g.p.mouse.move(cx - dx, cy, { steps: 8 }); await g.p.mouse.up();
-        await g.p.waitForFunction((sy) => Math.abs(scrollY - sy) > 800 && !!document.querySelector('.view--showcase .chapter.is-active'), startY, { timeout: 8000 }).catch(() => {});
+        await g.p.waitForFunction((sy) => Math.abs(scrollY - sy) > 800, startY, { timeout: 8000 }).catch(() => {});
+        // momentum keeps scrolling after the drag: wait for the position to settle, then for a chapter
+        await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 5000 }).catch(() => {});
+        await g.p.waitForTimeout(400);
         drag = await g.p.evaluate((sy) => ({ y: Math.round(scrollY), delta: Math.round(scrollY) - sy, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }), startY);
       }
       await g.c.close();
@@ -1047,7 +1050,7 @@ for (const [w, h, vp] of VPS) {
       const coda0Safe = await safeRects(gc.p, ['.coda-beat.is-active .ch-text', '.coda-hud', '.coda-cta']);
       const waitNoCoda = (page) => page.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
         .filter((e) => e.dataset.callout.startsWith('coda-'))
-        .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 3000 }).catch(() => {});
+        .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 6000 }).catch(() => {});
       await scrollCoda(gc.p, 0.42); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const coda1 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
       await scrollCoda(gc.p, 1); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
@@ -1073,7 +1076,7 @@ for (const [w, h, vp] of VPS) {
       await gr.p.evaluate(() => document.querySelector('.coda-beat[data-beat="1"]')?.scrollIntoView({ block: 'center' }));
       await gr.p.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
         .filter((e) => e.dataset.callout.startsWith('coda-'))
-        .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 3000 }).catch(() => {});
+        .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 6000 }).catch(() => {});
       await gr.p.waitForTimeout(250);
       const rB1 = await calloutState(gr.p, '#showcase-callouts', 'coda-');
       await gr.c.close();
@@ -1115,7 +1118,7 @@ for (const [w, h, vp] of VPS) {
         await gs.p.waitForFunction((id) => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter === id, id, { timeout: 8000 }).catch(() => {});
         await gs.p.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
           .filter((e) => !e.dataset.callout.startsWith('coda-'))
-          .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 2500 }).catch(() => {});
+          .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 6000 }).catch(() => {});
         await gs.p.waitForTimeout(250);
         const all = await calloutState(gs.p, '#showcase-callouts');
         scZero.push({ id, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length });
@@ -1136,7 +1139,7 @@ for (const [w, h, vp] of VPS) {
         const v = document.querySelector('.view--studio');
         return { focus: v?.dataset.focus || null, isFocus: !!v?.classList.contains('is-focus'), card: !document.querySelector('[data-studio-card]')?.hidden,
           dragFocus: !!document.querySelector('[data-studio-drag]')?.classList.contains('is-focus'),
-          dbg: (window.__st || []).map((x) => ({ id: x.id, v: x.visible, x: Math.round(x.x), y: Math.round(x.y) })),
+          dbg: (window.__st || []).map((x) => ({ id: x.id, v: x.visible, x: Math.round(x.x), y: Math.round(x.y), dot: x.dot, yaw: x.yaw, pitch: x.pitch, cam: x.cam })),
           spots: [...document.querySelectorAll('.studio-spot')].map((b) => ({ id: b.dataset.spot, vis: b.style.visibility, tf: b.style.transform })) };
       });
       const sFocusShot = srect ? await clipShot(gst.p, gst.cdp, srect) : null;

@@ -267,7 +267,7 @@ export function createWorld(stage) {
       const x = (p.x * 0.5 + 0.5) * W;
       const y = (-p.y * 0.5 + 0.5) * H;
       const inView = p.z < 1 && x > W * 0.05 && x < W * 0.95 && y > H * 0.08 && y < H * 0.92;
-      out.push({ id: h.id, x, y, visible: facing && inView });
+      out.push({ id: h.id, x, y, visible: facing && inView, dot: +hn.dot(hc).toFixed(2), yaw: +yaw.toFixed(2), pitch: +pitch.toFixed(2), cam: [+camera.position.x.toFixed(2), +camera.position.y.toFixed(2), +camera.position.z.toFixed(2)] });
     }
     return out;
   }

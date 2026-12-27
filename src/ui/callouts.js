@@ -196,13 +196,13 @@ export function createCallouts({
       for (const dy of dys) {
         const y = Math.min(maxY, Math.max(top, ay - h / 2 + dy));
         const rect = { l: x, t: y, r: x + w, b: y + h };
-        let score = 0;
-        for (const q of safe) score += overlapArea(rect, q);
+        let score = 0, safeOv = 0;
+        for (const q of safe) { const a = overlapArea(rect, q); safeOv += a; score += a * 6; }
         for (const q of placed) score += overlapArea(rect, q) * 1.4;
         score += (side === preferred ? 0 : 8) + Math.abs(dy) * 0.08;
         // prefer labels not covering their own anchor marker
         if (ax > rect.l - 3 && ax < rect.r + 3 && ay > rect.t - 3 && ay < rect.b + 3) score += 120;
-        if (!best || score < best.score) best = { x, y, side, rect, score };
+        if (!best || score < best.score) best = { x, y, side, rect, score, safeOv };
       }
     }
     return best;
@@ -261,7 +261,7 @@ export function createCallouts({
       const { w, h } = sizeOf(c.it.id);
       const pl = bestPlacement(c.it, c.ax, c.ay, w, h, W, H, safe);
       if (!pl) continue;
-      if (pl.score > w * h * 0.92) { hideItem(c.it.id); continue; }
+      if (pl.score > w * h * 0.92 || pl.safeOv > 0) { hideItem(c.it.id); continue; }
       placed.push(pl.rect);
       chosen.add(c.it.id);
       const el = labelEls.get(c.it.id);
