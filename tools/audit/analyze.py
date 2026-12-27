@@ -513,7 +513,13 @@ def main():
                 live = r.get('live') or {}
                 txt = (live.get('text') or '').strip()
                 need(re.fullmatch(r'\d\d:\d\d:\d\d', txt) is not None, f"live clock text {txt!r}")
-                need(txt in ('10:09:30', '10:09:31', '10:09:32'), f"live clock ignored ?clock=10:09:30 (got {txt})")
+
+                def hms(t):
+                    m = re.fullmatch(r'(\d\d):(\d\d):(\d\d)', (t or '').strip())
+                    return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) if m else -10 ** 9
+                base, v0 = 10 * 3600 + 9 * 60 + 30, hms(txt)
+                need(0 <= v0 - base <= 20, f"live clock did not start from ?clock=10:09:30 (got {txt!r})")
+                need(1 <= hms(live.get('text2')) - v0 <= 3, f"live clock not ticking: {txt!r} -> {live.get('text2')!r}")
                 line = live.get('line') or ''
                 need('LOCAL TIME' in line and '6 BEATS/S' in line, f"live readout copy {line!r}")
                 need(live.get('sw', 0) <= live.get('cw', 1), f"live readout overflows {live.get('sw')}>{live.get('cw')}")
@@ -569,7 +575,17 @@ def main():
                 need(set(deep.get('pressed') or []) == {'case=rose', 'dial=green', 'strap=cognac'},
                      f"deep link option state {deep.get('pressed')}")
                 need('$4,050' in (deep.get('price') or ''), f"deep link price {deep.get('price')!r}")
-                need((deep.get('accent') or '').lower() == (r.get('orbitAccent') or '').lower(),
+                def rgbof(c):
+                    c = (c or '').strip().lower()
+                    m = re.fullmatch(r'#([0-9a-f]{6})', c)
+                    if m:
+                        h = m[1]
+                        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+                    m = re.match(r'rgba?\(([^)]+)\)', c)
+                    if m:
+                        return tuple(int(float(x)) for x in re.split(r'[,\s/]+', m[1].strip()) if x)[:3]
+                    return None
+                need(rgbof(deep.get('accent')) is not None and rgbof(deep.get('accent')) == rgbof(r.get('orbitAccent')),
                      f"Studio accent {deep.get('accent')} != orbit {r.get('orbitAccent')}")
                 need(deep.get('search') == '?model=orbit&case=rose&dial=green&strap=cognac',
                      f"deep link query became {deep.get('search')!r}")

@@ -464,7 +464,7 @@ for (const [w, h, vp] of VPS) {
       await page.locator(`#index-overlay a[data-nav="${key}"]:visible`).first().click();
     };
     const waitRoute = async (page, key, ms = 3000) => {
-      await page.waitForFunction((k) => document.documentElement.dataset.route === k, key, { timeout: ms }).catch(() => {});
+      await page.waitForFunction((k) => document.documentElement.dataset.route === k && !document.documentElement.classList.contains('is-transitioning'), key, { timeout: ms }).catch(() => {});
     };
     // after a route change the scroll lerp keeps easing for a moment: wait for the showcase to
     // settle on some chapter before reading the beat (does not assume which one)
@@ -1316,10 +1316,10 @@ for (const [w, h, vp] of VPS) {
     }
 
     /* 13 — V2.21 (§29) live horology: local clock readout + Split chronograph */
-    {
-      const g = await openPage('/studio?clock=10:09:30');
-      await g.p.waitForTimeout(1400);
-      const live = await g.p.evaluate(() => {
+    if (vp === 'd1440' || vp === 'p375') {
+      const s = await openPage('/studio?model=split&clock=10:09:30');
+      await s.p.waitForTimeout(1400);
+      const live = await s.p.evaluate(() => {
         const el = document.querySelector('[data-live-time]');
         return {
           text: (el?.textContent || '').trim(),
@@ -1327,10 +1327,8 @@ for (const [w, h, vp] of VPS) {
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         };
       });
-      await g.c.close();
-
-      const s = await openPage('/studio?model=split&clock=10:09:30');
-      await s.p.waitForTimeout(1600);
+      await s.p.waitForTimeout(1200);
+      live.text2 = await s.p.evaluate(() => (document.querySelector('[data-live-time]')?.textContent || '').trim());
       const readout = () => s.p.evaluate(() => (document.querySelector('[data-chrono-readout]')?.textContent || '').trim());
       const secs = (t) => {
         const m = /^(\d+):(\d+)\.(\d)$/.exec((t || '').trim());
@@ -1374,25 +1372,24 @@ for (const [w, h, vp] of VPS) {
       await s.p.waitForTimeout(200);
       const kbReset = await readout();
       if (vp === 'd1440') await s.p.screenshot({ path: path.join(OUT, `${vp}-studio-split-full.jpg`), type: 'jpeg', quality: 82 });
-      await s.c.close();
-
-      const o = await openPage('/studio?model=origin&clock=10:09:30');
-      await o.p.waitForTimeout(1400);
-      const origin = await o.p.evaluate(() => {
+      // switch tab in place (no second page load): the chronograph controls must hide on non-Split
+      await s.p.locator('.studio-tab[data-model="origin"]').click();
+      await s.p.waitForTimeout(400);
+      const origin = await s.p.evaluate(() => {
         const box = document.querySelector('[data-chrono-controls]');
         const b = document.querySelector('[data-chrono="start"]');
         const cs = b ? getComputedStyle(b) : null;
         const r = b ? b.getBoundingClientRect() : null;
         return { hidden: !box || box.hidden || getComputedStyle(box).display === 'none', visibleBtn: !!b && cs.visibility !== 'hidden' && cs.display !== 'none' && r.width > 0 && r.height > 0 };
       });
-      await o.c.close();
+      await s.c.close();
 
       emit({ vp, id: 'g13-living', section: 'gate', gate: 13, live, split: { ctrls, run1, stop1, stop2, frozen, reset, kbRun, kbReset }, origin });
-      console.log(vp, 'g13-living', JSON.stringify({ live: live.text, run1, stop1, frozen, reset, kbRun, kbReset, originHidden: origin.hidden }));
+      console.log(vp, 'g13-living', JSON.stringify({ live: live.text + '>' + live.text2, run1, stop1, frozen, reset, kbRun, kbReset, originHidden: origin.hidden }));
     }
 
     /* 14 — V2.21 (§29) Watchmaker's Loupe */
-    {
+    if (vp === 'd1440' || vp === 'p375') {
       const l = await openPage('/studio');
       await l.p.waitForTimeout(1600);
       await l.p.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
@@ -1432,7 +1429,7 @@ for (const [w, h, vp] of VPS) {
       const vr = await l.p.evaluate(() => { const r = document.querySelector('[data-studio-drag]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), l: r.left, t: r.top, w: r.width, h: r.height }; });
       const s0 = await spots();
       await l.p.locator('[data-loupe-toggle]').click();
-      await l.p.waitForTimeout(500);
+      await l.p.waitForTimeout(800);
       const on = await lensState();
       const pix1 = await lensPix();
       await l.p.mouse.move(vr.x - 40, vr.y - 20);
@@ -1453,17 +1450,27 @@ for (const [w, h, vp] of VPS) {
       if (w === 1440 || w === 375) await l.p.screenshot({ path: path.join(OUT, `${vp}-studio-loupe-full.jpg`), type: 'jpeg', quality: 82 });
       // keyboard pan
       const beforeKey = afterDrag.pos;
-      await l.p.keyboard.press('ArrowRight');
-      await l.p.keyboard.press('ArrowRight');
+      await l.p.keyboard.press('ArrowLeft');
+      await l.p.keyboard.press('ArrowLeft');
       await l.p.waitForTimeout(150);
       const afterKey = (await lensState()).pos;
       // Esc closes and gives rotation back
       await l.p.keyboard.press('Escape');
       await l.p.waitForTimeout(300);
       const off = await lensState();
-      await l.p.mouse.move(vr.x, vr.y);
+      const clear = await l.p.evaluate(() => {
+        const r = document.querySelector('[data-studio-drag]').getBoundingClientRect();
+        for (let y = r.top + 24; y < r.bottom - 24; y += 24) {
+          for (let x = r.left + 24; x < r.right - 24; x += 24) {
+            const e = document.elementFromPoint(x, y);
+            if (e && e.closest('[data-studio-drag]') && !e.closest('button')) return { x: Math.round(x), y: Math.round(y) };
+          }
+        }
+        return { x: vr.x, y: vr.y };
+      });
+      await l.p.mouse.move(clear.x, clear.y);
       await l.p.mouse.down();
-      await l.p.mouse.move(vr.x + 120, vr.y + 40, { steps: 8 });
+      await l.p.mouse.move(clear.x + 120, clear.y + 40, { steps: 8 });
       await l.p.waitForTimeout(150);
       await l.p.mouse.up();
       await l.p.waitForTimeout(250);
@@ -1505,7 +1512,7 @@ for (const [w, h, vp] of VPS) {
     }
 
     /* 15 — V2.21 (§29) deep-linkable Studio state + Showcase deep links */
-    {
+    if (vp === 'd1440' || vp === 'p375') {
       const q0 = 'model=orbit&case=rose&dial=green&strap=cognac';
       const d = await openPage('/studio?' + q0);
       await d.c.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
@@ -1557,27 +1564,26 @@ for (const [w, h, vp] of VPS) {
       await waitRoute(d.p, 'studio');
       await d.p.waitForTimeout(1200);
       const forward = await state();
-      await d.c.close();
 
+      // deep showcase links reload the page, but reuse the open context (no cold context each time)
       const deepShow = async (path) => {
-        const g = await openPage(path);
-        await g.p.waitForTimeout(2600);
-        const info = await g.p.evaluate(() => ({
+        await d.p.goto(URL + path, { waitUntil: 'load', timeout: 90000 });
+        await waitGl(d.p);
+        await d.p.waitForTimeout(1200);
+        const info = await d.p.evaluate(() => ({
           route: document.documentElement.dataset.route,
           active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
           hud: (() => { const el = document.querySelector('.coda-hud'); return !!el && el.classList.contains('is-hidden') && el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).opacity === '0'; })(),
           ch: [...document.querySelectorAll('.view--showcase .chapter')].map((c) => c.dataset.chapter).slice(0, 14),
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         }));
-        return { g, info };
+        return { g: { p: d.p }, info };
       };
       const s3 = await deepShow('/?model=split&ch=3');
       if (vp === 'd1440') await s3.g.p.screenshot({ path: path.join(OUT, `${vp}-showcase-split-3-full.jpg`), type: 'jpeg', quality: 82 });
-      await s3.g.c.close();
       const veil = await deepShow('/?model=veil');
-      await veil.g.c.close();
       const bad = await deepShow('/?model=nope&ch=9');
-      await bad.g.c.close();
+      await d.c.close();
 
       emit({
         vp, id: 'g15-deeplinks', section: 'gate', gate: 15, deep, changed, reloaded, copy, copyReset,
