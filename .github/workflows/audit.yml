@@ -17,10 +17,40 @@ on:
       - 'package*.json'
       - '.github/workflows/audit.yml'
 
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  audit:
+  prepare:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        env:
+          VPS: ${{ github.event.inputs.vps }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os, sys
+          allv = ["p375", "p412", "t768", "l1024", "l1280", "d1440", "d1920"]
+          raw = (os.environ.get("VPS") or "").strip()
+          vals = [x.strip() for x in raw.split(",") if x.strip()] if raw else []
+          unknown = [v for v in vals if v not in allv]
+          if unknown:
+              sys.exit("unknown viewport(s): " + ",".join(unknown))
+          vals = vals or allv
+          print("matrix=" + json.dumps(vals, separators=(",", ":")))
+          PY
+
+  audit:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        vp: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,6 +58,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.66.1
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: preview
@@ -40,9 +75,50 @@ jobs:
           curl -sf http://127.0.0.1:4173/ >/dev/null
       - run: node tools/audit/run.mjs
         env:
-          AUDIT_VPS: ${{ github.event.inputs.vps }}
+          AUDIT_VPS: ${{ matrix.vp }}
+          AUDIT_OUT: audit-out/${{ matrix.vp }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: audit-part-${{ matrix.vp }}
+          path: audit-out/${{ matrix.vp }}/
+          retention-days: 3
+
+  merge:
+    needs: [prepare, audit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: audit-part-*
+          path: parts
+          merge-multiple: false
+      - name: merge parts
+        run: |
+          mkdir -p audit-out
+          : > audit-out/shots.jsonl
+          shopt -s nullglob
+          for d in parts/*/; do
+            if [ -f "$d/shots.jsonl" ]; then
+              cat "$d/shots.jsonl" >> audit-out/shots.jsonl
+            fi
+            for f in "$d"*.jpg; do
+              cp "$f" audit-out/
+            done
+          done
+          python3 - <<'PY'
+          import glob, json
+          rows = [json.loads(l) for l in open('audit-out/shots.jsonl') if l.strip()]
+          vps = sorted({r['vp'] for r in rows})
+          print('merged rows=%d vps=%s jpg=%d' % (len(rows), vps, len(glob.glob('audit-out/*.jpg'))))
+          PY
       - run: python3 -m pip install --quiet pillow
-      - run: python3 tools/audit/analyze.py
+      - name: analyze
+        run: python3 tools/audit/analyze.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
