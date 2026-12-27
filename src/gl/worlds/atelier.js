@@ -472,34 +472,57 @@ export function createWorld(stage) {
     camera.lookAt(look);
   }
 
-  // mono labels: anchors in the watch's own space, projected to screen pixels
-  const ANCHORS = {
-    '01': [0.55, 0.62, 0.1],
-    '02': [0.88, -0.46, 0.16],
-    '03': [-0.34, 0.42, 0.16],
-    '04': [0.22, -0.32, -0.28],
-    '05': [-0.42, 0.46, -0.3],
-    '06': [-0.14, -0.92, 0.12],
-  };
-  const lv = new THREE.Vector3();
-  const labelW = {};
-  addEventListener('resize', () => { for (const k in labelW) delete labelW[k]; }, { passive: true });
-  function labelWidth(id) {
-    if (labelW[id] == null) labelW[id] = document.querySelector(`.at-label[data-label="${id}"]`)?.offsetWidth || 0;
-    return labelW[id];
+  // §28b callout anchors in final part space; nudge toward the camera so an exposed
+  // surface reads as visible while geometry in front still occludes it.
+  const plateMesh = watch.root.getObjectByName('plate');
+  const strapMesh = watch.root.getObjectByName('strapRibbon');
+  const anchorV = new THREE.Vector3();
+  const camDirV = new THREE.Vector3();
+  function anchorAt(x, y, z, frame, exclude, lift = 0.14) {
+    const v = new THREE.Vector3(x, y, z);
+    if (frame) v.applyMatrix4(frame.matrixWorld);
+    camDirV.copy(camera.position).sub(v);
+    if (camDirV.lengthSq() > 1e-6) v.addScaledVector(camDirV.normalize(), lift);
+    return { pos: v, exclude: exclude ? (Array.isArray(exclude) ? exclude : [exclude]) : [] };
   }
-  function projectLabels() {
-    if (!active) return [];
-    const W = window.innerWidth, H = window.innerHeight;
-    const out = [];
-    for (const id in ANCHORS) {
-      const a = ANCHORS[id];
-      lv.set(a[0], a[1], a[2]).project(camera);
-      const x = (lv.x * 0.5 + 0.5) * W;
-      const y = (-lv.y * 0.5 + 0.5) * H;
-      out.push({ id, x, y, visible: lv.z < 1 && x > 8 && x + labelWidth(id) < W - 12 && y > H * 0.1 && y + 24 < H * 0.92 });
-    }
+  let occCache = [];
+  let occAt = -1e9;
+  function calloutAnchors() {
+    if (!active) return {};
+    root.updateMatrixWorld(true);
+    watch.root.updateMatrixWorld(true);
+    ch02G.updateMatrixWorld(true);
+    ch03G.updateMatrixWorld(true);
+    const out = {
+      '01': anchorAt(0.55, 0.62, 0.10, root),
+      '03': anchorAt(-0.34, 0.42, 0.18, root, enamel),
+      '04': anchorAt(0.22, -0.32, -0.28, watch.root, plateMesh),
+      '05': anchorAt(-0.42, 0.46, -0.30, watch.root),
+      '06': anchorAt(-0.14, -0.92, 0.12, watch.root, strapMesh),
+    };
+    const bp = billet.getWorldPosition(new THREE.Vector3());
+    bp.x += 0.34; bp.y += 0.22; bp.z += 0.24;
+    out['02'] = anchorAt(bp.x, bp.y, bp.z, null, billet, 0.05);
     return out;
+  }
+  function calloutOccluders() {
+    const now = performance.now();
+    if (now - occAt < 140) return occCache;
+    occAt = now;
+    const list = [];
+    const add = (obj) => {
+      if (!obj?.visible) return;
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        for (let n = o; n; n = n.parent) if (!n.visible) return;
+        list.push(o);
+      });
+    };
+    add(ch02G);
+    add(ch03G);
+    if (watch.root.visible) add(watch.root);
+    occCache = list;
+    return list;
   }
 
   const epilogueAge = (e) => {
@@ -527,7 +550,9 @@ export function createWorld(stage) {
     },
     // the router hands us the Showcase story's number on a route swap — ignore it
     setProgress() {},
-    projectLabels,
+    getCamera() { return camera; },
+    calloutAnchors,
+    calloutOccluders,
     update(time) {
       if (!active) return;
       const p = readP();

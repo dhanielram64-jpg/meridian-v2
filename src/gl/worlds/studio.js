@@ -156,7 +156,46 @@ export function createWorld(stage) {
   let shift = 0;
   let flyK = 0;
 
+  /* ---------- §28b hotspot focus: 450–550ms eased camera move to the part ---------- */
+  let focusId = null;
+  let focusSpot = null;
+  let focusFrom = 0;
+  let focusTo = 0;
+  let focusK = 0;
+  let focusT0 = 0;
+  const focusV = new THREE.Vector3();
+  const focusLook = new THREE.Vector3();
+  const focusLookTarget = new THREE.Vector3();
+  const focusPos = new THREE.Vector3();
+  const focusRight = new THREE.Vector3();
+  const focusUp = new THREE.Vector3();
+  const focusDir = new THREE.Vector3();
+  const basePos = new THREE.Vector3();
+  const baseLook = new THREE.Vector3();
+  const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+  function focusOn(id) {
+    const h = byId(currentId).hotspots.find((x) => x.id === id);
+    if (!h) return;
+    focusId = id;
+    focusSpot = h;
+    focusFrom = focusK;
+    focusTo = 1;
+    focusT0 = performance.now();
+    if (reduced) { focusK = 1; focusFrom = 1; }
+    idle = 0;
+  }
+  function blurSpot() {
+    if (!focusId && focusTo <= 0) return;
+    focusId = null;
+    focusFrom = focusK;
+    focusTo = 0;
+    focusT0 = performance.now();
+    if (reduced) { focusK = 0; focusFrom = 0; }
+  }
+
   function spin(dx, dy) {
+    if (focusId || focusTo > 0) blurSpot();
     yaw += dx;
     pitch = clamp(pitch + dy, -0.5, 0.5);
     vy = dx; vp = dy;
@@ -165,6 +204,9 @@ export function createWorld(stage) {
   function nudge(dx, dy) {
     spin(dx * 0.6, dy * 0.6);
     vy = 0; vp = 0;
+  }
+  function resetView() {
+    yaw = 0; pitch = 0; vy = 0; vp = 0; idle = 0;
   }
 
   function select(id, { instant = false } = {}) {
@@ -265,8 +307,29 @@ export function createWorld(stage) {
     // V2.20 fly-through envelope: orbit in / closer and settle back to the framed pose.
     const ang = 0.5 * flyK;
     const d2 = Math.max(3.6, dist * (1 - 0.34 * flyK));
-    camera.position.set(lx + Math.sin(ang) * d2, ly + 0.45 * flyK, Math.cos(ang) * d2);
-    camera.lookAt(lx, ly, 0);
+    basePos.set(lx + Math.sin(ang) * d2, ly + 0.45 * flyK, Math.cos(ang) * d2);
+    baseLook.set(lx, ly, 0);
+    camera.position.copy(basePos);
+    camera.lookAt(baseLook);
+
+    if (focusK > 0.001 && focusSpot) {
+      const m = models[currentId];
+      if (m) {
+        root.updateMatrixWorld(true);
+        focusV.set(focusSpot.pos[0], focusSpot.pos[1], focusSpot.pos[2]).applyMatrix4(m.root.matrixWorld);
+        focusDir.copy(basePos).sub(baseLook).normalize();
+        const fdist = basePos.distanceTo(baseLook) / 1.25;
+        const fw = fdist * TAN * aspect, fh = fdist * TAN;
+        focusRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+        focusUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+        const ftx = port ? 0 : -0.18, fty = port ? 0.24 : 0.02;
+        focusLookTarget.copy(focusV).addScaledVector(focusRight, -ftx * fw).addScaledVector(focusUp, -fty * fh);
+        focusPos.copy(focusLookTarget).addScaledVector(focusDir, fdist);
+        camera.position.lerpVectors(basePos, focusPos, focusK);
+        focusLook.copy(baseLook).lerp(focusLookTarget, focusK);
+        camera.lookAt(focusLook);
+      }
+    }
   }
 
   return {
@@ -289,9 +352,11 @@ export function createWorld(stage) {
       idle = 9;
       flyK = 0;
       vy = vp = 0;
+      focusId = null; focusSpot = null; focusFrom = 0; focusTo = 0; focusK = 0;
     },
     deactivate() {
       active = false;
+      focusId = null; focusSpot = null; focusFrom = 0; focusTo = 0; focusK = 0;
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
       shadow.visible = false;
       root.visible = false;
@@ -300,8 +365,11 @@ export function createWorld(stage) {
     },
     select,
     applyVariant,
+    focusSpot: focusOn,
+    blurSpot,
     spin,
     nudge,
+    resetView,
     snapshot,
     projectHotspots,
     setDrawer(open) { drawerOpen = open; idle = 0; },
@@ -311,9 +379,16 @@ export function createWorld(stage) {
       const aspect = camera.aspect || 1;
       const m = models[currentId];
 
+      if (!reduced && (focusTo > 0 || focusFrom > 0)) {
+        const k = clamp((performance.now() - focusT0) / 500);
+        focusK = focusFrom + (focusTo - focusFrom) * easeInOut(k);
+        if (k >= 1) { focusFrom = focusTo; focusK = focusTo; }
+      } else if (reduced) {
+        focusK = focusTo;
+      }
       if (!reduced) {
         idle += dt;
-        if (!drawerOpen && idle > 4) yaw += 0.12 * dt;
+        if (!drawerOpen && idle > 4 && !focusId && focusTo === 0) yaw += 0.12 * dt;
         yaw += vy;
         pitch = clamp(pitch + vp, -0.5, 0.5);
         vy *= 0.94; vp *= 0.94;

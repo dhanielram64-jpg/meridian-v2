@@ -5,6 +5,7 @@ import './styles/motion.css';
 import './styles/showcase.css';
 import './styles/studio.css';
 import './styles/atelier.css';
+import './styles/callouts.css';
 import { createScroll } from './core/scroll.js';
 import { createRouter } from './router.js';
 import { initHeader } from './ui/header.js';
@@ -22,6 +23,7 @@ initHeader();
 let glRef = null;
 const story = createShowcaseStory({
   scroll,
+  getWorld: () => (glRef?.activeKey === 'showcase' ? glRef.activeWorld : null),
   onProgress: (p) => {
     if (glRef?.activeKey !== 'wrist') glRef?.activeWorld?.setProgress?.(p);
     if (p > 0.95) glRef?.prefetch?.('wrist'); // lazy coda world, one model-view ahead (V2.19)
@@ -86,6 +88,7 @@ function swapCodaWorld(on) {
 }
 const coda = createCodaStory({
   scroll,
+  getWorld: () => (glRef?.activeKey === 'wrist' ? glRef.activeWorld : null),
   onActive: swapCodaWorld,
   onProgress: (c) => {
     if (glRef?.activeKey === 'wrist') glRef.activeWorld?.setProgress?.(c);

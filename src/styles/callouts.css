@@ -1,0 +1,74 @@
+/* §28b callout layer: mono labels + elbow SVG leaders (decorative, non-interactive) */
+.callout-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  overflow: clip;
+  pointer-events: none;
+}
+.callout-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.callout-line { pointer-events: none; }
+.callout-path {
+  fill: none;
+  stroke: var(--accent-text);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition: stroke-dashoffset 320ms var(--ease-out), opacity 160ms var(--ease-out);
+}
+.callout-dot {
+  fill: var(--accent-text);
+  opacity: 0;
+  transition: opacity 160ms var(--ease-out);
+}
+.callout-line.is-active .callout-path { opacity: 1; stroke-dashoffset: 0; }
+.callout-line.is-active .callout-dot { opacity: 1; }
+
+.callout {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  padding: 2px 6px;
+  background: color-mix(in srgb, var(--field) 78%, transparent);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  will-change: transform;
+  transition: opacity 180ms var(--ease-out), visibility 0s linear 180ms;
+}
+.callout.is-active {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 180ms var(--ease-out), visibility 0s;
+}
+.callout.is-hidden { opacity: 0; visibility: hidden; }
+.callout[data-side='left'] { border-right: 1px solid var(--accent); text-align: right; }
+.callout[data-side='right'] { border-left: 1px solid var(--accent); text-align: left; }
+
+@media (max-width: 900px), (orientation: portrait) {
+  .callout { font-size: 0.58rem; letter-spacing: 0.07em; padding: 2px 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .callout,
+  .callout-path,
+  .callout-dot { transition: none !important; }
+  .callout-line.is-active .callout-path { stroke-dashoffset: 0; }
+  .callout-layer.is-reduced .callout-path { stroke-dashoffset: 0; }
+}

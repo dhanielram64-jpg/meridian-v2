@@ -162,7 +162,54 @@ export function createWorld(stage) {
     applyCamera(reduced ? POSES[3] : cameraFor(v), camera.aspect || 1);
   }
 
+  // §28b exploded callout anchors: part world positions in the exploded beat
+  const crystalMesh = watch.root.getObjectByName('crystal');
+  const anchorV = new THREE.Vector3();
+  const camDirV = new THREE.Vector3();
+  let occCache = [];
+  let occAt = -1e9;
+  function anchorAt(x, y, z, frame, exclude, lift = 0.14) {
+    const v = new THREE.Vector3(x, y, z);
+    if (frame) v.applyMatrix4(frame.matrixWorld);
+    camDirV.copy(camera.position).sub(v);
+    if (camDirV.lengthSq() > 1e-6) v.addScaledVector(camDirV.normalize(), lift);
+    return { pos: v, exclude: exclude ? (Array.isArray(exclude) ? exclude : [exclude]) : [] };
+  }
+  function calloutAnchors() {
+    if (!active) return {};
+    g.updateMatrixWorld(true);
+    watch.root.updateMatrixWorld(true);
+    const out = {
+      'coda-case': anchorAt(0.72, 0.52, 0.05, caseG, caseG),
+      'coda-dial': anchorAt(-0.46, 0.38, 0.22, dialG, dialG),
+      'coda-cal': anchorAt(0.28, -0.24, -0.02, moveG, moveG),
+      'coda-crystal': anchorAt(0, 0.62, 0, crystalMesh || caseG, crystalMesh || caseG),
+    };
+    return out;
+  }
+  function calloutOccluders() {
+    const now = performance.now();
+    if (now - occAt < 140) return occCache;
+    occAt = now;
+    const list = [];
+    const add = (obj) => {
+      if (!obj?.visible) return;
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        for (let n = o; n; n = n.parent) if (!n.visible) return;
+        list.push(o);
+      });
+    };
+    add(watch.root);
+    add(wrist.root);
+    occCache = list;
+    return list;
+  }
+
   return {
+    getCamera() { return camera; },
+    calloutAnchors,
+    calloutOccluders,
     setProgress(v) { c = clamp(v); },
     activate() {
       active = true;

@@ -252,6 +252,66 @@ def main():
                     need(t.get('accentOn', 0) >= MC, f"{t.get('name')}: accentOn/accent contrast {t.get('accentOn')} < {MC}")
                     need(t.get('accentTextField', 0) >= MC, f"{t.get('name')}: accent-text/field contrast {t.get('accentTextField')} < {MC}")
                 need(not r.get('orange'), f"old neon orange remains in shipped/source: {r.get('orange')[:6]}")
+            elif g == 12:
+                at = r.get('atelier') or {}
+                for key in ('at02', 'at04'):
+                    st = at.get(key) or {}
+                    need(1 <= st.get('count', 0) <= 2, f"{key}: active callout count {st.get('count')}")
+                    need(at.get(key + 'Overlap', 0) <= VG, f"{key}: callout overlaps copy/HUD {at.get(key + 'Overlap')}% > {VG}%")
+                    need(at.get(key + 'Inside') is True, f"{key}: callout outside viewport")
+                    for l in (st.get('labels') or []):
+                        if l.get('on'):
+                            need(l.get('op', 0) > 0.8, f"{key}: callout opacity {l.get('op')}")
+                            need(l.get('pe') == 'none', f"{key}: callout captures pointer {l.get('pe')}")
+                need(at.get('at02Paths', 0) >= 1 and at.get('at04Paths', 0) >= 1,
+                     f"atelier leader path missing 02={at.get('at02Paths')} 04={at.get('at04Paths')}")
+                need((at.get('at03') or {}).get('count') == 0, f"atelier callout active in chapter 03: {(at.get('at03') or {}).get('count')}")
+                need(not at.get('atStudioLeak'), f"atelier callout leaked on /studio: {at.get('atStudioLeak')}")
+                need((r.get('contrast') or 0) >= MC, f"callout label contrast {r.get('contrast')} < {MC}")
+                c = r.get('coda') or {}
+                c0 = c.get('coda0') or {}
+                need(c0.get('count', 0) >= 1, f"coda beat0 callouts missing: {c0.get('count')}")
+                if c.get('mobile'):
+                    need(c0.get('count', 0) <= 2, f"coda mobile callouts {c0.get('count')} > 2")
+                else:
+                    need(c0.get('count', 0) == 4, f"coda desktop callouts {c0.get('count')} != 4")
+                need(c.get('paths', 0) >= 1, f"coda leader path missing: {c.get('paths')}")
+                need(c.get('coda0Overlap', 0) <= VG, f"coda callout overlaps copy/HUD/CTA {c.get('coda0Overlap')}% > {VG}%")
+                for key in ('coda1', 'codaBottom', 'codaTop', 'codaFinale', 'codaBack', 'rTop', 'rB1'):
+                    need((c.get(key) or {}).get('count') == 0, f"coda callout visible at {key}: {(c.get(key) or {}).get('count')}")
+                need(not c.get('codaStudioLeak'), f"coda callout leaked on /studio: {c.get('codaStudioLeak')}")
+                need(not c.get('codaAtelierLeak'), f"coda callout leaked on /atelier: {c.get('codaAtelierLeak')}")
+                rb0 = c.get('rB0') or {}
+                need(rb0.get('count', 0) >= 1, f"reduced coda beat0 callout missing: {rb0.get('count')}")
+                need(all(l.get('op', 0) > 0.8 for l in (rb0.get('labels') or []) if l.get('on')), "reduced coda callout opacity")
+                rlines = [l for l in (rb0.get('lines') or []) if l.get('active')]
+                need(any(l.get('len', 0) > 0 for l in rlines), "reduced coda leader path missing")
+                need(all(str(l.get('dash')).strip() in ('0px', '0') for l in rlines), "reduced coda leader still animating")
+                sc = r.get('showcase') or {}
+                for x in (sc.get('show') or []):
+                    need(x.get('count', 9) <= 1, f"showcase {x.get('id')}: callout count {x.get('count')} > 1")
+                    if x.get('count') == 1:
+                        need(x.get('overlap', 0) <= VG, f"showcase {x.get('id')}: callout overlaps copy/HUD/rail {x.get('overlap')}%")
+                        need(x.get('inside') is True, f"showcase {x.get('id')}: callout outside viewport")
+                        need(any(l.get('len', 0) > 0 for l in (x.get('lines') or [])), f"showcase {x.get('id')}: leader path missing")
+                        need(x.get('pointer') == 'none', f"showcase {x.get('id')}: callout captures pointer {x.get('pointer')}")
+                        need(x.get('opMin', 0) > 0.8, f"showcase {x.get('id')}: callout opacity {x.get('opMin')}")
+                    elif r['vp'] == 'd1440':
+                        need(False, f"showcase {x.get('id')}: no callout on desktop")
+                for z in (sc.get('zero') or []):
+                    need(z.get('count') == 0, f"showcase callout visible at {z.get('id')}: {z.get('count')}")
+                st = r.get('studio') or {}
+                fo = st.get('focus') or {}
+                need(fo.get('focus') == 'dial' and fo.get('isFocus') and fo.get('card') and fo.get('dragFocus'),
+                     f"studio focus state missing: {fo}")
+                need(st.get('diff', 0) > 0.5, f"studio focus canvas diff {st.get('diff')} <= 0.5")
+                esc = st.get('esc') or {}
+                need(esc.get('focus') is None and esc.get('card') is False, f"studio focus not cleared by Esc: {esc}")
+                tog = st.get('toggle') or {}
+                need(tog.get('focus') is None and tog.get('card') is False, f"studio focus not cleared by re-click: {tog}")
+                red = st.get('reduced') or {}
+                need((red.get('focus') or {}).get('focus') == 'dial', f"studio reduced focus state missing: {red.get('focus')}")
+                need(red.get('diff', 0) > 0.5, f"studio reduced focus canvas diff {red.get('diff')} <= 0.5")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

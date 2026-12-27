@@ -1,6 +1,7 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { applyTheme, lerpTheme } from '../core/theme.js';
 import { clamp, smoothstep } from '../core/motion.js';
+import { createCallouts } from '../ui/callouts.js';
 
 // V2.7/V2.8: Atelier chapters + the Fifty Years On epilogue share one scroll
 // timeline, expressed in page progress p (0..1), so the GL world reads the same number.
@@ -125,6 +126,7 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
   function update(p) {
     const st = atelierState(p);
     setChapter(st.id);
+    setCalloutChapter(st.id);
     setHud(st.id, st.p, clamp((st.p - 0.635) / (0.765 - 0.635)));
     setGhost(st.years);
     setTheme(st);
@@ -132,22 +134,26 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     onProgress?.(st.p, st);
   }
 
-  /* ---------- labels pinned to the watch (3D projection, only for the active chapter) ---------- */
-  const labelEls = new Map();
-  root?.querySelectorAll('.at-label').forEach((el) => labelEls.set(el.dataset.label, el));
-  let raf = 0;
-  function tickLabels() {
-    if (!enabled) return;
-    raf = requestAnimationFrame(tickLabels);
-    const list = getWorld?.()?.projectLabels?.();
-    if (!list) return;
-    for (const p of list) {
-      const el = labelEls.get(p.id);
-      if (!el) continue;
-      const on = p.visible && p.id === lastId;
-      el.style.visibility = on ? 'visible' : 'hidden';
-      if (on) el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
-    }
+  /* ---------- §28b callout layer: leader-line labels pinned to the active chapter's part ---------- */
+  const calloutItems = ['01', '02', '03', '04', '05', '06'].map((id) => ({ id, priority: 1 }));
+  let activeIds = new Set();
+  const callouts = createCallouts({
+    layer: root?.querySelector('#atelier-callouts'),
+    items: calloutItems,
+    getCamera: () => getWorld?.()?.getCamera?.() || null,
+    getAnchors: () => getWorld?.()?.calloutAnchors?.() || {},
+    getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    active: () => activeIds,
+    maxVisible: () => (lastId === '04' ? 2 : 1),
+    reduced: scroll.reduced,
+    safeRects: () => {
+      const act = root?.querySelector('.chapter.is-active');
+      return [act?.querySelector('.ch-text'), root?.querySelector('.hud--atelier'), root?.querySelector('.at-readout')];
+    },
+  });
+  function setCalloutChapter(id) {
+    activeIds = STAGES[id] ? new Set([id]) : new Set();
+    callouts.setActive(activeIds);
   }
 
   function enable() {
@@ -164,8 +170,7 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     });
     update(clamp(trigger.progress));
     requestAnimationFrame(() => ScrollTrigger.refresh());
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(tickLabels);
+    callouts.start();
   }
 
   function disable() {
@@ -173,8 +178,8 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     enabled = false;
     trigger?.kill();
     trigger = null;
-    cancelAnimationFrame(raf);
-    for (const el of labelEls.values()) el.style.visibility = 'hidden';
+    callouts.stop();
+    activeIds = new Set();
     html.classList.remove('is-fifty');
   }
 

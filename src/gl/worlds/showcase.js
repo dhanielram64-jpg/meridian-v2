@@ -351,7 +351,62 @@ export function createWorld(stage) {
   }
 
 
+  // §28b spec callout anchors: one part per detail chapter
+  let calloutTarget = null;
+  const CALL_LOCAL = {
+    'depth-2': [0.62, 0.68, 0.30],
+    'orbit-3': [0.10, -0.10, -0.36],
+    'split-3': [0.00, 0.30, -0.30],
+    'veil-3': [-0.46, -0.33, 0.14],
+  };
+  let occCache = [];
+  let occAt = -1e9;
+  function calloutAnchors() {
+    if (!active || !calloutTarget) return {};
+    const modelId = calloutTarget.split('-')[0];
+    const r = ensureModel(modelId);
+    r.m.root.updateMatrixWorld(true);
+    let pos;
+    let exclude = [];
+    if (calloutTarget === 'origin-3') {
+      const plate = r.m.root.getObjectByName('plate');
+      if (plate) {
+        pos = plate.getWorldPosition(new THREE.Vector3());
+        exclude = [plate];
+      }
+    }
+    if (!pos) {
+      const a = CALL_LOCAL[calloutTarget];
+      if (!a) return {};
+      pos = new THREE.Vector3(a[0], a[1], a[2]).applyMatrix4(r.m.root.matrixWorld);
+    }
+    const toCam = camera.position.clone().sub(pos);
+    if (toCam.lengthSq() > 1e-6) pos.addScaledVector(toCam.normalize(), 0.16);
+    return { [calloutTarget]: { pos, exclude } };
+  }
+  function calloutOccluders() {
+    const now = performance.now();
+    if (now - occAt < 140) return occCache;
+    occAt = now;
+    const list = [];
+    for (const id in models) {
+      const rootObj = models[id].m.root;
+      if (!rootObj.visible) continue;
+      rootObj.traverse((o) => {
+        if (!o.isMesh) return;
+        for (let n = o; n; n = n.parent) if (!n.visible) return;
+        list.push(o);
+      });
+    }
+    occCache = list;
+    return list;
+  }
+
   return {
+    getCamera() { return camera; },
+    setCalloutTarget(id) { calloutTarget = id; },
+    calloutAnchors,
+    calloutOccluders,
     setProgress(v) { p = clamp(v); },
     activate() {
       active = true;

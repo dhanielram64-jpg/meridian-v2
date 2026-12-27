@@ -1,10 +1,11 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { clamp } from '../core/motion.js';
+import { createCallouts } from '../ui/callouts.js';
 
 const STARTS = [0, 0.30, 0.60, 0.85];
 
 // V2.19 Coda driver: local progress c 0..1 over .coda — beats, readout, CTA, world swap.
-export function createCodaStory({ scroll, onActive, onProgress }) {
+export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
   const root = document.querySelector('[data-coda]');
   if (!root) return { enable() {}, disable() {}, progress: () => 0, isActive: () => false };
   const html = document.documentElement;
@@ -13,7 +14,39 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
   const hud = root.querySelector('.coda-hud');
   const cta = root.querySelector('.coda-cta');
   const reduced = scroll.reduced;
-  let trigger = null, enabled = false, act = false, c = 0;
+  const CODA_CALLOUTS = ['coda-case', 'coda-dial', 'coda-cal', 'coda-crystal'];
+  const calloutLayer = document.querySelector('#showcase-callouts');
+  let calloutIds = [];
+  const callouts = createCallouts({
+    layer: calloutLayer,
+    items: [
+      { id: 'coda-case', side: 'left', priority: 4 },
+      { id: 'coda-cal', side: 'left', priority: 3 },
+      { id: 'coda-dial', side: 'right', priority: 2 },
+      { id: 'coda-crystal', side: 'right', priority: 1 },
+    ],
+    getCamera: () => getWorld?.()?.getCamera?.() || null,
+    getAnchors: () => getWorld?.()?.calloutAnchors?.() || {},
+    getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    active: () => calloutIds,
+    maxVisible: () => (matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4),
+    safeRects: () => [
+      root.querySelector('.coda-beat.is-active .ch-text'),
+      hud,
+      cta,
+      document.querySelector('.site-head'),
+    ],
+    reduced,
+  });
+  CODA_CALLOUTS.forEach((id, i) => {
+    const el = calloutLayer?.querySelector(`[data-callout="${id}"]`);
+    if (el) el.style.transitionDelay = `${i * 55}ms`;
+  });
+  function setCodaCallouts(ids) {
+    calloutIds = ids;
+    callouts.setActive(ids);
+  }
+  let trigger = null, beat0Trigger = null, enabled = false, act = false, c = 0;
   let lastBeat = -1, lastRead = false, lastCta = false;
 
   function showBeat(i) {
@@ -30,6 +63,10 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
     let i = 0;
     for (let k = 0; k < 4; k++) if (v >= STARTS[k]) i = k;
     showBeat(i);
+    if (!reduced) {
+      const ids = i === 0 && v > 0.015 && v < 0.245 ? CODA_CALLOUTS : [];
+      if (ids.length !== calloutIds.length) setCodaCallouts(ids);
+    }
     const read = v >= 0.60, ct = v >= 0.92;
     if (read !== lastRead) { lastRead = read; hud.classList.toggle('is-on', read); }
     if (ct !== lastCta) {
@@ -44,6 +81,7 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
 
   function setActive(on) {
     const next = !!on;
+    if (!next) setCodaCallouts([]);
     html.classList.toggle('is-coda', next);
     hud.classList.toggle('is-hidden', !next);
     if (act === next) return;
@@ -55,6 +93,7 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
     if (enabled) return;
     enabled = true;
     if (reduced) {
+      callouts.start();
       beats.forEach((b) => { b.classList.add('is-active'); b.removeAttribute('aria-hidden'); });
       hud.classList.add('is-on');
       cta.classList.add('is-on');
@@ -64,10 +103,22 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
         end: 'bottom top',
         onToggle: (s) => setActive(!!s.isActive),
       });
+      const beat0 = root.querySelector('.coda-beat[data-beat="0"]');
+      if (beat0) {
+        beat0Trigger = ScrollTrigger.create({
+          trigger: beat0,
+          start: 'top bottom',
+          end: 'bottom top',
+          onToggle: (s) => setCodaCallouts(s.isActive ? CODA_CALLOUTS : []),
+        });
+        const br = beat0.getBoundingClientRect();
+        setCodaCallouts(br.bottom > 0 && br.top < innerHeight ? CODA_CALLOUTS : []);
+      }
       setActive(!!trigger.isActive);
       onProgress?.(1);
       return;
     }
+    callouts.start();
     trigger = ScrollTrigger.create({
       trigger: root,
       start: 'top top',
@@ -88,7 +139,10 @@ export function createCodaStory({ scroll, onActive, onProgress }) {
     enabled = false;
     trigger?.kill();
     trigger = null;
+    beat0Trigger?.kill();
+    beat0Trigger = null;
     setActive(false);
+    callouts.stop();
     hud.classList.remove('is-on');
     lastBeat = -1; lastRead = false; lastCta = false;
     beats.forEach((b) => b.classList.remove('is-active'));

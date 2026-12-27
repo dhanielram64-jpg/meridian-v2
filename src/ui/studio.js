@@ -76,6 +76,10 @@ export function initStudio({ getWorld, drawer, scroll }) {
       .join('');
     openSpot = null;
     cardEl.hidden = true;
+    delete view.dataset.focus;
+    view.classList.remove('is-focus');
+    dragEl.classList.remove('is-focus');
+    getWorld()?.blurSpot?.();
   }
 
   function showCard(id) {
@@ -84,11 +88,19 @@ export function initStudio({ getWorld, drawer, scroll }) {
     openSpot = id;
     cardEl.innerHTML = `<p class="studio-card-title">${h.label}</p><p class="studio-card-text">${h.text}</p>`;
     cardEl.hidden = false;
+    view.dataset.focus = id;
+    view.classList.add('is-focus');
+    dragEl.classList.add('is-focus');
+    getWorld()?.focusSpot?.(id);
   }
 
   function hideCard() {
     openSpot = null;
     cardEl.hidden = true;
+    delete view.dataset.focus;
+    view.classList.remove('is-focus');
+    dragEl.classList.remove('is-focus');
+    getWorld()?.blurSpot?.();
   }
 
   function syncWorld(instant = false) {
@@ -144,6 +156,7 @@ export function initStudio({ getWorld, drawer, scroll }) {
   /* ---------- 360 rotation: pointer drag + keyboard (V2.17) ---------- */
   let down = false, lx = 0, ly = 0, lastT = 0;
   dragEl.addEventListener('pointerdown', (e) => {
+    if (openSpot) hideCard();
     down = true;
     lx = e.clientX; ly = e.clientY; lastT = performance.now();
     dragEl.setPointerCapture(e.pointerId);
@@ -175,6 +188,9 @@ export function initStudio({ getWorld, drawer, scroll }) {
       w.nudge?.((dx * Math.PI) / 180, (dy * Math.PI) / 180);
     }
   });
+
+  // audit hook: reset the idle turntable to the default pose before full-UI shots
+  window.addEventListener('studio-reset', () => getWorld()?.resetView?.());
 
   /* ---------- hotspot projection loop (only while the studio is on screen) ---------- */
   let boundWorld = null;

@@ -4,11 +4,12 @@ import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START } f
 import { applyTheme, lerpTheme, THEMES } from '../core/theme.js';
 import { clamp, smoothstep } from '../core/motion.js';
 import { setSelected } from '../core/session.js';
+import { createCallouts } from '../ui/callouts.js';
 
 const pad3 = (n) => String(Math.round(n)).padStart(3, '0');
 
 // DOM-side director for the Showcase story: chapters, themes, HUD, rail, intertitle.
-export function createShowcaseStory({ scroll, onProgress }) {
+export function createShowcaseStory({ scroll, onProgress, getWorld }) {
   const root = document.querySelector('.view--showcase');
   const story = root?.querySelector('.story');
   const intertitle = root?.querySelector('.intertitle');
@@ -21,6 +22,38 @@ export function createShowcaseStory({ scroll, onProgress }) {
   const hudName = hud?.querySelector('[data-hud-name]');
   const hudReadout = hud?.querySelector('[data-hud-readout]');
   const html = document.documentElement;
+  const CALLOUT_IDS = new Set(['origin-3', 'depth-2', 'orbit-3', 'split-3', 'veil-3']);
+  let activeCallout = null;
+  let activeCalloutSet = new Set();
+  const callouts = createCallouts({
+    layer: document.querySelector('#showcase-callouts'),
+    items: [...CALLOUT_IDS].map((id) => ({ id, priority: 1 })),
+    getCamera: () => getWorld?.()?.getCamera?.() || null,
+    getAnchors: () => {
+      const w = getWorld?.();
+      if (w && activeCallout) w.setCalloutTarget?.(activeCallout);
+      return w?.calloutAnchors?.() || {};
+    },
+    getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    active: () => activeCalloutSet,
+    maxVisible: () => 1,
+    reduced: scroll.reduced,
+    safeRects: () => [
+      root?.querySelector('.chapter.is-active .ch-text'),
+      hud,
+      rail,
+      root?.querySelector('.intertitle'),
+      document.querySelector('.site-head'),
+    ],
+  });
+  function setCalloutChapter(chapterId) {
+    const id = CALLOUT_IDS.has(chapterId) ? chapterId : null;
+    if (id === activeCallout) return;
+    activeCallout = id;
+    activeCalloutSet = id ? new Set([id]) : new Set();
+    callouts.setActive(activeCalloutSet);
+    if (!id) getWorld?.()?.setCalloutTarget?.(null);
+  }
   let trigger = null;
   let enabled = false;
   let lastChapter = null;
@@ -166,6 +199,7 @@ export function createShowcaseStory({ scroll, onProgress }) {
     setThemeFor(p);
     setIntertitle(p);
     setHud(p, chapterId, modelIdx);
+    setCalloutChapter(chapterId);
     onProgress?.(p);
   }
 
@@ -227,6 +261,8 @@ export function createShowcaseStory({ scroll, onProgress }) {
     if (enabled) return;
     enabled = true;
     lastChapter = null; lastModel = -1; lastTheme = ''; lastIt = ''; lastReadout = '';
+    activeCallout = null; activeCalloutSet = new Set(); callouts.setActive([]);
+    callouts.start();
     trigger = ScrollTrigger.create({
       trigger: story,
       start: 'top top',
@@ -243,6 +279,9 @@ export function createShowcaseStory({ scroll, onProgress }) {
     enabled = false;
     trigger?.kill();
     trigger = null;
+    callouts.stop();
+    activeCallout = null; activeCalloutSet = new Set();
+    getWorld?.()?.setCalloutTarget?.(null);
   }
 
   return { enable, disable, scrollToModel, setProgress(p) { onProgress?.(clamp(p)); }, get progress() { return trigger ? clamp(trigger.progress) : 0; } };

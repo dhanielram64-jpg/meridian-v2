@@ -28,14 +28,14 @@ const ATELIER = [
   [0.02, 'at-hero'], [0.12, 'at-01'], [0.26, 'at-02'], [0.41, 'at-03'], [0.55, 'at-04'], [0.70, 'at-05'], [0.82, 'at-06'],
   [0.8925, 'at-e0'], [0.9079, 'at-e1'], [0.9238, 'at-e2'], [0.9396, 'at-e3'], [0.9554, 'at-e4'], [0.9692, 'at-e5'], [0.985, 'at-e6'],
 ];
-const FULL_UI = new Set(['intro', 'finale', 'coda-3', 'studio', 'at-02', 'at-03', 'at-05', 'at-e5']);
+const FULL_UI = new Set(['intro', 'finale', 'coda-0', 'coda-3', 'studio', 'at-02', 'at-03', 'at-04', 'at-05', 'at-e5', 'origin-3']);
 const RAIL_VPS = new Set(['p375', 'p412']);
 
-const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost{visibility:hidden !important}';
+const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost,.callout-layer{visibility:hidden !important}';
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
-const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.story--other{visibility:hidden !important}';
-const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint{visibility:hidden !important}';
+const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
+const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.callout-layer{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
   ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })
@@ -348,6 +348,8 @@ for (const [w, h, vp] of VPS) {
         };
       });
       const d = await docW(page);
+      await page.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
+      await page.waitForTimeout(80);
       await page.screenshot({ path: path.join(OUT, `${vp}-studio-full.jpg`), type: 'jpeg', quality: 82 });
       const cap = await shot(page, cdp, vp, 'studio', HIDE_ST, false);
       return { ...base, ...d, ...info, id: 'studio', section: 'studio', rect: null, file: `${vp}-studio-watch.jpg`, docW: info.sw, cliW: info.cw, hideOk: cap.hideOk, retried: cap.retried };
@@ -924,6 +926,229 @@ for (const [w, h, vp] of VPS) {
 
       emit({ vp, id: 'g10-coda-hud', section: 'gate', gate: 10, normal: { top, finale, coda, bottom, back }, reduced: { top: rTop, coda: rCoda }, studio, atelier, beats });
       console.log(vp, 'g10-coda-hud', JSON.stringify({ top: top.opacity, finale: finale.opacity, coda: coda.opacity, bottomCta: bottom.ctaOn, back: back.opacity, rTop: rTop.opacity, rCoda: rCoda.opacity, studio: studio.visible, atelier: atelier.visible, beatsMax: Math.max(...beats.map((b) => b.n)) }));
+    }
+
+    /* 12 — §28b callout layer (Atelier / Coda / Showcase) + Studio hotspot focus */
+    {
+      const calloutState = async (page, sel, prefix = '') => page.evaluate(({ sel, prefix }) => {
+        const layer = document.querySelector(sel);
+        if (!layer) return { labels: [], lines: [], count: 0, pointer: null };
+        const labels = [...layer.querySelectorAll('.callout')]
+          .filter((el) => !prefix || (el.dataset.callout || '').startsWith(prefix))
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            const cs = getComputedStyle(el);
+            const op = +cs.opacity;
+            const on = cs.visibility !== 'hidden' && cs.display !== 'none' && op > 0.05 && r.width > 0 && r.height > 0;
+            return { id: el.dataset.callout, op, vis: cs.visibility, pe: cs.pointerEvents, on,
+              rect: { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } };
+          });
+        const lines = [...layer.querySelectorAll('.callout-line')]
+          .filter((g) => !prefix || (g.dataset.calloutLine || '').startsWith(prefix))
+          .map((g) => {
+            const p = g.querySelector('.callout-path');
+            const cs = p ? getComputedStyle(p) : null;
+            let len = 0;
+            try { len = p ? p.getTotalLength() : 0; } catch {}
+            return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), op: cs ? +cs.opacity : 0, dash: cs ? cs.strokeDashoffset : null };
+          });
+        const pe = layer.querySelector('.callout') ? getComputedStyle(layer.querySelector('.callout')).pointerEvents : null;
+        return { labels, lines, count: labels.filter((x) => x.on).length, pointer: pe };
+      }, { sel, prefix });
+
+      const safeRects = async (page, sels) => page.evaluate((sels) => sels.map((s) => {
+        const el = document.querySelector(s);
+        if (!el) return null;
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05 || r.width < 2 || r.height < 2) return null;
+        return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
+      }).filter(Boolean), sels);
+
+      const overlapPct = (a, b) => {
+        const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+        const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+        if (w <= 0 || h <= 0 || a.w <= 0 || a.h <= 0) return 0;
+        return +(100 * w * h / (a.w * a.h)).toFixed(2);
+      };
+      const maxOverlap = (st, safe) => {
+        let m = 0;
+        for (const l of st.labels.filter((x) => x.on)) for (const q of safe) m = Math.max(m, overlapPct(l.rect, q));
+        return m;
+      };
+      const inside = (st) => st.labels.filter((x) => x.on).every((l) => l.rect.l >= 0 && l.rect.t >= 0 && l.rect.r <= w + 1 && l.rect.b <= h + 1);
+      const labelContrast = async (page) => page.evaluate(() => {
+        const el = document.querySelector('#showcase-callouts .callout, #atelier-callouts .callout');
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;color:var(--field)';
+        document.body.appendChild(probe);
+        const field = getComputedStyle(probe).color;
+        probe.remove();
+        const rgb = (s) => {
+          const c = (s || '').match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
+          if (c) return [c[1] * 255, c[2] * 255, c[3] * 255];
+          const m = (s || '').match(/[\d.]+/g) || [0, 0, 0]; return [+m[0], +m[1], +m[2]];
+        };
+        const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+        const a = lum(rgb(getComputedStyle(el || document.documentElement).color)), b = lum(rgb(field));
+        return +(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05))).toFixed(2);
+      });
+      const allVisible = async (page) => page.evaluate(() => [...document.querySelectorAll('.callout')].filter((el) => {
+        const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+        return cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.05 && r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight;
+      }).map((el) => el.dataset.callout));
+
+      /* Atelier: callout in 02 and 04, inactive elsewhere, clean on /studio */
+      const ga = await openPage('/atelier');
+      await ga.p.waitForTimeout(600);
+      const scrollAt = async (page, pt) => page.evaluate(({ pt, vh }) => {
+        const s = document.querySelector('[data-atelier-story]');
+        const top = s.getBoundingClientRect().top + scrollY;
+        window.scrollTo(0, Math.round(top + Math.max(0, s.getBoundingClientRect().height - vh) * pt));
+      }, { pt, vh: h });
+      await scrollAt(ga.p, 0.26);
+      await ga.p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '02', null, { timeout: 8000 }).catch(() => {});
+      await ga.p.waitForTimeout(900);
+      const at02 = await calloutState(ga.p, '#atelier-callouts');
+      const at02Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
+      await scrollAt(ga.p, 0.55);
+      await ga.p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '04', null, { timeout: 8000 }).catch(() => {});
+      await ga.p.waitForTimeout(900);
+      const at04 = await calloutState(ga.p, '#atelier-callouts');
+      const atContrast = await labelContrast(ga.p);
+      const at04Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
+      await scrollAt(ga.p, 0.41);
+      await ga.p.waitForTimeout(800);
+      const at03 = await calloutState(ga.p, '#atelier-callouts');
+      await navTo(ga.p, 'studio'); await waitRoute(ga.p, 'studio'); await ga.p.waitForTimeout(700);
+      const atStudioLeak = await allVisible(ga.p);
+      await ga.c.close();
+
+      /* Coda: exploded callouts at beat 0, gone everywhere else, reduced static */
+      const gc = await openPage('/');
+      const scrollCoda = async (page, f) => page.evaluate((f) => {
+        const c = document.querySelector('.coda');
+        const top = c.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
+        window.scrollTo(0, Math.round(top + rg * f));
+      }, f);
+      await scrollCoda(gc.p, 0.08); await gc.p.waitForTimeout(1300);
+      const coda0 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      const coda0Safe = await safeRects(gc.p, ['.coda-beat.is-active .ch-text', '.coda-hud', '.coda-cta']);
+      await scrollCoda(gc.p, 0.42); await gc.p.waitForTimeout(900);
+      const coda1 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await scrollCoda(gc.p, 1); await gc.p.waitForTimeout(900);
+      const codaBottom = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await gc.p.evaluate(() => window.scrollTo(0, 0)); await gc.p.waitForTimeout(900);
+      const codaTop = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await scrollStory(gc.p, 0.96); await gc.p.waitForTimeout(900);
+      const codaFinale = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await gc.p.evaluate(() => window.scrollTo(0, 0)); await gc.p.waitForTimeout(700);
+      const codaBack = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await navTo(gc.p, 'studio'); await waitRoute(gc.p, 'studio'); await gc.p.waitForTimeout(700);
+      const codaStudioLeak = await allVisible(gc.p);
+      await navTo(gc.p, 'atelier'); await waitRoute(gc.p, 'atelier'); await gc.p.waitForTimeout(700);
+      const codaAtelierLeak = await allVisible(gc.p);
+      await gc.c.close();
+
+      const gr = await openPage('/', { reduced: true });
+      await gr.p.waitForTimeout(700);
+      const rTop = await calloutState(gr.p, '#showcase-callouts', 'coda-');
+      await gr.p.evaluate(() => document.querySelector('.coda-beat[data-beat="0"]')?.scrollIntoView({ block: 'center' }));
+      await gr.p.waitForTimeout(1000);
+      const rB0 = await calloutState(gr.p, '#showcase-callouts', 'coda-');
+      await gr.p.evaluate(() => document.querySelector('.coda-beat[data-beat="1"]')?.scrollIntoView({ block: 'center' }));
+      await gr.p.waitForTimeout(900);
+      const rB1 = await calloutState(gr.p, '#showcase-callouts', 'coda-');
+      await gr.c.close();
+
+      /* Showcase: one spec callout in the five detail chapters, none elsewhere */
+      const gs = await openPage('/');
+      const SC_CALL = [['origin-3', 0.144], ['depth-2', 0.288], ['orbit-3', 0.514], ['split-3', 0.700], ['veil-3', 0.886]];
+      const scShow = [];
+      for (const [id, pt] of SC_CALL) {
+        await scrollStory(gs.p, pt);
+        await gs.p.waitForFunction((id) => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter === id, id, { timeout: 8000 }).catch(() => {});
+        await gs.p.waitForTimeout(950);
+        const st = await calloutState(gs.p, '#showcase-callouts', 'origin-');
+        // prefix filtering is awkward across ids; fetch whole layer and filter in node
+        const all = await calloutState(gs.p, '#showcase-callouts');
+        const own = { ...all, labels: all.labels.filter((l) => !(l.id || '').startsWith('coda-') && (l.id === id || !l.on)), };
+        const safe = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text', '.view--showcase .hud', '.view--showcase .rail']);
+        scShow.push({ id, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length,
+          active: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.id),
+          opMin: Math.min(...all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.op), 1),
+          overlap: maxOverlap({ labels: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')) }, safe),
+          lines: all.lines.filter((x) => x.active && !(x.id || '').startsWith('coda-')),
+          pointer: all.pointer, inside: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).every((l) => l.rect.l >= 0 && l.rect.t >= 0 && l.rect.r <= w + 1 && l.rect.b <= h + 1),
+          ownCount: own.count });
+      }
+      const scZero = [];
+      for (const [id, pt] of [['intro', 0.020], ['origin-1', 0.062], ['depth-3', 0.328], ['orbit-1', 0.434], ['split-2', 0.660], ['veil-1', 0.806], ['finale', 0.975]]) {
+        await scrollStory(gs.p, pt);
+        await gs.p.waitForFunction((id) => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter === id, id, { timeout: 8000 }).catch(() => {});
+        await gs.p.waitForTimeout(550);
+        const all = await calloutState(gs.p, '#showcase-callouts');
+        scZero.push({ id, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length });
+      }
+      await gs.c.close();
+
+      /* Studio: hotspot click focuses the camera + card, Esc/toggle restores, reduced instant */
+      const gst = await openPage('/studio');
+      await gst.p.waitForTimeout(2000);
+      const srect = await clipOf(gst.p, '[data-studio-drag]');
+      const sBase = srect ? await clipShot(gst.p, gst.cdp, srect) : null;
+      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 });
+      await gst.p.waitForTimeout(700);
+      const sOn = await gst.p.evaluate(() => {
+        const v = document.querySelector('.view--studio');
+        return { focus: v?.dataset.focus || null, isFocus: !!v?.classList.contains('is-focus'), card: !document.querySelector('[data-studio-card]')?.hidden,
+          dragFocus: !!document.querySelector('[data-studio-drag]')?.classList.contains('is-focus') };
+      });
+      const sFocusShot = srect ? await clipShot(gst.p, gst.cdp, srect) : null;
+      const sDiff = sBase && sFocusShot ? await imgDiff(gst.p, sBase, sFocusShot) : 0;
+      await gst.p.keyboard.press('Escape'); await gst.p.waitForTimeout(600);
+      const sEsc = await gst.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
+        card: !document.querySelector('[data-studio-card]')?.hidden }));
+      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 }); await gst.p.waitForTimeout(650);
+      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 }); await gst.p.waitForTimeout(500);
+      const sToggle = await gst.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
+        card: !document.querySelector('[data-studio-card]')?.hidden }));
+      await gst.c.close();
+
+      const gsr = await openPage('/studio', { reduced: true });
+      await gsr.p.waitForTimeout(900);
+      const rrect = await clipOf(gsr.p, '[data-studio-drag]');
+      const rBase = rrect ? await clipShot(gsr.p, gsr.cdp, rrect) : null;
+      const t0 = Date.now();
+      await gsr.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 });
+      await gsr.p.waitForTimeout(120);
+      const srOn = await gsr.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
+        card: !document.querySelector('[data-studio-card]')?.hidden }));
+      const rFocusShot = rrect ? await clipShot(gsr.p, gsr.cdp, rrect) : null;
+      const rDiff = rBase && rFocusShot ? await imgDiff(gsr.p, rBase, rFocusShot) : 0;
+      await gsr.c.close();
+
+      emit({
+        vp, id: 'g12-callouts', section: 'gate', gate: 12, contrast: atContrast,
+        atelier: { at02, at04, at03, atStudioLeak,
+          at02Overlap: maxOverlap(at02, at02Safe), at04Overlap: maxOverlap(at04, at04Safe),
+          at02Inside: inside(at02), at04Inside: inside(at04),
+          at02Paths: at02.lines.filter((x) => x.active).length, at04Paths: at04.lines.filter((x) => x.active).length },
+        coda: { coda0, coda0Overlap: maxOverlap(coda0, coda0Safe), coda0Inside: inside(coda0),
+          coda1, codaBottom, codaTop, codaFinale, codaBack, codaStudioLeak, codaAtelierLeak,
+          rTop, rB0, rB1, paths: coda0.lines.filter((x) => x.active).length,
+          mobile: w < 900 || h > w },
+        showcase: { show: scShow, zero: scZero, leak: [] },
+        studio: { srect: !!srect, focus: sOn, diff: sDiff, esc: sEsc, toggle: sToggle,
+          reduced: { focus: srOn, diff: rDiff, ms: Date.now() - t0 } },
+      });
+      console.log(vp, 'g12-callouts', JSON.stringify({
+        at02: at02.count, at04: at04.count, at03: at03.count, atLeak: atStudioLeak.length,
+        coda0: coda0.count, coda1: coda1.count, codaLeak: codaStudioLeak.length + codaAtelierLeak.length,
+        scCounts: scShow.map((x) => `${x.id}:${x.count}`), scZeroMax: Math.max(...scZero.map((x) => x.count)),
+        studioFocus: sOn.focus, sDiff: +(+sDiff).toFixed(1), rFocus: srOn.focus,
+      }));
     }
 
     /* P3 — tray localStorage sanitisation (desktop once) */

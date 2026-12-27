@@ -5,6 +5,7 @@ import { createWatch } from '../src/gl/watch.js';
 import { createMaterials } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
+import { CALLOUT_ITEMS, validateCalloutItems } from '../src/ui/callouts.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -122,3 +123,9 @@ wrist.root.traverse((o) => { if (o.isMesh) wm++; });
 assert.ok(wm < 40, `wrist too heavy: ${wm} meshes`);
 wrist.dispose();
 console.log('smoke ok');
+
+// §28b callout inventory (unique ids, non-empty text, anchor defined)
+for (const [group, list] of Object.entries(CALLOUT_ITEMS)) {
+  assert.ok(validateCalloutItems(list), `invalid ${group} callout items`);
+}
+console.log('callouts ok');
