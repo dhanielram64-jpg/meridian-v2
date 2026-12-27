@@ -65,6 +65,103 @@ html[data-route='studio'] .site-foot { display: none; }
   pointer-events: none;
 }
 
+/* ---------- V2.21 (§29) Experience Pack: live HUD, chronograph, Watchmaker's Loupe ---------- */
+.studio-hud {
+  position: absolute;
+  top: 14px;
+  left: var(--pad-x);
+  right: var(--pad-x);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+.studio-live {
+  margin: 0;
+  font-size: 0.6rem;
+  letter-spacing: 0.12em;
+  color: var(--fg-dim);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.studio-tool {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--field) 84%, transparent);
+  color: var(--ink);
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.studio-tool:hover { border-color: var(--accent); }
+.studio-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.studio-tool[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.studio-chrono {
+  position: absolute;
+  left: var(--pad-x);
+  bottom: 46px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.studio-chrono[hidden] { display: none; }
+.studio-chrono-readout {
+  margin: 0 4px 0 0;
+  min-width: 6ch;
+  font-size: 0.74rem;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.loupe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 208px;
+  height: 208px;
+  z-index: 30; /* above callouts (6), hotspots (12) and the side panel (13); below the tray (40) */
+  border-radius: 50%;
+  border: 1px solid var(--accent);
+  box-shadow: 0 16px 44px rgb(18 17 14 / 0.26), 0 0 0 6px rgb(239 234 224 / 0.5);
+  pointer-events: none;
+}
+.loupe[hidden] { display: none; }
+.loupe-lens { display: block; width: 100%; height: 100%; border-radius: 50%; background: #0b0a08; }
+.loupe-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 0.56rem;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.loupe-part {
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgb(18 17 14 / 0.72);
+  color: var(--paper);
+  font-size: 0.54rem;
+  letter-spacing: 0.14em;
+  white-space: nowrap;
+}
+.loupe-part:empty { display: none; }
+.studio-copy-status { margin: 2px 0 0; min-height: 1em; font-size: 0.6rem; letter-spacing: 0.1em; color: var(--fg-dim); }
+.studio-copy-status[data-state="ok"] { color: var(--accent); }
+
 .studio-side {
   position: fixed;
   right: var(--pad-x);
@@ -154,6 +251,22 @@ html[data-route='studio'] .site-foot { display: none; }
   text-underline-offset: 4px;
 }
 .studio-reset:hover { color: var(--accent-text); }
+.studio-cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.studio-copy {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: none;
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.studio-copy:hover { border-color: var(--accent); color: var(--accent-text); }
+.studio-copy:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.studio-cta .studio-reset { align-self: center; }
 
 /* hotspots: projected from the 3D scene each frame */
 .studio-hotspots { position: fixed; inset: 0; z-index: 12; pointer-events: none; }
@@ -377,6 +490,10 @@ html[data-route='studio'] .tray-studio-link { display: none; }
     bottom: 42svh;
   }
   .studio-viewer-hint { display: none; }
+  .studio-hud { top: 8px; }
+  .studio-live { font-size: 0.54rem; letter-spacing: 0.08em; }
+  .studio-chrono { bottom: 8px; left: 12px; }
+  .loupe { width: 156px; height: 156px; }
   .studio-panel {
     position: fixed;
     left: 0;

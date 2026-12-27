@@ -204,9 +204,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
     onProgress?.(p);
   }
 
-  function scrollToModel(i, { immediate = false } = {}) {
-    if (!story || !MODELS[i]) return;
-    const p = MODELS[i].start + 0.02;
+  function scrollToP(p, { immediate = false } = {}) {
     const top = story.offsetTop + p * (story.offsetHeight - window.innerHeight);
     if (immediate || scroll.reduced) {
       scroll.scrollTo(top, { immediate: true });
@@ -218,6 +216,21 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
       duration: 1.0,
       easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
     });
+  }
+
+  function scrollToModel(i, opts) {
+    if (!story || !MODELS[i]) return;
+    scrollToP(MODELS[i].start + 0.02, opts);
+  }
+
+  // §29 deep link: land on a single chapter (1..4) instead of the top of the model segment.
+  function scrollToChapter(modelId, ch = 1) {
+    const i = MODELS.findIndex((m) => m.id === modelId);
+    if (!story || i < 0) return false;
+    const n = clamp(Math.round(ch), 1, 4);
+    const [a, b] = chapterRange(i, n - 1);
+    scrollToP(n === 1 ? MODELS[i].start + 0.02 : (a + b) / 2, { immediate: true });
+    return true;
   }
 
   // keyboard clicks (detail 0) only: pointer taps are handled on rail pointerup because
@@ -285,5 +298,5 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
     getWorld?.()?.setCalloutTarget?.(null);
   }
 
-  return { enable, disable, scrollToModel, setProgress(p) { onProgress?.(clamp(p)); }, get progress() { return trigger ? clamp(trigger.progress) : 0; } };
+  return { enable, disable, scrollToModel, scrollToChapter, setProgress(p) { onProgress?.(clamp(p)); }, get progress() { return trigger ? clamp(trigger.progress) : 0; } };
 }

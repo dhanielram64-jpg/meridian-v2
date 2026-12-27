@@ -6,6 +6,7 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../models/var
 import { sampleCloud, createDissolve } from '../particles.js';
 import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+import { clockNow } from '../../core/horology.js';
 
 const TAN = Math.tan((15 * Math.PI) / 180);
 
@@ -285,7 +286,7 @@ export function createWorld(stage) {
     const id = MODELS[idx].id;
     const q = clamp((progress - INTRO_END) / (FINALE_START - INTRO_END));
     const st = {
-      watchSeconds: 36540 + 102 * q,
+      watchSeconds: clockNow() + 102 * q,
       explode: 0, reserve: 42 * q, strapT: 1, showStrap: true,
       time, reduced,
     };
@@ -467,7 +468,7 @@ export function createWorld(stage) {
         if (port) { camA.nt[0] = 0.08; camA.nt[1] = -0.35; }
         applyCamera(camA, aspect);
         const st = buildState(0, INTRO_END * 0.5, time);
-        st.watchSeconds = 36540;
+        st.watchSeconds = clockNow();
         models.origin.m.update(st);
       } else if (cls.kind === 'model') {
         const idx = cls.idx;

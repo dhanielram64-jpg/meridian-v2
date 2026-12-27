@@ -6,6 +6,7 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../models/var
 import { sampleCloud, createDissolve } from '../particles.js';
 import { byId, optionOf } from '../../config/models.js';
 import { clamp, prefersReducedMotion } from '../../core/motion.js';
+import { clockNow, moonPhase } from '../../core/horology.js';
 
 // V2.17 Studio world: one watch, 360° drag, live material swaps, model dissolve.
 const TAN = Math.tan((15 * Math.PI) / 180);
@@ -94,11 +95,14 @@ export function createWorld(stage) {
     return clouds[id];
   }
 
-  // variant state the showcase drives from scroll; the studio holds it still
+  // §29 live horology: Orbit follows the real lunar phase; Split follows the Studio chrono
+  // controller (src/ui/studio.js pushes { s, top, bottom } each frame it runs).
+  let chronoState = { s: 0, top: 0, bottom: 0 };
+  let loupeDraw = null;
   const EXTRA = {
     depth: () => ({ lume: 0.35, depthM: 92 }),
-    orbit: (t) => ({ stars: 1, moonT: 0.3 + ((t * 0.004) % 1) }),
-    split: (t) => ({ chrono: 14 + ((t * 6) % 60) }),
+    orbit: () => ({ stars: 1, moonT: moonPhase() }),
+    split: () => ({ chrono: chronoState.s, pushTop: chronoState.top, pushBottom: chronoState.bottom }),
   };
 
   /* ---------- variant materials (shared pool, one watch lives at a time) ---------- */
@@ -375,6 +379,15 @@ export function createWorld(stage) {
     projectHotspots,
     setDrawer(open) { drawerOpen = open; idle = 0; },
     fly(t) { flyK = clamp(t); },
+    setChrono(state) { chronoState = state; },
+    // §29 Watchmaker's Loupe: no second GL context — the lens copies this canvas right after
+    // the frame renders, with a temporary pixel-ratio boost so the 2.5× crop stays sharp.
+    setLoupe(fn) {
+      loupeDraw = fn;
+      const dpr = window.devicePixelRatio || 1;
+      renderer.setPixelRatio(fn ? Math.min(3, dpr * 1.5) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75));
+    },
+    afterRender() { loupeDraw?.(renderer); },
     update(time, dt) {
       if (!active) return;
       const aspect = camera.aspect || 1;
@@ -418,7 +431,7 @@ export function createWorld(stage) {
 
       const extra = EXTRA[currentId];
       m.update({
-        watchSeconds: 10 * 3600 + 9 * 60 + time * 8,
+        watchSeconds: clockNow(),
         explode: 0, reserve: 42, strapT: 1, showStrap: true, time, reduced,
         strapHex: m.root.userData.strapHex,
         ...(extra ? extra(time) : null),

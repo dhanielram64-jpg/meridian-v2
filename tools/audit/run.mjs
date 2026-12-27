@@ -31,11 +31,11 @@ const ATELIER = [
 const FULL_UI = new Set(['intro', 'finale', 'coda-0', 'coda-3', 'studio', 'at-02', 'at-03', 'at-04', 'at-05', 'at-e5', 'origin-3']);
 const RAIL_VPS = new Set(['p375', 'p412']);
 
-const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-fallback,.view--atelier,.view--lost,.callout-layer,.callout-layer *{visibility:hidden !important}';
+const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-hud,.studio-chrono,.loupe,.studio-fallback,.view--atelier,.view--lost,.callout-layer,.callout-layer *{visibility:hidden !important}';
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
-const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.callout-layer,.callout-layer *{visibility:hidden !important}';
+const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.studio-hud,.studio-chrono,.loupe,.callout-layer,.callout-layer *{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
   ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })
@@ -1313,6 +1313,277 @@ for (const [w, h, vp] of VPS) {
         scCounts: scShow.map((x) => `${x.id}:${x.count}`), scZeroMax: Math.max(...scZero.map((x) => x.count)),
         studioFocus: sOn.focus, sDiff: +(+sDiff).toFixed(1), rFocus: srOn.focus,
       }));
+    }
+
+    /* 13 — V2.21 (§29) live horology: local clock readout + Split chronograph */
+    {
+      const g = await openPage('/studio?clock=10:09:30');
+      await g.p.waitForTimeout(1400);
+      const live = await g.p.evaluate(() => {
+        const el = document.querySelector('[data-live-time]');
+        return {
+          text: (el?.textContent || '').trim(),
+          line: (el?.closest('.studio-live')?.textContent || '').replace(/\s+/g, ' ').trim(),
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        };
+      });
+      await g.c.close();
+
+      const s = await openPage('/studio?model=split&clock=10:09:30');
+      await s.p.waitForTimeout(1600);
+      const readout = () => s.p.evaluate(() => (document.querySelector('[data-chrono-readout]')?.textContent || '').trim());
+      const secs = (t) => {
+        const m = /^(\d+):(\d+)\.(\d)$/.exec((t || '').trim());
+        return m ? Number(m[1]) * 60 + Number(m[2]) + Number(m[3]) / 10 : NaN;
+      };
+      const ctrls = await s.p.evaluate(() => {
+        const q = (k) => {
+          const b = document.querySelector(`[data-chrono="${k}"]`);
+          if (!b) return null;
+          const r = b.getBoundingClientRect();
+          const cs = getComputedStyle(b);
+          return { w: Math.round(r.width), h: Math.round(r.height), vis: cs.display !== 'none' && cs.visibility !== 'hidden' && r.width > 0 };
+        };
+        const box = document.querySelector('[data-chrono-controls]');
+        return {
+          start: q('start'), stop: q('stop'), reset: q('reset'),
+          shown: !!box && !box.hidden && getComputedStyle(box).display !== 'none',
+          readout: document.querySelector('[data-chrono-readout]')?.textContent?.trim() || '',
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        };
+      });
+      await s.p.locator('[data-chrono="start"]').click();
+      await s.p.waitForTimeout(650);
+      const run1 = await readout();
+      await s.p.locator('[data-chrono="stop"]').click();
+      await s.p.waitForTimeout(400);
+      const stop1 = await readout();
+      await s.p.waitForTimeout(400);
+      const stop2 = await readout();
+      const frozen = Math.abs(secs(stop1) - secs(stop2)) < 0.05;
+      await s.p.locator('[data-chrono="reset"]').click();
+      await s.p.waitForTimeout(200);
+      const reset = await readout();
+      // keyboard: Enter starts, Space on Reset clears
+      await s.p.locator('[data-chrono="start"]').focus();
+      await s.p.keyboard.press('Enter');
+      await s.p.waitForTimeout(450);
+      const kbRun = await readout();
+      await s.p.locator('[data-chrono="reset"]').focus();
+      await s.p.keyboard.press('Space');
+      await s.p.waitForTimeout(200);
+      const kbReset = await readout();
+      if (vp === 'd1440') await s.p.screenshot({ path: path.join(OUT, `${vp}-studio-split-full.jpg`), type: 'jpeg', quality: 82 });
+      await s.c.close();
+
+      const o = await openPage('/studio?model=origin&clock=10:09:30');
+      await o.p.waitForTimeout(1400);
+      const origin = await o.p.evaluate(() => {
+        const box = document.querySelector('[data-chrono-controls]');
+        const b = document.querySelector('[data-chrono="start"]');
+        const cs = b ? getComputedStyle(b) : null;
+        const r = b ? b.getBoundingClientRect() : null;
+        return { hidden: !box || box.hidden || getComputedStyle(box).display === 'none', visibleBtn: !!b && cs.visibility !== 'hidden' && cs.display !== 'none' && r.width > 0 && r.height > 0 };
+      });
+      await o.c.close();
+
+      emit({ vp, id: 'g13-living', section: 'gate', gate: 13, live, split: { ctrls, run1, stop1, stop2, frozen, reset, kbRun, kbReset }, origin });
+      console.log(vp, 'g13-living', JSON.stringify({ live: live.text, run1, stop1, frozen, reset, kbRun, kbReset, originHidden: origin.hidden }));
+    }
+
+    /* 14 — V2.21 (§29) Watchmaker's Loupe */
+    {
+      const l = await openPage('/studio');
+      await l.p.waitForTimeout(1600);
+      await l.p.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
+      await l.p.waitForTimeout(200);
+      const spots = () => l.p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.studio-spot')].map((b) => {
+        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(b.style.transform || '');
+        return [b.dataset.spot, m ? [Number(m[1]), Number(m[2])] : [0, 0]];
+      })));
+      const moved = (a, b) => Object.keys(a).filter((k) => b[k] && Math.hypot(a[k][0] - b[k][0], a[k][1] - b[k][1]) > 1).length;
+      const lensState = () => l.p.evaluate(() => {
+        const view = document.querySelector('.view--studio');
+        const box = document.querySelector('.loupe');
+        const r = box?.getBoundingClientRect();
+        const vr = document.querySelector('[data-studio-drag]')?.getBoundingClientRect();
+        const btn = document.querySelector('[data-loupe-toggle]');
+        const m = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(box?.style.transform || '');
+        return {
+          attr: view?.dataset.loupe || null,
+          pressed: btn?.getAttribute('aria-pressed'),
+          hidden: box ? box.hidden || getComputedStyle(box).display === 'none' : true,
+          rect: r ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) } : null,
+          vrect: vr ? { l: Math.round(vr.left), t: Math.round(vr.top), r: Math.round(vr.right), b: Math.round(vr.bottom) } : null,
+          pos: m ? [Number(m[1]), Number(m[2])] : null,
+          hint: (document.querySelector('.studio-viewer-hint')?.textContent || '').trim(),
+          dragging: document.querySelector('[data-studio-drag]')?.classList.contains('is-dragging'),
+        };
+      });
+      const lensPix = () => l.p.evaluate(() => {
+        const cv = document.querySelector('.loupe-lens');
+        if (!cv) return null;
+        const g = cv.getContext('2d');
+        const d = g.getImageData(0, 0, cv.width, cv.height).data;
+        let lit = 0, sum = 0;
+        for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; if (v > 36) lit++; sum += v; }
+        return { lit, sum };
+      });
+      const vr = await l.p.evaluate(() => { const r = document.querySelector('[data-studio-drag]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), l: r.left, t: r.top, w: r.width, h: r.height }; });
+      const s0 = await spots();
+      await l.p.locator('[data-loupe-toggle]').click();
+      await l.p.waitForTimeout(500);
+      const on = await lensState();
+      const pix1 = await lensPix();
+      await l.p.mouse.move(vr.x - 40, vr.y - 20);
+      await l.p.waitForTimeout(400);
+      const pix2 = await lensPix();
+      const movedLens = await lensState();
+      // drag while open: the lens travels, the watch does not
+      const sBefore = await spots();
+      await l.p.mouse.move(vr.x, vr.y);
+      await l.p.mouse.down();
+      const midDrag = await lensState();
+      await l.p.mouse.move(vr.x + 120, vr.y + 40, { steps: 8 });
+      await l.p.waitForTimeout(200);
+      await l.p.mouse.up();
+      await l.p.waitForTimeout(200);
+      const afterDrag = await lensState();
+      const spotsAfterDrag = await spots();
+      if (w === 1440 || w === 375) await l.p.screenshot({ path: path.join(OUT, `${vp}-studio-loupe-full.jpg`), type: 'jpeg', quality: 82 });
+      // keyboard pan
+      const beforeKey = afterDrag.pos;
+      await l.p.keyboard.press('ArrowRight');
+      await l.p.keyboard.press('ArrowRight');
+      await l.p.waitForTimeout(150);
+      const afterKey = (await lensState()).pos;
+      // Esc closes and gives rotation back
+      await l.p.keyboard.press('Escape');
+      await l.p.waitForTimeout(300);
+      const off = await lensState();
+      await l.p.mouse.move(vr.x, vr.y);
+      await l.p.mouse.down();
+      await l.p.mouse.move(vr.x + 120, vr.y + 40, { steps: 8 });
+      await l.p.waitForTimeout(150);
+      await l.p.mouse.up();
+      await l.p.waitForTimeout(250);
+      const spotsAfterClose = await spots();
+      // tab change closes the loupe
+      await l.p.locator('[data-loupe-toggle]').click();
+      await l.p.waitForTimeout(300);
+      await l.p.locator('.studio-tab[data-model="depth"]').click();
+      await l.p.waitForTimeout(500);
+      const afterTab = await lensState();
+      // route change closes the loupe
+      await l.p.locator('[data-loupe-toggle]').click();
+      await l.p.waitForTimeout(250);
+      await navTo(l.p, 'atelier');
+      await waitRoute(l.p, 'atelier');
+      await l.p.waitForTimeout(900);
+      const afterRoute = await l.p.evaluate(() => ({ attr: document.querySelector('.view--studio')?.dataset.loupe || null, hidden: document.querySelector('.loupe')?.hidden ?? true }));
+      await l.c.close();
+
+      const lr = await openPage('/studio', { reduced: true });
+      await lr.p.waitForTimeout(1400);
+      await lr.p.locator('[data-loupe-toggle]').click();
+      await lr.p.waitForTimeout(400);
+      const reduced = await lr.p.evaluate(() => {
+        const box = document.querySelector('.loupe');
+        const cs = getComputedStyle(box);
+        return { attr: document.querySelector('.view--studio')?.dataset.loupe || null, hidden: box.hidden, transition: cs.transitionDuration, anim: cs.animationName };
+      });
+      await lr.c.close();
+
+      emit({
+        vp, id: 'g14-loupe', section: 'gate', gate: 14,
+        on, pix1, pix2, movedLens: movedLens.pos, midDragging: midDrag.dragging, afterDrag: afterDrag.pos,
+        dragSpots: moved(sBefore, spotsAfterDrag), dragLensStart: movedLens.pos,
+        beforeKey, afterKey, off, closeSpots: moved(spotsAfterDrag, spotsAfterClose),
+        afterTab, afterRoute, reduced,
+      });
+      console.log(vp, 'g14-loupe', JSON.stringify({ attr: on.attr, lit: pix1?.lit, sum1: pix1?.sum, sum2: pix2?.sum, dragSpots: moved(sBefore, spotsAfterDrag), closeSpots: moved(spotsAfterDrag, spotsAfterClose), key: [beforeKey, afterKey], off: off.attr, tab: afterTab.attr, route: afterRoute.attr, reduced: reduced.attr }));
+    }
+
+    /* 15 — V2.21 (§29) deep-linkable Studio state + Showcase deep links */
+    {
+      const q0 = 'model=orbit&case=rose&dial=green&strap=cognac';
+      const d = await openPage('/studio?' + q0);
+      await d.c.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+      await d.p.waitForTimeout(1600);
+      const orbitAccent = '#' + THEMES.orbit.accent.map((v) => v.toString(16).padStart(2, '0')).join('');
+      const state = () => d.p.evaluate(() => ({
+        tab: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null,
+        pressed: [...document.querySelectorAll('.studio-opt[aria-pressed="true"]')].map((b) => `${b.dataset.group}=${b.dataset.opt}`).sort(),
+        price: (document.querySelector('[data-studio-price]')?.textContent || '').trim(),
+        accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase(),
+        search: location.search,
+        sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+      }));
+      const deep = await state();
+      await d.p.evaluate(() => { window.__noReload = 1; });
+      await d.p.locator('.studio-opt[data-group="dial"][data-opt="midnight"]').click();
+      await d.p.waitForTimeout(400);
+      const changed = await d.p.evaluate(() => ({ search: location.search, kept: window.__noReload === 1 }));
+      await d.p.reload({ waitUntil: 'load' });
+      await waitGl(d.p);
+      await d.p.waitForTimeout(1400);
+      const reloaded = await state();
+      // Copy link
+      await d.p.locator('[data-copy-link]').click();
+      await d.p.waitForTimeout(350);
+      const copy = await d.p.evaluate(async () => {
+        let clip = null;
+        try { clip = await navigator.clipboard.readText(); } catch { clip = null; }
+        const btn = document.querySelector('[data-copy-link]');
+        const r = btn?.getBoundingClientRect();
+        return { status: (document.querySelector('[data-copy-status]')?.textContent || '').trim(), clip, btnH: Math.round(r?.height || 0), btnW: Math.round(r?.width || 0) };
+      });
+      await d.p.waitForTimeout(1800);
+      const copyReset = await d.p.evaluate(() => (document.querySelector('[data-copy-status]')?.textContent || '').trim());
+      // internal link from / to /studio?model=veil → not lost, back/forward restore
+      await navTo(d.p, 'showcase');
+      await waitRoute(d.p, 'showcase');
+      await d.p.waitForTimeout(900);
+      await d.p.evaluate(() => { const a = document.createElement('a'); a.id = '__deep'; a.href = '/studio?model=veil'; a.textContent = 'deep'; a.style.cssText = 'position:fixed;left:2px;top:2px;z-index:99'; document.body.appendChild(a); a.click(); });
+      await waitRoute(d.p, 'studio');
+      await d.p.waitForTimeout(1500);
+      const arrived = await state();
+      const routeKey = await d.p.evaluate(() => document.documentElement.dataset.route);
+      await d.p.goBack();
+      await waitRoute(d.p, 'showcase');
+      await d.p.waitForTimeout(700);
+      const back = await d.p.evaluate(() => document.documentElement.dataset.route);
+      await d.p.goForward();
+      await waitRoute(d.p, 'studio');
+      await d.p.waitForTimeout(1200);
+      const forward = await state();
+      await d.c.close();
+
+      const deepShow = async (path) => {
+        const g = await openPage(path);
+        await g.p.waitForTimeout(2600);
+        const info = await g.p.evaluate(() => ({
+          route: document.documentElement.dataset.route,
+          active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
+          hud: (() => { const el = document.querySelector('.coda-hud'); return !!el && el.classList.contains('is-hidden') && el.getAttribute('aria-hidden') === 'true' && getComputedStyle(el).opacity === '0'; })(),
+          ch: [...document.querySelectorAll('.view--showcase .chapter')].map((c) => c.dataset.chapter).slice(0, 14),
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        }));
+        return { g, info };
+      };
+      const s3 = await deepShow('/?model=split&ch=3');
+      if (vp === 'd1440') await s3.g.p.screenshot({ path: path.join(OUT, `${vp}-showcase-split-3-full.jpg`), type: 'jpeg', quality: 82 });
+      await s3.g.c.close();
+      const veil = await deepShow('/?model=veil');
+      await veil.g.c.close();
+      const bad = await deepShow('/?model=nope&ch=9');
+      await bad.g.c.close();
+
+      emit({
+        vp, id: 'g15-deeplinks', section: 'gate', gate: 15, deep, changed, reloaded, copy, copyReset,
+        arrived, routeKey, back, forward, split3: s3.info, veil: veil.info, bad: bad.info, orbitAccent,
+      });
+      console.log(vp, 'g15-deeplinks', JSON.stringify({ tab: deep.tab, pressed: deep.pressed, price: deep.price, accent: deep.accent, search: deep.search, changed: changed.search, reloaded: reloaded.pressed, copy: copy.status, clip: (copy.clip || '').slice(0, 90), split3: s3.info.active, veil: veil.info.active, badRoute: bad.info.route }));
     }
 
     /* P3 — tray localStorage sanitisation (desktop once) */

@@ -513,7 +513,7 @@
         </nav>
       </section>
 
-      <section class="view view--studio" data-view="studio" aria-labelledby="studio-title">
+      <section class="view view--studio" data-view="studio" data-loupe="off" aria-labelledby="studio-title">
         <div class="view-inner studio-inner">
           <div class="hero hero--studio" data-layout="left">
             <p class="kicker">THE STUDIO — 360° · MATERIALS · SPECS</p>
@@ -526,7 +526,22 @@
           </div>
           <div class="studio-viewer" tabindex="0" role="application"
             aria-label="3D watch viewer — drag or use the arrow keys to rotate" data-studio-drag>
-            <p class="mono studio-viewer-hint" aria-hidden="true">DRAG TO TURN · ARROW KEYS TO NUDGE</p>
+            <div class="studio-hud">
+              <p class="mono studio-live">LOCAL TIME · <span data-live-time>--:--:--</span> · 6 BEATS/S</p>
+              <button type="button" class="mono studio-tool" data-loupe-toggle aria-pressed="false">Loupe 2.5×</button>
+            </div>
+            <div class="studio-chrono" data-chrono-controls hidden>
+              <p class="mono studio-chrono-readout" data-chrono-readout aria-live="off">00:00.0</p>
+              <button type="button" class="mono studio-tool" data-chrono="start" aria-label="Start chronograph">Start</button>
+              <button type="button" class="mono studio-tool" data-chrono="stop" aria-label="Stop chronograph">Stop</button>
+              <button type="button" class="mono studio-tool" data-chrono="reset" aria-label="Reset chronograph">Reset</button>
+            </div>
+            <p class="mono studio-viewer-hint" aria-hidden="true" aria-live="polite">DRAG TO TURN · ARROW KEYS TO NUDGE</p>
+          </div>
+          <div class="loupe" hidden aria-hidden="true">
+            <canvas class="loupe-lens" width="420" height="420"></canvas>
+            <span class="mono loupe-tag">2.5×</span>
+            <span class="mono loupe-part" data-loupe-part></span>
           </div>
           <div class="studio-hotspots" data-studio-hotspots></div>
           <div class="studio-card" data-studio-card hidden></div>

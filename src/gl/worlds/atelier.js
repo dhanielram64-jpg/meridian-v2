@@ -3,6 +3,7 @@ import { createEnv } from '../env.js';
 import { createMaterials } from '../materials.js';
 import { createOrigin } from '../models/origin.js';
 import { clamp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+import { clockNow } from '../../core/horology.js';
 
 // V2.7/V2.8: The Bench. One Origin, assembled across six chapters, then aged
 // fifty years in the epilogue. The world reads its own scroll progress from the
@@ -155,7 +156,7 @@ export function createWorld(stage) {
   /* ---------- the watch ---------- */
   const watch = createOrigin(mats);
   root.add(watch.root);
-  watch.update({ watchSeconds: 36540, explode: 0, reserve: 42, strapT: 1, showStrap: true, time: 0, reduced: true });
+  watch.update({ watchSeconds: clockNow(), explode: 0, reserve: 42, strapT: 1, showStrap: true, time: 0, reduced: true });
 
   // sketch: edges of the case, crystal, dial and rehaut, captured at zero explode
   const wire = (() => {
@@ -650,7 +651,7 @@ export function createWorld(stage) {
 
       /* --- ageing: leather, steel, enamel, crystal, gilt --- */
       watch.update({
-        watchSeconds: 36540,
+        watchSeconds: clockNow(),
         explode,
         reserve: 42,
         strapT,

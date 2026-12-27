@@ -106,6 +106,7 @@ export function createGLRouter(canvas, opts = {}) {
     r.setRenderTarget(null);
     r.clear();
     r.render(stage.scene, stage.camera);
+    active?.afterRender?.(r); // §29 loupe copies the frame before the drawing buffer is cleared
     if (wipe.active) wipe.render(r);
   };
   gsap.ticker.add(frame);

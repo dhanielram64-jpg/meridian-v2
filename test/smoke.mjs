@@ -155,3 +155,50 @@ for (const [group, list] of Object.entries(CALLOUT_ITEMS)) {
   assert.equal(leaderCross('M 700 300 L 714 300 L 900 600', 'M 760 520 L 774 520 L 900 300'), true, 'crossing leaders missed');
 }
 console.log('callouts ok');
+
+// §29 experience pack: clock math + deep-link parsers (pure, no DOM)
+{
+  const H = await import('../src/core/horology.js');
+  const { STUDIO } = await import('../src/config/models.js');
+  // 21,600 vph => exactly 6 beat boundaries per second
+  const beats = new Set();
+  for (let i = 0; i < 6; i++) beats.add(H.beat6(10 + i / 6).toFixed(4));
+  assert.equal(beats.size, 6, 'beat6 must step 6×/s');
+  assert.equal(H.beat6(10.999), 10.833333333333334);
+  assert.equal(H.sweep6(125.99), 5.833333333333333, 'sweep6 wraps into the minute on 1/6 s');
+  // lunar phase: reference new moon, a real total eclipse (new) and a real full moon
+  assert.ok(H.moonPhase(new Date('2000-01-06T18:14:00Z')) < 0.01);
+  const near = (a, b) => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
+  assert.ok(near(H.moonPhase(new Date('2024-04-08T18:21:00Z')), 0) < 0.03, '2024-04-08 eclipse should be new');
+  assert.ok(near(H.moonPhase(new Date('2024-03-25T07:00:00Z')), 0.5) < 0.03, '2024-03-25 should be full');
+  assert.ok(H.moonPhase(new Date('2024-03-25T07:00:00Z')) >= 0 && H.moonPhase() <= 1);
+  // clock override: valid HH:MM:SS wins, junk falls back to the local clock, other params untouched
+  assert.equal(H.clockOverride('?model=split&clock=10:09:30', null), 36570);
+  assert.equal(H.clockOverride('?clock=10%3A09%3A30', null), 36570);
+  assert.ok(Math.abs(H.clockOverride('?clock=25:00:00', null) - H.localSeconds(new Date())) < 5, 'invalid clock falls back to local time');
+  const now = H.localSeconds(new Date());
+  assert.ok(Math.abs(H.clockOverride('?clock=nope', null) - now) < 5);
+  assert.equal(H.clockOverride('', { __MERIDIAN_CLOCK__: 60 }), 60);
+  assert.ok(Math.abs(H.clockOverride('?model=orbit', null) - now) < 5);
+  // studio share state round-trip + validation
+  for (const m of STUDIO) {
+    const v = {};
+    for (const g of m.groups) v[g.id] = g.options[g.options.length - 1].id;
+    const q = H.buildStudioQuery(m.id, v);
+    assert.ok(q.startsWith(`model=${m.id}&`), 'model must lead the query');
+    assert.ok(!/clock/.test(q), 'share link must never carry clock');
+    assert.deepEqual(H.parseStudioQuery('?' + q), { model: m.id, variant: v });
+  }
+  assert.equal(H.parseStudioQuery('?model=nope&case=rose'), null, 'unknown model is ignored');
+  assert.equal(H.parseStudioQuery('?case=rose&dial=green'), null, 'options without a model are ignored');
+  assert.deepEqual(H.parseStudioQuery('?model=orbit&case=gold&dial=green&zz=1&clock=10:09:30'), { model: 'orbit', variant: { dial: 'green' } });
+  assert.equal(H.buildStudioQuery('nope', {}), '');
+  assert.equal(H.buildStudioQuery('orbit', { case: 'nope' }), 'model=orbit', 'invalid option is not serialised');
+  // showcase deep link
+  assert.deepEqual(H.parseShowcaseQuery('?model=split&ch=3'), { model: 'split', ch: 3 });
+  assert.deepEqual(H.parseShowcaseQuery('?model=veil'), { model: 'veil', ch: 1 });
+  assert.deepEqual(H.parseShowcaseQuery('?model=veil&ch=9'), { model: 'veil', ch: 1 });
+  assert.equal(H.parseShowcaseQuery('?model=nope&ch=9'), null);
+  assert.equal(H.parseShowcaseQuery('?ch=3'), null);
+}
+console.log('horology ok');

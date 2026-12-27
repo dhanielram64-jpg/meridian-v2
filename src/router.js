@@ -72,10 +72,13 @@ export function createRouter({ scroll }) {
     window.dispatchEvent(new CustomEvent('meridian:route', { detail: { key } }));
   }
 
-  async function navigate(pathname, { push = true } = {}) {
+  // §29 query-safe: route identity is the pathname, the query rides along untouched.
+  async function navigate(to, { push = true } = {}) {
     if (busy) return;
-    const to = resolveRoute(pathname);
-    if (push && to === current && pathname === location.pathname) {
+    const url = new URL(to, location.origin);
+    const path = url.pathname + url.search;
+    const key = resolveRoute(url.pathname);
+    if (push && key === current && path === location.pathname + location.search) {
       scroll.scrollTo(0);
       return;
     }
@@ -86,7 +89,7 @@ export function createRouter({ scroll }) {
     const reduced = scroll.reduced;
     if (fromEl) fromEl.classList.add('is-leaving');
     scroll.stop();
-    const mode = !reduced && gl && from ? gl.modeFor(from, to) : null;
+    const mode = !reduced && gl && from ? gl.modeFor(from, key) : null;
     // V2.20 fly-through starts on the click (the camera is already moving at 120ms);
     // other transitions keep the 200ms DOM fade-out lead-in.
     if (!reduced && mode !== 'fly') {
@@ -101,27 +104,27 @@ export function createRouter({ scroll }) {
     const doSwap = () => {
       if (swapped) return;
       swapped = true;
-      swapTo(to, { push, path: pathname });
-      gl?.setWorld(to);
+      swapTo(key, { push, path });
+      gl?.setWorld(key);
     };
 
-    if (mode) await gl.play(mode, { from, to, swap: doSwap });
+    if (mode) await gl.play(mode, { from, to: key, swap: doSwap });
     else doSwap();
 
     // Reduced motion has no transition to wait for: focus the destination immediately.
     if (reduced) {
-      const h1 = viewOf(to).querySelector('h1');
+      const h1 = viewOf(key).querySelector('h1');
       h1?.focus?.({ preventScroll: true });
-      viewOf(to).classList.remove('is-entering');
+      viewOf(key).classList.remove('is-entering');
       scroll.start();
       html.classList.remove('is-transitioning');
       busy = false;
       return;
     }
     await nextFrame();
-    viewOf(to).classList.remove('is-entering');
+    viewOf(key).classList.remove('is-entering');
     await nextFrame();
-    const h1 = viewOf(to).querySelector('h1');
+    const h1 = viewOf(key).querySelector('h1');
     h1?.focus?.({ preventScroll: true });
     scroll.start();
     html.classList.remove('is-transitioning');
@@ -146,7 +149,15 @@ export function createRouter({ scroll }) {
     navigate(url.pathname + url.search);
   }
 
-  const onPop = () => navigate(location.pathname, { push: false });
+  // §29: a popstate that only changes the query (Studio model/variant) keeps the view and
+  // lets the visible route resync itself from location.search.
+  const onPop = () => {
+    if (resolveRoute(location.pathname) === current) {
+      window.dispatchEvent(new CustomEvent('meridian:url'));
+      return;
+    }
+    navigate(location.pathname + location.search, { push: false });
+  };
   document.addEventListener('click', onLinkClick);
   window.addEventListener('popstate', onPop);
 
@@ -167,7 +178,7 @@ export function createRouter({ scroll }) {
       setMeta(key);
       syncChrome(key);
       applyTheme(ROUTE_THEME[key]);
-      if (location.pathname !== '/' && key !== 'lost') history.replaceState({ key }, '', location.pathname);
+      if (location.pathname !== '/' && key !== 'lost') history.replaceState({ key }, '', location.pathname + location.search);
       window.dispatchEvent(new CustomEvent('meridian:route', { detail: { key } }));
     },
     destroy() {

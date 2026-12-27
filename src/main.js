@@ -16,6 +16,7 @@ import { createAtelierStory } from './story/atelier.js';
 import { initDrawer } from './ui/drawer.js';
 import { initStudio } from './ui/studio.js';
 import { subscribe, trayCount } from './ui/store.js';
+import { parseShowcaseQuery } from './core/horology.js';
 
 const html = document.documentElement;
 const scroll = createScroll();
@@ -37,6 +38,8 @@ const drawer = initDrawer({
   onOpen: () => {
     // V2.20 one modal at a time: index overlay yields to the tray
     if (html.classList.contains('index-open')) overlay.close({ restore: false });
+    studio?.closeLoupe?.(); // §29: overlays above the callout layer close the loupe
+
     html.classList.add('tray-open');
     glRef?.activeWorld?.setDrawer?.(true);
   },
@@ -103,6 +106,13 @@ const atelier = createAtelierStory({
 });
 let storyTimer = 0;
 let atelierTimer = 0;
+// §29: popstate inside the same route (query-only change) — deep links re-apply in place.
+window.addEventListener('meridian:url', () => {
+  if (document.body.dataset.view !== 'showcase') return;
+  const q = parseShowcaseQuery(location.search);
+  if (q) story.scrollToChapter(q.model, q.ch);
+});
+
 window.addEventListener('meridian:route', (e) => {
   const key = e.detail.key;
   const on = key === 'showcase';
@@ -111,6 +121,8 @@ window.addEventListener('meridian:route', (e) => {
   if (on) {
     storyTimer = setTimeout(() => {
       story.enable();
+      const deep = parseShowcaseQuery(location.search); // §29 /?model=orbit&ch=3
+      if (deep) story.scrollToChapter(deep.model, deep.ch);
       story.setProgress?.(story.progress);
       if (glRef?.activeKey !== 'wrist') glRef?.activeWorld?.setProgress?.(story.progress);
       coda.enable();

@@ -3,6 +3,7 @@ import { createMaterials } from '../materials.js';
 import { createOrigin } from '../models/origin.js';
 import { createWrist } from '../models/wrist.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+import { clockNow } from '../../core/horology.js';
 
 const TAN = Math.tan((15 * Math.PI) / 180);
 const BND = [0.30, 0.60, 0.85]; // beat boundaries
@@ -136,11 +137,7 @@ export function createWorld(stage) {
     const tilt = reduced ? 0 : 0.32 * smoothstep(0.85, 0.92, v) * (1 - 0.3 * smoothstep(0.94, 1, v));
     const sweepT = reduced ? 0 : smoothstep(0.85, 0.90, v) * (1 - smoothstep(0.95, 1, v));
 
-    if (!reduced) {
-      if (v >= 0.84 && runStart === null) runStart = time;
-      if (v < 0.84) runStart = null;
-    }
-    const watchSeconds = 36540 + (runStart !== null ? Math.max(0, time - runStart) : 0);
+    const watchSeconds = clockNow();
     watch.update({ watchSeconds, explode: 0, reserve: 42, strapT: 1, showStrap: false, skipExplode: true, time, reduced });
 
     // exploded view: dial and hands lift forward, movement and caseback fall back

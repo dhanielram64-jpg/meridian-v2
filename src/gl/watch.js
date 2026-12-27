@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { makeGear, makeHand, makeBridge, makeSpiral, makeRibbonGeometry } from './shapes.js';
+import { sweep6 } from '../core/horology.js';
 
 const TAU = Math.PI * 2;
 
@@ -454,7 +455,7 @@ export function createWatch(mats) {
     // hands
     hourHand.rotation.z = -((watchSeconds % 43200) / 43200) * TAU;
     minuteHand.rotation.z = -((watchSeconds % 3600) / 3600) * TAU;
-    const sub = Math.floor((watchSeconds % 60) * 6) / 6;
+    const sub = sweep6(watchSeconds); // §29: 21,600 vph = 6 beats / s
     subHand.rotation.z = -(sub / 60) * TAU;
 
     // crown winds with the reserve

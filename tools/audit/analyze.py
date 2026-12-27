@@ -178,6 +178,11 @@ def check_idle_lines_hidden(need, tag, st):
 VPS = ['p375', 'p412', 't768', 'l1024', 'l1280', 'd1440', 'd1920']
 
 
+def secs(t):
+    m = re.fullmatch(r'(\d+):(\d+)\.(\d)', (t or '').strip())
+    return int(m.group(1)) * 60 + int(m.group(2)) + int(m.group(3)) / 10 if m else -1.0
+
+
 def nums(s):
     return [float(x) for x in re.findall(r'-?[\d.]+', s or '')][:3] or [0.0, 0.0, 0.0]
 
@@ -504,6 +509,97 @@ def main():
                 red = st.get('reduced') or {}
                 need((red.get('focus') or {}).get('focus') == 'dial', f"studio reduced focus state missing: {red.get('focus')}")
                 need(red.get('diff', 0) > 0.5, f"studio reduced focus canvas diff {red.get('diff')} <= 0.5")
+            elif g == 13:
+                live = r.get('live') or {}
+                txt = (live.get('text') or '').strip()
+                need(re.fullmatch(r'\d\d:\d\d:\d\d', txt) is not None, f"live clock text {txt!r}")
+                need(txt in ('10:09:30', '10:09:31', '10:09:32'), f"live clock ignored ?clock=10:09:30 (got {txt})")
+                line = live.get('line') or ''
+                need('LOCAL TIME' in line and '6 BEATS/S' in line, f"live readout copy {line!r}")
+                need(live.get('sw', 0) <= live.get('cw', 1), f"live readout overflows {live.get('sw')}>{live.get('cw')}")
+                s = r.get('split') or {}
+                c = s.get('ctrls') or {}
+                need(c.get('shown') is True, "chronograph controls hidden on Split")
+                for k in ('start', 'stop', 'reset'):
+                    b = c.get(k) or {}
+                    need(b.get('vis') is True, f"chrono {k} not visible {b}")
+                    need(b.get('w', 0) >= 44 and b.get('h', 0) >= 44, f"chrono {k} target below 44px {b}")
+                need(c.get('sw', 0) <= c.get('cw', 1), f"split view overflows {c.get('sw')}>{c.get('cw')}")
+                need(secs(s.get('run1')) > 0.1, f"chrono readout did not advance: {s.get('run1')!r}")
+                need(s.get('frozen') is True, f"chrono kept running after Stop: {s.get('stop1')!r} -> {s.get('stop2')!r}")
+                need(s.get('reset') == '00:00.0', f"chrono Reset readout {s.get('reset')!r}")
+                need(secs(s.get('kbRun')) > 0.05, f"Enter did not start the chronograph {s.get('kbRun')!r}")
+                need(s.get('kbReset') == '00:00.0', f"Space did not reset the chronograph {s.get('kbReset')!r}")
+                o = r.get('origin') or {}
+                need(o.get('hidden') is True and o.get('visibleBtn') is False, f"chrono controls leaked onto Origin {o}")
+            elif g == 14:
+                on = r.get('on') or {}
+                need(on.get('attr') == 'on', f"data-loupe not 'on' after toggle ({on.get('attr')})")
+                need(on.get('pressed') == 'true', f"loupe toggle aria-pressed {on.get('pressed')}")
+                need(on.get('hidden') is False, "loupe lens stayed hidden")
+                rr, vr = on.get('rect') or {}, on.get('vrect') or {}
+                need(rr.get('w', 0) >= 140 and rr.get('h', 0) >= 140, f"loupe lens size {rr}")
+                need(vr and rr.get('l', 0) >= vr.get('l', 0) - 1 and rr.get('r', 0) <= vr.get('r', 0) + 1
+                     and rr.get('t', 0) >= vr.get('t', 0) - 1 and rr.get('b', 0) <= vr.get('b', 0) + 1,
+                     f"loupe lens outside the viewer {rr} vs {vr}")
+                need(on.get('hint') == 'MOVE LOUPE \u00b7 ESC TO CLOSE', f"loupe hint {on.get('hint')!r}")
+                p1, p2 = r.get('pix1') or {}, r.get('pix2') or {}
+                need(p1.get('lit', 0) > 500, f"loupe canvas is blank (lit={p1.get('lit')})")
+                need(p1.get('sum') != p2.get('sum'), "loupe canvas did not follow the pointer")
+                need(r.get('midDragging') is False, "viewer flagged is-dragging while the loupe was open")
+                need(r.get('dragSpots') == 0, f"watch rotated during a loupe drag ({r.get('dragSpots')} spots moved)")
+                need(r.get('afterDrag') != r.get('movedLens'), f"loupe lens did not follow the drag {r.get('movedLens')} -> {r.get('afterDrag')}")
+                bk, ak = r.get('beforeKey') or [0, 0], r.get('afterKey') or [0, 0]
+                need(ak[0] - bk[0] >= 30, f"arrow keys did not pan the lens {bk} -> {ak}")
+                off = r.get('off') or {}
+                need(off.get('attr') == 'off' and off.get('hidden') is True and off.get('pressed') == 'false',
+                     f"Esc did not close the loupe {off}")
+                need(off.get('hint') == 'DRAG TO TURN \u00b7 ARROW KEYS TO NUDGE', f"hint not restored {off.get('hint')!r}")
+                need(r.get('closeSpots', 0) > 0, "watch did not rotate again after closing the loupe")
+                need((r.get('afterTab') or {}).get('attr') == 'off', f"model tab change left the loupe open {r.get('afterTab')}")
+                ar = r.get('afterRoute') or {}
+                need(ar.get('attr') in (None, 'off') and ar.get('hidden') is True, f"route change left the loupe open {ar}")
+                rd = r.get('reduced') or {}
+                need(rd.get('attr') == 'on' and rd.get('hidden') is False, f"reduced-motion loupe did not open {rd}")
+                td = (rd.get('transition') or '0s').split(',')[0].strip()
+                need(td.endswith('s') and float(td[:-1]) <= 0.02, f"reduced-motion loupe still transitions ({rd.get('transition')})")
+            elif g == 15:
+                deep = r.get('deep') or {}
+                need(deep.get('tab') == 'orbit', f"deep link active tab {deep.get('tab')}")
+                need(set(deep.get('pressed') or []) == {'case=rose', 'dial=green', 'strap=cognac'},
+                     f"deep link option state {deep.get('pressed')}")
+                need('$4,050' in (deep.get('price') or ''), f"deep link price {deep.get('price')!r}")
+                need((deep.get('accent') or '').lower() == (r.get('orbitAccent') or '').lower(),
+                     f"Studio accent {deep.get('accent')} != orbit {r.get('orbitAccent')}")
+                need(deep.get('search') == '?model=orbit&case=rose&dial=green&strap=cognac',
+                     f"deep link query became {deep.get('search')!r}")
+                need(deep.get('sw', 0) <= deep.get('cw', 1), f"studio deep link overflows {deep.get('sw')}>{deep.get('cw')}")
+                chd = r.get('changed') or {}
+                need(chd.get('kept') is True and 'dial=midnight' in (chd.get('search') or ''),
+                     f"option change did not replaceState in place {chd}")
+                need('clock=' not in (chd.get('search') or ''), f"share URL leaked clock: {chd.get('search')!r}")
+                need('dial=midnight' in ((r.get('reloaded') or {}).get('pressed') or []),
+                     f"reload lost the Studio state {(r.get('reloaded') or {}).get('pressed')}")
+                cp = r.get('copy') or {}
+                need(cp.get('status') == 'Link copied', f"copy status {cp.get('status')!r}")
+                need(cp.get('btnH', 0) >= 44, f"copy button height {cp.get('btnH')} < 44")
+                clip = cp.get('clip') or ''
+                need('/studio?' in clip and 'model=orbit' in clip and 'dial=midnight' in clip and 'clock=' not in clip,
+                     f"clipboard url {clip!r}")
+                need(r.get('copyReset') == '', f"copy status did not reset: {r.get('copyReset')!r}")
+                need(r.get('routeKey') != 'lost', f"internal /studio link fell to {r.get('routeKey')}")
+                need((r.get('arrived') or {}).get('tab') == 'veil', f"internal deep link state {r.get('arrived')}")
+                need(r.get('back') == 'showcase', f"back landed on {r.get('back')}")
+                fw = r.get('forward') or {}
+                need(fw.get('tab') == 'veil' and fw.get('search') == '?model=veil', f"forward did not restore Studio {fw}")
+                s3 = r.get('split3') or {}
+                need('split-3' in (s3.get('active') or []), f"showcase deep link active={s3.get('active')}")
+                need(s3.get('hud') is True, f"coda hud leaked on showcase deep link ({s3.get('hud')})")
+                need(s3.get('sw', 0) <= s3.get('cw', 1), f"showcase deep link overflows {s3.get('sw')}>{s3.get('cw')}")
+                need('veil-1' in ((r.get('veil') or {}).get('active') or []), f"showcase veil deep link active={(r.get('veil') or {}).get('active')}")
+                bd = r.get('bad') or {}
+                need(bd.get('route') == 'showcase' and bd.get('sw', 0) <= bd.get('cw', 1),
+                     f"invalid showcase query broke the page {bd}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

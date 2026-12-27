@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createWatch } from '../watch.js';
 import { makeGear, makeHand } from '../shapes.js';
+import { sweep6 } from '../../core/horology.js';
 
 const TAU = Math.PI * 2;
 
@@ -469,7 +470,7 @@ export function createSplit(mats) {
 
   return wrap(base, 'split', texs, (st) => {
     const ch = st.chrono || 0;
-    sweep.rotation.z = -((ch % 60) / 60) * TAU;
+    sweep.rotation.z = -(sweep6(ch) / 60) * TAU; // §29: 6 beats / s like a 21,600 vph chrono
     h30.rotation.z = -(ch / 1800) * TAU;
     hSec.rotation.z = -(((st.watchSeconds || 0) % 60) / 60) * TAU;
     pushTop.position.y = 0.15 - 0.07 * (st.pushTop || 0);
