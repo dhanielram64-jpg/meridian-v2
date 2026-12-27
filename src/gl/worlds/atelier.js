@@ -212,11 +212,11 @@ export function createWorld(stage) {
   ch02G.visible = false;
   root.add(ch02G);
   const dieSideMat = mats.steelDark.clone();
-  dieSideMat.color.setHex(0x303536);
-  dieSideMat.metalness = 0.55;
-  dieSideMat.roughness = 0.55;
+  dieSideMat.color.setHex(0x3b4142);
+  dieSideMat.metalness = 0.5;
+  dieSideMat.roughness = 0.58;
   const dieTopMat = mats.steelDark.clone();
-  dieTopMat.color.setHex(0x5b6162);
+  dieTopMat.color.setHex(0x686e6f);
   dieTopMat.metalness = 0.6;
   dieTopMat.roughness = 0.5;
   const die = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.6, 2.4),
@@ -224,10 +224,10 @@ export function createWorld(stage) {
   die.position.set(0, -1.64, 0);
   ch02G.add(die);
   const blankMat = mats.steelBrushed.clone();
-  blankMat.color.setHex(0xe4e7e7);
-  blankMat.metalness = 0.55;
-  blankMat.roughness = 0.28;
-  blankMat.envMapIntensity = 1.15;
+  blankMat.color.setHex(0xdde1e2);
+  blankMat.metalness = 0.72;
+  blankMat.roughness = 0.24;
+  blankMat.envMapIntensity = 1.25;
   blankMat.side = THREE.DoubleSide;
   const blank = new THREE.Mesh(ring(0.68, 0.46, 0.30), blankMat);
   blank.position.set(0.62, -1.19, 0.48);
@@ -268,12 +268,25 @@ export function createWorld(stage) {
   const ram = new THREE.Mesh(chamferY(1.02, 0.82, 0.07), ramMat);
   ram.name = 'press-ram';
   ch02G.add(ram);
-  const shadow02 = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 3.0),
-    new THREE.MeshBasicMaterial({ map: blobTex(0.75), transparent: true, depthWrite: false }));
+  const shadow02 = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.4),
+    new THREE.MeshBasicMaterial({ map: blobTex(0.55), transparent: true, depthWrite: false }));
   shadow02.rotation.x = -Math.PI / 2;
-  shadow02.position.set(0, -1.945, 0);
+  shadow02.position.set(0, -1.945, 0.05);
   shadow02.visible = false;
   root.add(shadow02);
+  const aoMap = shadow02.material.map;
+  const ringAO = new THREE.Mesh(new THREE.PlaneGeometry(1.95, 1.95),
+    new THREE.MeshBasicMaterial({ map: aoMap, transparent: true, depthWrite: false, opacity: 0.55 }));
+  ringAO.rotation.x = -Math.PI / 2;
+  ringAO.position.set(0.62, -1.336, 0.48);
+  ringAO.visible = false;
+  ch02G.add(ringAO);
+  const billetAOMat = new THREE.MeshBasicMaterial({ map: aoMap, transparent: true, depthWrite: false, opacity: 0.4 });
+  const billetAO = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), billetAOMat);
+  billetAO.rotation.x = -Math.PI / 2;
+  billetAO.position.set(-0.25, -1.333, -0.35);
+  billetAO.visible = false;
+  ch02G.add(billetAO);
 
   /* --- 03: copper dial blank + wet enamel pool + kiln ring + applied indices --- */
   const ch03G = new THREE.Group();
@@ -564,7 +577,11 @@ export function createWorld(stage) {
         stampMat.opacity = billetMat.opacity;
         ram.position.set(-0.25, by + 0.46 * bh + 0.41 + 0.13, -0.35);
         blank.scale.set(1 + 0.02 * press, 1 - 0.08 * press, 1 + 0.02 * press);
-        blankMat.color.setHex(press > 0.5 ? 0xeceeee : 0xe4e7e7);
+        blankMat.color.setHex(press > 0.5 ? 0xe6e9ea : 0xdde1e2);
+        const gap = (by - 0.46 * bh) + 1.34;
+        billetAO.visible = ch02G.visible;
+        billetAOMat.opacity = 0.5 * (1 - smoothstep(0.0, 0.5, gap)) * billetMat.opacity;
+        ringAO.visible = ch02G.visible;
       }
 
       /* --- 03: enamel wet → bone across three firing pulses --- */

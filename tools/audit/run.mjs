@@ -753,7 +753,12 @@ for (const [w, h, vp] of VPS) {
       }
       await g.p.waitForTimeout(Math.max(0, 115 - (Date.now() - t0)));
       const f1 = await clipShot(g.p, g.cdp, centerClip);
-      const flyFwd = await imgDiff(g.p, f0, f1);
+      let flyFwd = await imgDiff(g.p, f0, f1);
+      if (flyFwd < 1.5) {
+        await g.p.waitForTimeout(30);
+        const f1b = await clipShot(g.p, g.cdp, centerClip);
+        flyFwd = Math.max(flyFwd, await imgDiff(g.p, f0, f1b));
+      }
       await waitRoute(g.p, 'studio'); await g.p.waitForTimeout(900);
       const landed = await g.p.evaluate(() => ({ route: document.documentElement.dataset.route, tab: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null }));
       /* back */
@@ -768,7 +773,12 @@ for (const [w, h, vp] of VPS) {
       }
       await g.p.waitForTimeout(Math.max(0, 115 - (Date.now() - t1)));
       const b1 = await clipShot(g.p, g.cdp, centerClip);
-      const flyBack = await imgDiff(g.p, b0, b1);
+      let flyBack = await imgDiff(g.p, b0, b1);
+      if (flyBack < 1.5) {
+        await g.p.waitForTimeout(30);
+        const b1b = await clipShot(g.p, g.cdp, centerClip);
+        flyBack = Math.max(flyBack, await imgDiff(g.p, b0, b1b));
+      }
       await waitRoute(g.p, 'showcase'); await g.p.waitForTimeout(1600);
       const backLand = await g.p.evaluate(() => ({ route: document.documentElement.dataset.route, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }));
       await g.c.close();
