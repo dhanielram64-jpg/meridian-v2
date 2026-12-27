@@ -61,6 +61,73 @@ def check_callout_geometry(need, tag, st, min_len, gap_copy=None):
         need(ln.get('len', 0) >= min_len, f"{tag}: leader for {cid} is a stub: {ln.get('len')}px < {min_len}px")
         need(ln.get('segs', 0) >= 2, f"{tag}: leader for {cid} has {ln.get('segs')} segments (<2)")
     return labs
+def _o(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def poly_cross(a, b):
+    """True when two leader polylines cross each other."""
+    for i in range(len(a) - 1):
+        for j in range(len(b) - 1):
+            d1, d2 = _o(b[j], b[j + 1], a[i]), _o(b[j], b[j + 1], a[i + 1])
+            d3, d4 = _o(a[i], a[i + 1], b[j]), _o(a[i], a[i + 1], b[j + 1])
+            if d1 * d2 < 0 and d3 * d4 < 0:
+                return True
+    return False
+
+
+def check_coda_leaders(need, st, dbg, mobile):
+    """§28b ronde 2: the label sits on its anchor's side, the leader stays short, no leader
+    crosses another leader or another watch part, and idle leaders are really hidden."""
+    labs = [l for l in (st.get('labels') or []) if l.get('on')]
+    lines = {x.get('id'): x for x in (st.get('lines') or [])}
+    ids = [l['id'] for l in labs]
+    rect = {l['id']: l.get('rect') or {} for l in labs}
+    cx = {}
+    for i in ids:
+        d = dbg.get(i) or {}
+        need(d.get('cx') is not None, f"coda beat0: anchor centre for {i} missing")
+        cx[i] = d.get('cx')
+    if not mobile and ids and all(cx.get(i) is not None for i in ids):
+        xs = [cx[i] for i in ids]
+        mid = (min(xs) + max(xs)) / 2
+        for i in ids:
+            L = rect[i]
+            lc = (L.get('l', 0) + L.get('r', 0)) / 2
+            need((lc < mid) if cx[i] < mid else (lc > mid),
+                 f"coda beat0: {i} label centre {lc:.0f} is on the wrong side of the anchor split {mid:.0f} (anchor {cx[i]:.1f})")
+    for i in ids:
+        ln = lines.get(i) or {}
+        lim = 140 if mobile else 220
+        need(ln.get('len', 1e9) <= lim, f"coda beat0: leader for {i} {ln.get('len')}px > {lim}px")
+        pts = ln.get('pts') or []
+        need(len(pts) >= 3, f"coda beat0: leader for {i} has no sampled path")
+        for j in ids:
+            if j == i:
+                continue
+            q = (dbg.get(j) or {}).get('part')
+            if not q:
+                continue
+            need(not any(q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2 for x, y in pts),
+                 f"coda beat0: leader for {i} cuts through part {j}")
+    for i in range(len(ids)):
+        for j in range(i + 1, len(ids)):
+            a, b = lines.get(ids[i]) or {}, lines.get(ids[j]) or {}
+            need(not poly_cross(a.get('pts') or [], b.get('pts') or []),
+                 f"coda beat0: leaders {ids[i]} / {ids[j]} cross")
+
+
+def check_idle_lines_hidden(need, tag, st):
+    """§28b ronde 2: an inactive leader is hidden instantly (visibility/display none), not just opacity 0."""
+    lines = [x for x in (st.get('lines') or [])]
+    need(bool(lines), f"{tag}: no leader elements in the layer")
+    for x in lines:
+        if x.get('active'):
+            continue
+        need(x.get('vis') == 'hidden' or x.get('disp') == 'none' or x.get('gvis') == 'hidden' or x.get('gdisp') == 'none',
+             f"{tag}: leader {x.get('id')} still visible while idle (vis={x.get('vis')} disp={x.get('disp')})")
+
+
 VPS = ['p375', 'p412', 't768', 'l1024', 'l1280', 'd1440', 'd1920']
 
 
@@ -340,6 +407,8 @@ def main():
                 need(c.get('paths', 0) >= 1, f"coda leader path missing: {c.get('paths')}")
                 need(c.get('coda0Overlap', 0) <= VG, f"coda callout overlaps copy/HUD/CTA {c.get('coda0Overlap')}% > {VG}%")
                 labs0 = check_callout_geometry(need, 'coda beat0', c0, need_len)
+                check_coda_leaders(need, c0, c.get('coda0Dbg') or {}, bool(c.get('mobile')))
+                check_idle_lines_hidden(need, 'coda beat0', c0)
                 vis0 = [l for l in labs0 if l.get('op', 0) > 0.8 and l.get('inVp') and l.get('hit')]
                 need_vis0 = 2 if c.get('mobile') else 4
                 need(len(vis0) == need_vis0,
@@ -348,6 +417,8 @@ def main():
                     need((c.get(key) or {}).get('count') == 0, f"coda callout visible at {key}: {(c.get(key) or {}).get('count')}")
                 need(not c.get('codaStudioLeak'), f"coda callout leaked on /studio: {c.get('codaStudioLeak')}")
                 need(not c.get('codaAtelierLeak'), f"coda callout leaked on /atelier: {c.get('codaAtelierLeak')}")
+                for key in ('coda1', 'coda2', 'coda3', 'codaBottom', 'codaTop', 'codaFinale', 'codaBack', 'rTop', 'rB1'):
+                    check_idle_lines_hidden(need, f"coda {key}", c.get(key) or {})
                 rb0 = c.get('rB0') or {}
                 need(rb0.get('count', 0) >= 1, f"reduced coda beat0 callout missing: {rb0.get('count')}")
                 need(all(l.get('op', 0) > 0.8 for l in (rb0.get('labels') or []) if l.get('on')), "reduced coda callout opacity")

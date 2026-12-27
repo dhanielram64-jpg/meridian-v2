@@ -14,7 +14,8 @@
   overflow: visible;
   pointer-events: none;
 }
-.callout-line { pointer-events: none; }
+.callout-line { pointer-events: none; visibility: hidden; }
+.callout-line.is-active { visibility: visible; }
 .callout-path {
   fill: none;
   stroke: var(--accent-text);

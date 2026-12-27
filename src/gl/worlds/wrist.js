@@ -168,12 +168,22 @@ export function createWorld(stage) {
   const camDirV = new THREE.Vector3();
   let occCache = [];
   let occAt = -1e9;
+  const partBox = new THREE.Box3(), partV = new THREE.Vector3();
   function anchorAt(x, y, z, frame, exclude, lift = 0.14) {
     const v = new THREE.Vector3(x, y, z);
     if (frame) v.applyMatrix4(frame.matrixWorld);
     camDirV.copy(camera.position).sub(v);
     if (camDirV.lengthSq() > 1e-6) v.addScaledVector(camDirV.normalize(), lift);
-    return { pos: v, exclude: exclude ? (Array.isArray(exclude) ? exclude : [exclude]) : [] };
+    // §28b: world box of the part itself, so the leader can start on its screen edge
+    partBox.makeEmpty();
+    frame?.traverse?.((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      for (let n = o; n; n = n.parent) if (!n.visible) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) partBox.expandByPoint(partV.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld));
+    });
+    return { pos: v, box: partBox.isEmpty() ? null : partBox.clone(), exclude: exclude ? (Array.isArray(exclude) ? exclude : [exclude]) : [] };
   }
   function calloutAnchors() {
     if (!active) return {};

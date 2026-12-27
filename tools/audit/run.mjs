@@ -249,6 +249,13 @@ for (const [w, h, vp] of VPS) {
           return on >= need && ln >= need;
         }, null, { timeout: 6000 }).catch(() => {});
         await page.waitForTimeout(350);
+      } else {
+        // §28b: no stale beat-0 leader may linger in the shot — wait for hidden lines
+        await page.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout-line')]
+          .filter((g) => g.dataset.calloutLine.startsWith('coda-'))
+          .every((g) => { const c = getComputedStyle(g); return c.visibility === 'hidden' || c.display === 'none'; }),
+          null, { timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(200);
       }
       const info = await page.evaluate(() => {
         const beat = document.querySelector('.coda-beat.is-active');
@@ -1002,7 +1009,14 @@ for (const [w, h, vp] of VPS) {
             let len = 0;
             try { len = p ? p.getTotalLength() : 0; } catch {}
             const segs = ((p && p.getAttribute('d')) || '').match(/[LQC]/g)?.length || 0;
-            return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), segs, op: cs ? +cs.opacity : 0, dash: cs ? cs.strokeDashoffset : null };
+            // §28b: sampled polyline for the leader-vs-leader / leader-vs-silhouette geometry checks
+            const pts = [];
+            try {
+              if (p && len > 0) for (let i = 0; i <= 32; i++) { const q = p.getPointAtLength(len * i / 32); pts.push([+q.x.toFixed(1), +q.y.toFixed(1)]); }
+            } catch {}
+            const gs = getComputedStyle(g);
+            return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), segs, op: cs ? +cs.opacity : 0,
+              dash: cs ? cs.strokeDashoffset : null, vis: cs ? cs.visibility : null, disp: cs ? cs.display : null, gvis: gs.visibility, gdisp: gs.display, pts };
           });
         const pe = layer.querySelector('.callout') ? getComputedStyle(layer.querySelector('.callout')).pointerEvents : null;
         return { labels, lines, count: labels.filter((x) => x.on).length, pointer: pe, dbg: layer.__dbg || null, silAll: layer.__silAll || null };
@@ -1117,6 +1131,10 @@ for (const [w, h, vp] of VPS) {
         .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 6000 }).catch(() => {});
       await scrollCoda(gc.p, 0.42); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const coda1 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await scrollCoda(gc.p, 0.72); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
+      const coda2 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
+      await scrollCoda(gc.p, 0.93); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
+      const coda3 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
       await scrollCoda(gc.p, 1); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const codaBottom = await calloutState(gc.p, '#showcase-callouts', 'coda-');
       await gc.p.evaluate(() => window.scrollTo(0, 0)); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
@@ -1247,7 +1265,7 @@ for (const [w, h, vp] of VPS) {
           at02Paths: at02.lines.filter((x) => x.active).length, at04Paths: at04.lines.filter((x) => x.active).length,
           at03Paths: at03.lines.filter((x) => x.active).length },
         coda: { coda0, coda0Dbg: coda0.dbg || null, coda0Overlap: maxOverlap(coda0, coda0Safe), coda0Inside: inside(coda0),
-          coda1, codaBottom, codaTop, codaFinale, codaBack, codaStudioLeak, codaAtelierLeak,
+          coda1, coda2, coda3, codaBottom, codaTop, codaFinale, codaBack, codaStudioLeak, codaAtelierLeak,
           rTop, rB0, rB1, paths: coda0.lines.filter((x) => x.active).length,
           mobile: w < 900 || h > w },
         showcase: { show: scShow, zero: scZero, leak: [] },

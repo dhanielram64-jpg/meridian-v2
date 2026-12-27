@@ -67,12 +67,17 @@ export function overlapArea(a, b) {
 
 // Pure: candidate label slots. Labels park OUTSIDE the projected watch silhouette (S),
 // never on top of it: preferred side → opposite side → below → above.
-export function calloutSlots({ ax, ay, w, h, side, S, W, H, pad = 12, top = 60, margin = 18, minLead = 48, step = 18 }) {
+export function calloutSlots({ ax, ay, w, h, side, S, W, H, pad = 12, top = 60, margin = 18, minLead = 48, step = 18, pushOut = false }) {
   const pref = side === 'left' || side === 'right' ? side : (ax > W * 0.5 ? 'left' : 'right');
   const out = [];
   for (const dir of [pref, pref === 'left' ? 'right' : 'left']) {
-    const raw = S ? (dir === 'left' ? S.l - margin - w : S.r + margin)
+    let raw = S ? (dir === 'left' ? S.l - margin - w : S.r + margin)
       : (dir === 'left' ? ax - minLead - w : ax + minLead);
+    // §28b: with the dot on the part's own edge the margin band can be shorter than minLead —
+    // push the label further out instead of dropping it
+    if (pushOut && S) {
+      raw = dir === 'left' ? Math.min(raw, ax - minLead - w) : Math.max(raw, ax + minLead);
+    }
     const x = clampN(raw, pad, W - pad - w);
     if (x + w > W - pad + 0.5) continue;
     // must stay clear of the silhouette, even after clamping into the viewport
@@ -96,6 +101,24 @@ export function calloutSlots({ ax, ay, w, h, side, S, W, H, pad = 12, top = 60, 
     }
   }
   return out;
+}
+
+// §28b: does an elbow leader polyline cross any other part's screen box?
+export function leaderHits(d, rects) {
+  const n = (d.match(/-?[\d.]+/g) || []).map(Number);
+  if (n.length < 6 || !rects?.length) return false;
+  const pts = [[n[0], n[1]], [n[2], n[3]], [n[4], n[5]]];
+  for (const q of rects) {
+    for (let s = 0; s < 2; s++) {
+      const [x1, y1] = pts[s], [x2, y2] = pts[s + 1];
+      const steps = Math.max(2, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 6));
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps, x = x1 + (x2 - x1) * t, y = y1 + (y2 - y1) * t;
+        if (x > q.l + 2 && x < q.r - 2 && y > q.t + 2 && y < q.b - 2) return true;
+      }
+    }
+  }
+  return false;
 }
 
 // Pure: elbow leader from the part anchor to the nearest edge of the label.
@@ -134,6 +157,7 @@ export function createCallouts({
   pad = 12,
   gap = 16,
   minLeader,
+  autoSide = false,
   reduced = prefersReducedMotion(),
 }) {
   if (!layer) return { start() {}, stop() {}, setActive() {}, hideAll() {}, refresh() {} };
@@ -358,9 +382,39 @@ export function createCallouts({
       }
       occl.set(it.id, st);
       if (st.blocked) { hideItem(it.id); why(it.id, 'occluded', { ax, ay }); continue; }
-      candidates.push({ it, ax, ay });
+      candidates.push({ it, ax, ay, cx: ax, box: a.box || null });
     }
     candidates.sort((a, b) => (b.it.priority || 0) - (a.it.priority || 0));
+    // §28b: label side follows where its own part actually sits — left of the anchor cloud
+    // centre means the label goes left, and the leader starts on that part's own screen edge.
+    if (autoSide && !isMobile && S && candidates.length > 1) {
+      for (const c of candidates) {
+        const b = c.box;
+        if (b) {
+          let l = Infinity, t = Infinity, r = -Infinity, bt = -Infinity;
+          for (let i = 0; i < 8; i++) {
+            _v.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(cam);
+            const x = (_v.x * 0.5 + 0.5) * W, y = (-_v.y * 0.5 + 0.5) * H;
+            if (x < l) l = x;
+            if (x > r) r = x;
+            if (y < t) t = y;
+            if (y > bt) bt = y;
+          }
+          c.part = { l, t, r, b: bt };
+          c.cx = (l + r) / 2;
+        } else c.cx = c.ax;
+      }
+      const xs = candidates.map((c) => c.cx);
+      const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+      for (const c of candidates) {
+        c.side = c.cx < mid ? 'left' : 'right';
+        if (c.part) {
+          c.ax = c.side === 'left' ? c.part.l : c.part.r;
+          if (c.part.b - c.part.t > 8) c.ay = clampN(c.ay, c.part.t + 2, c.part.b - 2);
+        }
+        c.blockers = candidates.filter((o) => o !== c && o.part).map((o) => o.part);
+      }
+    }
     const chosen = new Set();
     for (const c of candidates) {
       if (chosen.size >= cap) { why(c.it.id, 'cap'); break; }
@@ -375,27 +429,33 @@ export function createCallouts({
           if (wd) { dim = wd; wrapW = lw; } else wrapW = 0;
         }
       }
-      const slots = calloutSlots({ ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, side: c.it.side, S, W, H, pad, top, margin, minLead });
-      let pl = null, geo = null;
-      // prefer a comfortable gap to copy/HUD (24px), fall back to a bare non-overlap
-      for (const clear of [24, 0]) {
-        for (const s of slots) {
-          const rect = { l: s.x, t: s.y, r: s.x + dim.w, b: s.y + dim.h };
-          if (S && overlapArea(rect, S) > 0) continue;
-          if (safe.some((q) => overlapArea(expandRect(rect, clear), q) > 0)) continue;
-          if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
-          const g = leaderPath(c.ax, c.ay, s.x, s.y, dim.w, dim.h, s.side);
-          if (g.len < minLead) continue;
-          pl = { x: s.x, y: s.y, side: s.side, rect };
-          geo = g;
-          break;
+      const slots = calloutSlots({ ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
+      let pl = null, geo = null, cross = 0;
+      // prefer a leader that crosses no other part, a comfortable gap to copy/HUD (24px), then bare non-overlap
+      for (const allowCross of (c.blockers?.length ? [false, true] : [false])) {
+        for (const clear of [24, 0]) {
+          for (const s of slots) {
+            const rect = { l: s.x, t: s.y, r: s.x + dim.w, b: s.y + dim.h };
+            if (S && overlapArea(rect, S) > 0) continue;
+            if (safe.some((q) => overlapArea(expandRect(rect, clear), q) > 0)) continue;
+            if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
+            const g = leaderPath(c.ax, c.ay, s.x, s.y, dim.w, dim.h, s.side);
+            if (g.len < minLead) continue;
+            const hitP = c.blockers?.length ? leaderHits(g.d, c.blockers) : false;
+            if (hitP && !allowCross) continue;
+            pl = { x: s.x, y: s.y, side: s.side, rect };
+            geo = g;
+            cross = hitP ? 1 : 0;
+            break;
+          }
+          if (pl) break;
         }
         if (pl) break;
       }
-      if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, S }); continue; }
+      if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, S }); continue; }
       placed.push(pl.rect);
       chosen.add(c.it.id);
-      why(c.it.id, 'ok', { ax: c.ax, ay: c.ay, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side });
+      why(c.it.id, 'ok', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side, cross, S });
       const el = labelEls.get(c.it.id);
       el.classList.remove('is-hidden');
       el.classList.add('is-active');

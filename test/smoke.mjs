@@ -5,7 +5,7 @@ import { createWatch } from '../src/gl/watch.js';
 import { createMaterials } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
-import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea } from '../src/ui/callouts.js';
+import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderHits } from '../src/ui/callouts.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -138,5 +138,12 @@ for (const [group, list] of Object.entries(CALLOUT_ITEMS)) {
   const g = leaderPath(900, 400, slot.x, slot.y, w, h, slot.side);
   assert.ok(g.len >= 48, `leader stub ${g.len}px`);
   assert.ok((g.d.match(/[LQC]/g) || []).length >= 2, 'leader must be an elbow (>=2 segments)');
+  // §28b ronde 2: auto-side keeps the leader budget, and a leader may not run over another part
+  const edge = calloutSlots({ ax: 700, ay: 400, w, h, side: 'right', S, W, H, pushOut: true, minLead: 48 })
+    .find((s) => overlapArea({ l: s.x, t: s.y, r: s.x + w, b: s.y + h }, S) === 0);
+  assert.ok(edge && edge.x >= 700 + 48, `pushed-out label too close to its dot: ${edge && edge.x}`);
+  const gh = leaderPath(700, 400, 1239, 380, w, h, 'right');
+  assert.ok(leaderHits(gh.d, [{ l: 750, t: 300, r: 1100, b: 500 }]), 'leaderHits missed an obvious crossing');
+  assert.ok(!leaderHits(gh.d, [{ l: 750, t: 520, r: 1100, b: 600 }]), 'leaderHits false positive');
 }
 console.log('callouts ok');

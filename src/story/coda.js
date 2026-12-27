@@ -37,6 +37,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       cta,
       document.querySelector('.site-head'),
     ],
+    autoSide: true,
     reduced,
   });
   CODA_CALLOUTS.forEach((id, i) => {
