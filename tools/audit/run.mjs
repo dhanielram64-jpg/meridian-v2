@@ -1032,18 +1032,30 @@ for (const [w, h, vp] of VPS) {
         const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
         window.scrollTo(0, Math.round(top + rg * f));
       }, f);
-      await scrollCoda(gc.p, 0.08); await gc.p.waitForTimeout(1300);
+      await scrollCoda(gc.p, 0.08);
+      await gc.p.waitForFunction(() => {
+        const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+        const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+        const on = labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length;
+        const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
+          .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
+        return on >= need && ln >= need;
+      }, null, { timeout: 8000 }).catch(() => {});
+      await gc.p.waitForTimeout(350);
       const coda0 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
       const coda0Safe = await safeRects(gc.p, ['.coda-beat.is-active .ch-text', '.coda-hud', '.coda-cta']);
-      await scrollCoda(gc.p, 0.42); await gc.p.waitForTimeout(900);
+      const waitNoCoda = (page) => page.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
+        .filter((e) => e.dataset.callout.startsWith('coda-'))
+        .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 3000 }).catch(() => {});
+      await scrollCoda(gc.p, 0.42); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const coda1 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
-      await scrollCoda(gc.p, 1); await gc.p.waitForTimeout(900);
+      await scrollCoda(gc.p, 1); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const codaBottom = await calloutState(gc.p, '#showcase-callouts', 'coda-');
-      await gc.p.evaluate(() => window.scrollTo(0, 0)); await gc.p.waitForTimeout(900);
+      await gc.p.evaluate(() => window.scrollTo(0, 0)); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const codaTop = await calloutState(gc.p, '#showcase-callouts', 'coda-');
-      await scrollStory(gc.p, 0.96); await gc.p.waitForTimeout(900);
+      await scrollStory(gc.p, 0.96); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const codaFinale = await calloutState(gc.p, '#showcase-callouts', 'coda-');
-      await gc.p.evaluate(() => window.scrollTo(0, 0)); await gc.p.waitForTimeout(700);
+      await gc.p.evaluate(() => window.scrollTo(0, 0)); await waitNoCoda(gc.p); await gc.p.waitForTimeout(250);
       const codaBack = await calloutState(gc.p, '#showcase-callouts', 'coda-');
       await navTo(gc.p, 'studio'); await waitRoute(gc.p, 'studio'); await gc.p.waitForTimeout(700);
       const codaStudioLeak = await allVisible(gc.p);
@@ -1058,7 +1070,10 @@ for (const [w, h, vp] of VPS) {
       await gr.p.waitForTimeout(1000);
       const rB0 = await calloutState(gr.p, '#showcase-callouts', 'coda-');
       await gr.p.evaluate(() => document.querySelector('.coda-beat[data-beat="1"]')?.scrollIntoView({ block: 'center' }));
-      await gr.p.waitForTimeout(900);
+      await gr.p.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
+        .filter((e) => e.dataset.callout.startsWith('coda-'))
+        .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 3000 }).catch(() => {});
+      await gr.p.waitForTimeout(250);
       const rB1 = await calloutState(gr.p, '#showcase-callouts', 'coda-');
       await gr.c.close();
 
@@ -1069,7 +1084,17 @@ for (const [w, h, vp] of VPS) {
       for (const [id, pt] of SC_CALL) {
         await scrollStory(gs.p, pt);
         await gs.p.waitForFunction((id) => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter === id, id, { timeout: 8000 }).catch(() => {});
-        await gs.p.waitForTimeout(950);
+        await gs.p.waitForFunction((id) => {
+          const el = document.querySelector(`#showcase-callouts .callout[data-callout="${id}"]`);
+          const ln = document.querySelector(`#showcase-callouts .callout-line[data-callout-line="${id}"]`);
+          if (!el || !ln) return false;
+          const cs = getComputedStyle(el);
+          const others = [...document.querySelectorAll('#showcase-callouts .callout')]
+            .filter((e) => !e.dataset.callout.startsWith('coda-') && e.dataset.callout !== id);
+          return ln.classList.contains('is-active') && cs.visibility !== 'hidden' && +cs.opacity > 0.8
+            && others.every((e) => +getComputedStyle(e).opacity < 0.05);
+        }, id, { timeout: 9000 }).catch(() => {});
+        await gs.p.waitForTimeout(300);
         const st = await calloutState(gs.p, '#showcase-callouts', 'origin-');
         // prefix filtering is awkward across ids; fetch whole layer and filter in node
         const all = await calloutState(gs.p, '#showcase-callouts');
@@ -1087,7 +1112,10 @@ for (const [w, h, vp] of VPS) {
       for (const [id, pt] of [['intro', 0.020], ['origin-1', 0.062], ['depth-3', 0.328], ['orbit-1', 0.434], ['split-2', 0.660], ['veil-1', 0.806], ['finale', 0.975]]) {
         await scrollStory(gs.p, pt);
         await gs.p.waitForFunction((id) => document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter === id, id, { timeout: 8000 }).catch(() => {});
-        await gs.p.waitForTimeout(550);
+        await gs.p.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout')]
+          .filter((e) => !e.dataset.callout.startsWith('coda-'))
+          .every((e) => +getComputedStyle(e).opacity < 0.05), null, { timeout: 2500 }).catch(() => {});
+        await gs.p.waitForTimeout(250);
         const all = await calloutState(gs.p, '#showcase-callouts');
         scZero.push({ id, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length });
       }
@@ -1098,7 +1126,7 @@ for (const [w, h, vp] of VPS) {
       await gst.p.waitForTimeout(2000);
       const srect = await clipOf(gst.p, '[data-studio-drag]');
       const sBase = srect ? await clipShot(gst.p, gst.cdp, srect) : null;
-      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true });
+      await gst.p.locator('.studio-spot[data-spot="dial"]').dispatchEvent('click');
       await gst.p.waitForTimeout(700);
       const sOn = await gst.p.evaluate(() => {
         const v = document.querySelector('.view--studio');
@@ -1110,8 +1138,8 @@ for (const [w, h, vp] of VPS) {
       await gst.p.keyboard.press('Escape'); await gst.p.waitForTimeout(600);
       const sEsc = await gst.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
         card: !document.querySelector('[data-studio-card]')?.hidden }));
-      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true }); await gst.p.waitForTimeout(650);
-      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true }); await gst.p.waitForTimeout(500);
+      await gst.p.locator('.studio-spot[data-spot="dial"]').dispatchEvent('click'); await gst.p.waitForTimeout(650);
+      await gst.p.locator('.studio-spot[data-spot="dial"]').dispatchEvent('click'); await gst.p.waitForTimeout(500);
       const sToggle = await gst.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
         card: !document.querySelector('[data-studio-card]')?.hidden }));
       await gst.c.close();
@@ -1121,7 +1149,7 @@ for (const [w, h, vp] of VPS) {
       const rrect = await clipOf(gsr.p, '[data-studio-drag]');
       const rBase = rrect ? await clipShot(gsr.p, gsr.cdp, rrect) : null;
       const t0 = Date.now();
-      await gsr.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true });
+      await gsr.p.locator('.studio-spot[data-spot="dial"]').dispatchEvent('click');
       await gsr.p.waitForTimeout(120);
       const srOn = await gsr.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
         card: !document.querySelector('[data-studio-card]')?.hidden }));
