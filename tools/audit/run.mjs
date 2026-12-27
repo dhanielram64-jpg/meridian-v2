@@ -230,7 +230,13 @@ for (const [w, h, vp] of VPS) {
     }
 
     const runCoda = async (c, id, reloaded) => {
-      await page.evaluate(({ top, ch, vh, c }) => window.scrollTo(0, Math.round(top + c * Math.max(0, ch - vh))), { top: geo.codaTop, ch: geo.codaH, vh: h, c });
+      // measure the coda box fresh (its height changes once the pin/callout layer is laid out)
+      await page.evaluate((c) => {
+        const el = document.querySelector('.coda');
+        const top = el.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+        window.scrollTo(0, Math.round(top + rg * c));
+      }, c);
       await page.waitForTimeout(1000);
       if (id === 'coda-0') {
         // the exploded pose is damped: wait until the beat-0 callouts have settled before the full shot
