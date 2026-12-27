@@ -475,7 +475,15 @@ for (const [w, h, vp] of VPS) {
         await g.p.mouse.move(cx, cy); await g.p.mouse.down();
         await g.p.mouse.move(cx - dx, cy, { steps: 8 }); await g.p.mouse.up();
         await g.p.waitForFunction((sy) => Math.abs(scrollY - sy) > 800, startY, { timeout: 8000 }).catch(() => {});
-        // momentum keeps scrolling after the drag: wait for the position to settle, then for a chapter
+        // momentum keeps scrolling after the drag: wait for the scroll to stop (the scrubbed story
+        // lags behind it), then for the chapter to catch up
+        await g.p.waitForFunction(() => new Promise((res) => {
+          let last = scrollY, still = 0;
+          const id = setInterval(() => {
+            if (Math.abs(scrollY - last) < 1) { if (++still >= 4) { clearInterval(id); res(true); } }
+            else { last = scrollY; still = 0; }
+          }, 120);
+        }), null, { timeout: 9000 }).catch(() => {});
         await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 5000 }).catch(() => {});
         await g.p.waitForTimeout(400);
         drag = await g.p.evaluate((sy) => ({ y: Math.round(scrollY), delta: Math.round(scrollY) - sy, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }), startY);
