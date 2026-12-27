@@ -45,7 +45,7 @@ jobs:
 
   audit:
     needs: prepare
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -62,7 +62,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ runner.arch }}-1.66.1
+          key: playwright-${{ runner.os }}-1.66.1
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - name: preview
