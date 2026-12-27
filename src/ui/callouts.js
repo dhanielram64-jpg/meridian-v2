@@ -441,7 +441,7 @@ export function createCallouts({
       const dots = c.dots || [[c.ax, c.ay]];
       let pl = null, geo = null, deep = 0, fb = null, tried = 0;
       for (const [dax, day] of dots) {
-        if (fb && ++tried > 3) break; // no clean dot on this edge: keep the nearest graze
+        if (fb && ++tried > 8) break; // no clean dot on this edge: keep the nearest graze
         const slots = calloutSlots({ ax: dax, ay: day, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
         for (const clear of [24, 0]) {
           for (const s of slots) {

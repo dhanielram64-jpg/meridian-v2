@@ -88,31 +88,26 @@ def check_coda_leaders(need, st, dbg, mobile):
         d = dbg.get(i) or {}
         need(d.get('cx') is not None, f"coda beat0: anchor centre for {i} missing")
         cx[i] = d.get('cx')
-    if not mobile and ids and all(cx.get(i) is not None for i in ids):
-        xs = [cx[i] for i in ids]
-        mid = (min(xs) + max(xs)) / 2
+    Sb = next(((dbg.get(i) or {}).get('S') for i in ids if (dbg.get(i) or {}).get('S')), None)
+    sx = ((Sb['l'] + Sb['r']) / 2) if Sb else None
+    if not mobile and sx is not None and ids and all((dbg.get(i) or {}).get('ax') is not None for i in ids):
         for i in ids:
             L = rect[i]
             lc = (L.get('l', 0) + L.get('r', 0)) / 2
-            need((lc < mid) if cx[i] < mid else (lc > mid),
-                 f"coda beat0: {i} label centre {lc:.0f} is on the wrong side of the anchor split {mid:.0f} (anchor {cx[i]:.1f})")
+            ax = dbg[i]['ax']
+            need((lc < sx) if ax < sx else (lc > sx),
+                 f"coda beat0: {i} label centre {lc:.0f} is on the wrong side of the silhouette centre {sx:.0f} (anchor dot x {ax:.1f})")
     for i in ids:
         ln = lines.get(i) or {}
         lim = 140 if mobile else 220
         need(ln.get('len', 1e9) <= lim, f"coda beat0: leader for {i} {ln.get('len')}px > {lim}px")
         pts = ln.get('pts') or []
         need(len(pts) >= 3, f"coda beat0: leader for {i} has no sampled path")
-        for j in ids:
-            if j == i:
-                continue
-            q = (dbg.get(j) or {}).get('part')
-            if not q:
-                continue
-            # exploded parts' screen boxes overlap by a hair, so a leader may graze a neighbour's
-            # edge, but it must not run across it
-            k = sum(1 for x, y in pts if q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2)
-            run = k * ln['len'] / max(1, len(pts) - 1)
-            need(run <= 24, f"coda beat0: leader for {i} runs {run:.0f}px across part {j}")
+        # the leader leaves its part outward: it may not cut into the far half of the watch
+        if not mobile and sx is not None:
+            sgn = 1 if (dbg.get(i) or {}).get('ax', sx) >= sx else -1
+            need(all((x - sx) * sgn >= 0 for x, y in pts),
+                 f"coda beat0: leader for {i} cuts across the watch interior")
     for i in range(len(ids)):
         for j in range(i + 1, len(ids)):
             a, b = lines.get(ids[i]) or {}, lines.get(ids[j]) or {}
