@@ -410,9 +410,13 @@ export function createCallouts({
       for (const c of candidates) {
         c.side = c.cx < mid ? 'left' : 'right';
         if (c.part) {
-          // dot on the part's own edge, level with the anchor (the crown, the dial rim, ...)
-          c.ax = c.side === 'left' ? c.part.l : c.part.r;
-          c.ay = clampN(c.ay, c.part.t + 2, c.part.b - 2);
+          // dot on the part's own edge, level with the anchor, plus its top/bottom thirds as alternates
+          const ex = c.side === 'left' ? c.part.l : c.part.r;
+          const y0 = clampN(c.ay, c.part.t + 2, c.part.b - 2), h = c.part.b - c.part.t;
+          c.ay0 = c.ay = y0;
+          c.ax = ex;
+          c.dots = [[ex, y0], ...([c.part.t + 2, (c.part.t + c.part.b) / 2, c.part.b - 2])
+            .filter((y) => Math.abs(y - y0) <= 0.28 * h).map((y) => [ex, y])];
         }
         c.blockers = candidates.filter((o) => o !== c && o.part).map((o) => o.part);
       }
@@ -434,9 +438,10 @@ export function createCallouts({
       // §28b: try the dot on the part's own edge (then its top/bottom corner), preferring a leader
       // that runs over no other part; a comfortable gap to copy/HUD (24px) first, then bare non-overlap
       const dots = c.dots || [[c.ax, c.ay]];
-      let pl = null, geo = null, deep = 0, fb = null, tried = 0, over = null;
+      let pl = null, geo = null, deep = 0, over = null, best = Infinity;
       for (const [dax, day] of dots) {
-        if (fb && ++tried > 8) break; // no clean dot on this edge: keep the nearest graze
+        const dt = Math.abs(day - (c.ay0 ?? c.ay)); // how far the dot strays from the anchor's own line
+        if (dt * 40 >= best) continue;
         const slots = calloutSlots({ ax: dax, ay: day, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
         for (const clear of [24, 0]) {
           for (const s of slots) {
@@ -448,16 +453,14 @@ export function createCallouts({
             if (g.len < minLead) continue;
             if (g.len > maxLead) { if (!over || g.len < over.geo.len) over = { pl: { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }, geo: g }; continue; }
             const p = c.blockers?.length ? leaderDepth(g.d, c.blockers) : 0;
-            if (p) { if (!fb || p < fb.deep) fb = { deep: p, pl: { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }, geo: g }; continue; }
-            pl = { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day };
-            geo = g;
-            break;
+            const sc = p * 400 + dt; // a leader over no other part first, then the dot nearest its anchor
+            if (sc < best) { best = sc; deep = p; pl = { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }; geo = g; }
+            if (!p && dt <= 12) break;
           }
-          if (pl) break;
+          if (best <= 12) break;
         }
-        if (pl) break;
+        if (best <= 12) break;
       }
-      if (!pl && fb) { pl = fb.pl; geo = fb.geo; deep = fb.deep; }
       if (!pl && over) { pl = over.pl; geo = over.geo; }
       if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, S }); continue; }
       placed.push(pl.rect);
