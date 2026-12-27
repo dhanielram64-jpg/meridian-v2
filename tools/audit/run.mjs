@@ -248,7 +248,7 @@ for (const [w, h, vp] of VPS) {
           await page.waitForTimeout(250);
           const st = await page.evaluate(() => {
             const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
-            const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+            const need = matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4;
             const on = labs.filter((e) => { const c = getComputedStyle(e); const r = e.getBoundingClientRect(); return c.visibility !== 'hidden' && +c.opacity > 0.95 && r.width > 0; }).length;
             const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
               .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
@@ -260,6 +260,30 @@ for (const [w, h, vp] of VPS) {
           if (streak >= 3) { settleOk = true; break; }
         }
         console.log('coda0 settle', settleOk, JSON.stringify(callDbg));
+        // §28b ronde 3: gate 12 beat-0 probe on EVERY viewport (cheap: no extra scrolling)
+        const p0 = await page.evaluate(() => {
+          const layer = document.querySelector('#showcase-callouts');
+          if (!layer) return { labels: [], lines: [], count: 0, dbg: null, mobile: false };
+          const labels = [...layer.querySelectorAll('.callout')].filter((e) => e.dataset.callout.startsWith('coda-')).map((el) => {
+            const r = el.getBoundingClientRect(), cs = getComputedStyle(el), op = +cs.opacity;
+            const sil = layer.__sil && layer.__sil[el.dataset.callout] ? { ...layer.__sil[el.dataset.callout] } : null;
+            return { id: el.dataset.callout, op, vis: cs.visibility, on: cs.visibility !== 'hidden' && op > 0.05 && r.width > 0,
+              inVp: r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5, sil,
+              rect: { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height } };
+          });
+          const lines = [...layer.querySelectorAll('.callout-line')].filter((g) => g.dataset.calloutLine.startsWith('coda-')).map((g) => {
+            const p = g.querySelector('.callout-path'), dot = g.querySelector('.callout-dot');
+            let len = 0; try { len = p.getTotalLength(); } catch {}
+            const pts = []; try { for (let i = 0; i <= 32; i++) { const q = p.getPointAtLength(len * i / 32); pts.push([+q.x.toFixed(1), +q.y.toFixed(1)]); } } catch {}
+            const cs = getComputedStyle(p), gs = getComputedStyle(g), ds = dot ? getComputedStyle(dot) : null;
+            return { id: g.dataset.calloutLine, active: g.classList.contains('is-active'), len: +len.toFixed(1), pts,
+              vis: cs.visibility, disp: cs.display, gvis: gs.visibility, gdisp: gs.display,
+              dotVis: ds ? ds.visibility : null, dotOp: ds ? +ds.opacity : 0 };
+          });
+          return { labels, lines, count: labels.filter((x) => x.on).length, dbg: layer.__dbg || null,
+            mobile: matchMedia('(max-width: 1023px), (orientation: portrait)').matches };
+        });
+        emit({ ...base, id: 'coda0-probe', section: 'gate', gate: 'coda-beat0', settleOk, ...p0 });
       } else {
         // §28b: no stale beat-0 leader may linger in the shot — wait for hidden lines
         await page.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout-line')]
@@ -1128,7 +1152,7 @@ for (const [w, h, vp] of VPS) {
       await scrollCoda(gc.p, 0.14); // same progress as the d1440/p375-coda-0-full.jpg screenshot
       await gc.p.waitForFunction(() => {
         const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
-        const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+        const need = matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4;
         const on = labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length;
         const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
           .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
@@ -1167,7 +1191,7 @@ for (const [w, h, vp] of VPS) {
       await scrollCoda(gr.p, 0.08);
       await gr.p.waitForFunction(() => {
         const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
-        const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
+        const need = matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4;
         return labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length >= need;
       }, null, { timeout: 4000 }).catch(() => {});
       await gr.p.waitForTimeout(300);

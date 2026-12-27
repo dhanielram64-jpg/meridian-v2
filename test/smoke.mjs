@@ -5,7 +5,7 @@ import { createWatch } from '../src/gl/watch.js';
 import { createMaterials } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
-import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderDepth } from '../src/ui/callouts.js';
+import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderDepth, leaderCross } from '../src/ui/callouts.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -145,5 +145,13 @@ for (const [group, list] of Object.entries(CALLOUT_ITEMS)) {
   const gh = leaderPath(700, 400, 1239, 380, w, h, 'right');
   assert.ok(leaderDepth(gh.d, [{ l: 750, t: 300, r: 1100, b: 500 }]) > 100, 'leaderDepth missed an obvious crossing');
   assert.ok(leaderDepth(gh.d, [{ l: 750, t: 520, r: 1100, b: 600 }]) === 0, 'leaderDepth false positive');
+  // §28b ronde 3: locked side keeps a label on its anchor's side; two crossing leaders are caught
+  const locked = calloutSlots({ ax: 700, ay: 400, w, h, side: 'right', S, W, H, pushOut: true, lockSide: true });
+  assert.ok(locked.length && locked.every((s) => s.side === 'right' && s.x >= S.r), 'lockSide let a label flip to the other side');
+  const up = leaderPath(600, 300, 900, 300, w, h, 'right');
+  const down = leaderPath(600, 450, 900, 450, w, h, 'right');
+  assert.equal(leaderCross(up.d, down.d), false, 'parallel leaders reported as crossing');
+  const diag = leaderPath(700, 300, 900, 500, w, h, 'right');
+  assert.equal(leaderCross('M 700 300 L 714 300 L 900 600', 'M 760 520 L 774 520 L 900 300'), true, 'crossing leaders missed');
 }
 console.log('callouts ok');

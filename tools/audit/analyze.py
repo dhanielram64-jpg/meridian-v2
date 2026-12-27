@@ -76,43 +76,83 @@ def poly_cross(a, b):
     return False
 
 
-def check_coda_leaders(need, st, dbg, mobile):
-    """§28b ronde 2: the label sits on its anchor's side, the leader stays short, no leader
-    crosses another leader or another watch part, and idle leaders are really hidden."""
+def check_coda_leaders(need, st, dbg, mobile, tag='coda beat0'):
+    """§28b ronde 3: the dot is the part's own projected anchor (inside its part box), the
+    label sits on that anchor's side of the anchor cloud, the leader stays within the cap,
+    crosses at most ONE neighbour part by <=120px, never cuts the watch's far interior, and
+    no two leaders cross."""
     labs = [l for l in (st.get('labels') or []) if l.get('on')]
     lines = {x.get('id'): x for x in (st.get('lines') or [])}
     ids = [l['id'] for l in labs]
     rect = {l['id']: l.get('rect') or {} for l in labs}
-    cx = {}
-    for i in ids:
-        d = dbg.get(i) or {}
-        need(d.get('cx') is not None, f"coda beat0: anchor centre for {i} missing")
-        cx[i] = d.get('cx')
     Sb = next(((dbg.get(i) or {}).get('S') for i in ids if (dbg.get(i) or {}).get('S')), None)
-    sx = ((Sb['l'] + Sb['r']) / 2) if Sb else None
-    if not mobile and sx is not None and ids and all((dbg.get(i) or {}).get('ax') is not None for i in ids):
+    if not mobile and len(ids) > 1 and all((dbg.get(i) or {}).get('ax') is not None for i in ids):
+        ax = {i: dbg[i]['ax'] for i in ids}
+        mid = (min(ax.values()) + max(ax.values())) / 2
         for i in ids:
             L = rect[i]
             lc = (L.get('l', 0) + L.get('r', 0)) / 2
-            ax = dbg[i]['ax']
-            need((lc < sx) if ax < sx else (lc > sx),
-                 f"coda beat0: {i} label centre {lc:.0f} is on the wrong side of the silhouette centre {sx:.0f} (anchor dot x {ax:.1f})")
+            need((lc < mid) if ax[i] <= mid else (lc > mid),
+                 f"{tag}: {i} label centre {lc:.0f} is on the wrong side of the anchor cloud centre {mid:.0f} (dot x {ax[i]:.1f})")
     for i in ids:
         ln = lines.get(i) or {}
-        lim = 140 if mobile else 220
-        need(ln.get('len', 1e9) <= lim, f"coda beat0: leader for {i} {ln.get('len')}px > {lim}px")
+        lim = 140 if mobile else 340
+        need(ln.get('len', 1e9) <= lim, f"{tag}: leader for {i} {ln.get('len')}px > {lim}px")
         pts = ln.get('pts') or []
-        need(len(pts) >= 3, f"coda beat0: leader for {i} has no sampled path")
-        # the leader leaves its part outward: it may not cut into the far half of the watch
-        if not mobile and sx is not None:
-            sgn = 1 if (dbg.get(i) or {}).get('ax', sx) >= sx else -1
-            need(all((x - sx) * sgn >= 0 for x, y in pts),
-                 f"coda beat0: leader for {i} cuts across the watch interior")
+        need(len(pts) >= 3, f"{tag}: leader for {i} has no sampled path")
+        if mobile or Sb is None:
+            continue
+        d = dbg.get(i) or {}
+        p, ax_, ay_ = d.get('part'), d.get('ax'), d.get('ay')
+        need(ax_ is not None and bool(p), f"{tag}: screen box for {i} missing")
+        if not p or ax_ is None:
+            continue
+        # 1) dot = the named part's own projected anchor, inside that part's screen box (+-8px)
+        need(p['l'] - 8 <= ax_ <= p['r'] + 8 and p['t'] - 8 <= ay_ <= p['b'] + 8,
+             f"{tag}: dot for {i} at ({ax_:.0f},{ay_:.0f}) is outside its part box ({p['l']:.0f},{p['t']:.0f})-({p['r']:.0f},{p['b']:.0f})")
+        px = ln.get('len', 0) / max(1, len(pts) - 1)
+        own = lambda x, y: p['l'] - 2 <= x <= p['r'] + 2 and p['t'] - 2 <= y <= p['b'] + 2
+        # 2) it may cross at most one neighbour part, by <=120px beyond its own part box
+        hits, beyond = {}, 0
+        for x, y in pts:
+            if own(x, y):
+                continue
+            if Sb['l'] <= x <= Sb['r'] and Sb['t'] <= y <= Sb['b']:
+                beyond += px
+            for j in ids:
+                if j == i:
+                    continue
+                q = (dbg.get(j) or {}).get('part')
+                if q and q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2:
+                    hits[j] = hits.get(j, 0) + px
+        if hits:
+            need(len(hits) <= 1, f"{tag}: leader for {i} crosses {len(hits)} neighbour parts {sorted(hits)}")
+            j, run = max(hits.items(), key=lambda kv: kv[1])
+            need(run <= 120, f"{tag}: leader for {i} runs {run:.0f}px through part {j} (>120)")
+        # 3) it may not cut through the watch interior: inside the silhouette it stays within
+        #    ~160px of its own part box, and never enters the far side of its own box
+        need(beyond <= 160, f"{tag}: leader for {i} runs {beyond:.0f}px inside the silhouette beyond its own part (>160)")
+        sgn = 1 if ((rect[i].get('l', 0) + rect[i].get('r', 0)) / 2) > (Sb['l'] + Sb['r']) / 2 else -1  # +1 = label side is right
+        if sgn > 0:
+            need(all(x >= p['l'] - 120 for x, y in pts), f"{tag}: leader for {i} cuts back into the far interior")
+        else:
+            need(all(x <= p['r'] + 120 for x, y in pts), f"{tag}: leader for {i} cuts back into the far interior")
     for i in range(len(ids)):
         for j in range(i + 1, len(ids)):
             a, b = lines.get(ids[i]) or {}, lines.get(ids[j]) or {}
             need(not poly_cross(a.get('pts') or [], b.get('pts') or []),
-                 f"coda beat0: leaders {ids[i]} / {ids[j]} cross")
+                 f"{tag}: leaders {ids[i]} / {ids[j]} cross")
+
+
+def check_no_orphan_dots(need, tag, st):
+    """§28b ronde 3: a dot/leader is drawn only while its own label is on."""
+    on = {l.get('id') for l in (st.get('labels') or []) if l.get('on')}
+    for x in (st.get('lines') or []):
+        shown = not (x.get('vis') == 'hidden' or x.get('disp') == 'none' or x.get('gvis') == 'hidden' or x.get('gdisp') == 'none')
+        dot_on = (x.get('dotVis') not in ('hidden', 'none', None)) and (x.get('dotOp') or 0) > 0.05
+        if x.get('active') or (shown and dot_on):
+            need(x.get('id') in on and x.get('active') is True,
+                 f"{tag}: leader/dot {x.get('id')} is drawn while its label is off")
 
 
 def check_idle_lines_hidden(need, tag, st):
@@ -407,6 +447,7 @@ def main():
                 labs0 = check_callout_geometry(need, 'coda beat0', c0, need_len)
                 check_coda_leaders(need, c0, c.get('coda0Dbg') or {}, bool(c.get('mobile')))
                 check_idle_lines_hidden(need, 'coda beat0', c0)
+                check_no_orphan_dots(need, 'coda beat0', c0)
                 vis0 = [l for l in labs0 if l.get('op', 0) > 0.8 and l.get('inVp') and l.get('hit')]
                 need_vis0 = 2 if c.get('mobile') else 4
                 need(len(vis0) == need_vis0,
@@ -454,6 +495,25 @@ def main():
                 red = st.get('reduced') or {}
                 need((red.get('focus') or {}).get('focus') == 'dial', f"studio reduced focus state missing: {red.get('focus')}")
                 need(red.get('diff', 0) > 0.5, f"studio reduced focus canvas diff {red.get('diff')} <= 0.5")
+            elif g == 'coda-beat0':
+                # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
+                mob = bool(r.get('mobile'))
+                labs0 = [l for l in (r.get('labels') or []) if l.get('on')]
+                tag = f"coda beat0 probe {r.get('vp')}"
+                need(r.get('count') == (2 if mob else 4), f"{tag}: {r.get('count')} labels visible, expected {2 if mob else 4}")
+                if not mob:
+                    need({l['id'] for l in labs0} == {'coda-case', 'coda-cal', 'coda-dial', 'coda-crystal'},
+                         f"{tag}: label ids {sorted(l['id'] for l in labs0)}")
+                for l in labs0:
+                    need(l.get('inVp') is True, f"{tag}: {l.get('id')} outside the viewport")
+                    sil = l.get('sil')
+                    need(bool(sil), f"{tag}: {l.get('id')} silhouette rect missing")
+                    if sil:
+                        o = rect_ov(l['rect'], sil)
+                        need(o == 0, f"{tag}: {l.get('id')} overlaps the silhouette {o}%")
+                check_coda_leaders(need, r, r.get('dbg') or {}, mob, tag)
+                check_no_orphan_dots(need, tag, r)
+                check_idle_lines_hidden(need, tag, r)
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

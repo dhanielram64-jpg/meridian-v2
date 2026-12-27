@@ -30,7 +30,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
     getSilhouette: () => getWorld?.()?.calloutSilhouette?.() || null,
     active: () => calloutIds,
-    maxVisible: () => (matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4),
+    maxVisible: () => (matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4),
     safeRects: () => [
       root.querySelector('.coda-beat.is-active .ch-text'),
       hud,
@@ -38,7 +38,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       document.querySelector('.site-head'),
     ],
     autoSide: true,
-    maxLeader: (m) => (m ? 140 : 220),
+    maxLeader: (m) => (m ? 140 : 340),
     reduced,
   });
   CODA_CALLOUTS.forEach((id, i) => {

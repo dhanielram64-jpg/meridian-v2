@@ -63,7 +63,7 @@
 .callout[data-side='left'] { border-right: 1px solid var(--accent); text-align: right; }
 .callout[data-side='right'] { border-left: 1px solid var(--accent); text-align: left; }
 
-@media (max-width: 900px), (orientation: portrait) {
+@media (max-width: 1023px), (orientation: portrait) {
   .callout { font-size: 0.58rem; letter-spacing: 0.07em; padding: 2px 5px; }
 }
 
