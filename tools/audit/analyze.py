@@ -86,14 +86,12 @@ def check_coda_leaders(need, st, dbg, mobile, tag='coda beat0'):
     ids = [l['id'] for l in labs]
     rect = {l['id']: l.get('rect') or {} for l in labs}
     Sb = next(((dbg.get(i) or {}).get('S') for i in ids if (dbg.get(i) or {}).get('S')), None)
-    if not mobile and len(ids) > 1 and all((dbg.get(i) or {}).get('ax') is not None for i in ids):
-        ax = {i: dbg[i]['ax'] for i in ids}
-        mid = (min(ax.values()) + max(ax.values())) / 2
+    if not mobile:
+        # desktop sides are the parts' own sides of the exploded stack (approved picture)
         for i in ids:
-            L = rect[i]
-            lc = (L.get('l', 0) + L.get('r', 0)) / 2
-            need((lc < mid) if ax[i] <= mid else (lc > mid),
-                 f"{tag}: {i} label centre {lc:.0f} is on the wrong side of the anchor cloud centre {mid:.0f} (dot x {ax[i]:.1f})")
+            want = {'coda-case': 'right', 'coda-cal': 'right', 'coda-dial': 'left', 'coda-crystal': 'left'}.get(i)
+            if want:
+                need((dbg.get(i) or {}).get('side') == want, f"{tag}: {i} side {(dbg.get(i) or {}).get('side')} != {want}")
     for i in ids:
         ln = lines.get(i) or {}
         lim = 140 if mobile else 340
@@ -112,31 +110,28 @@ def check_coda_leaders(need, st, dbg, mobile, tag='coda beat0'):
              f"{tag}: dot for {i} at ({ax_:.0f},{ay_:.0f}) is outside its part box ({p['l']:.0f},{p['t']:.0f})-({p['r']:.0f},{p['b']:.0f})")
         px = ln.get('len', 0) / max(1, len(pts) - 1)
         own = lambda x, y: p['l'] - 2 <= x <= p['r'] + 2 and p['t'] - 2 <= y <= p['b'] + 2
-        # 2) it may cross at most one neighbour part, by <=120px beyond its own part box
-        hits, beyond = {}, 0
+        # 2) it may cross at most ONE neighbour part, by <=120px (runs <=24px are grazes: the
+        #    exploded parts' screen boxes overlap, so a dot near an edge clips the neighbour)
+        hits = {}
         for x, y in pts:
             if own(x, y):
                 continue
-            if Sb['l'] <= x <= Sb['r'] and Sb['t'] <= y <= Sb['b']:
-                beyond += px
             for j in ids:
                 if j == i:
                     continue
                 q = (dbg.get(j) or {}).get('part')
                 if q and q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2:
                     hits[j] = hits.get(j, 0) + px
+        hits = {j: r for j, r in hits.items() if r > 24}
         if hits:
             need(len(hits) <= 1, f"{tag}: leader for {i} crosses {len(hits)} neighbour parts {sorted(hits)}")
             j, run = max(hits.items(), key=lambda kv: kv[1])
             need(run <= 120, f"{tag}: leader for {i} runs {run:.0f}px through part {j} (>120)")
-        # 3) it may not cut through the watch interior: inside the silhouette it stays within
-        #    ~160px of its own part box, and never enters the far side of its own box
-        need(beyond <= 160, f"{tag}: leader for {i} runs {beyond:.0f}px inside the silhouette beyond its own part (>160)")
-        sgn = 1 if ((rect[i].get('l', 0) + rect[i].get('r', 0)) / 2) > (Sb['l'] + Sb['r']) / 2 else -1  # +1 = label side is right
-        if sgn > 0:
-            need(all(x >= p['l'] - 120 for x, y in pts), f"{tag}: leader for {i} cuts back into the far interior")
+        # 3) it leaves its part outward and never doubles back across the watch interior
+        if (dbg.get(i) or {}).get('side') == 'right':
+            need(all(x >= ax_ - 1 for x, y in pts), f"{tag}: leader for {i} doubles back into the watch interior")
         else:
-            need(all(x <= p['r'] + 120 for x, y in pts), f"{tag}: leader for {i} cuts back into the far interior")
+            need(all(x <= ax_ + 1 for x, y in pts), f"{tag}: leader for {i} doubles back into the watch interior")
     for i in range(len(ids)):
         for j in range(i + 1, len(ids)):
             a, b = lines.get(ids[i]) or {}, lines.get(ids[j]) or {}

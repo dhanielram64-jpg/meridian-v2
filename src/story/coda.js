@@ -20,14 +20,18 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
   const callouts = createCallouts({
     layer: calloutLayer,
     items: [
-      { id: 'coda-case', side: 'left', priority: 4 },
-      { id: 'coda-cal', side: 'left', priority: 3 },
-      { id: 'coda-dial', side: 'right', priority: 2 },
-      { id: 'coda-crystal', side: 'right', priority: 1 },
+      // §28b ronde 3: side is the part's own side of the exploded stack (case/cal right,
+      // dial/crystal left), and the mobile pair keeps the approved case+dial (cap 2)
+      { id: 'coda-case', side: 'right', priority: 4 },
+      { id: 'coda-dial', side: 'left', priority: 3 },
+      { id: 'coda-cal', side: 'right', priority: 2 },
+      { id: 'coda-crystal', side: 'left', priority: 1 },
     ],
     getCamera: () => getWorld?.()?.getCamera?.() || null,
     getAnchors: () => getWorld?.()?.calloutAnchors?.() || {},
-    getOccluders: () => getWorld?.()?.calloutOccluders?.() || [],
+    // §28b ronde 3: the exploded stack's anchors sit behind neighbouring parts by design and the
+    // idle sway made point-occlusion flap (CAL dropped at 1280/1920, 2 labels at 1024)
+    getOccluders: () => [],
     getSilhouette: () => getWorld?.()?.calloutSilhouette?.() || null,
     active: () => calloutIds,
     maxVisible: () => (matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4),

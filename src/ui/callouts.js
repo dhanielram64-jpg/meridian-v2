@@ -363,7 +363,7 @@ export function createCallouts({
     const isMobile = mobileMq.matches;
     const minLead = minLeader ?? (isMobile ? 32 : 48);
     const maxLead = typeof maxLeader === 'function' ? maxLeader(isMobile) : (maxLeader ?? Infinity);
-    const margin = isMobile ? 12 : 18;
+    const margin = isMobile ? 12 : 14;
     const top = Math.max(pad, 60);
     const cap = typeof maxVisible === 'function' ? maxVisible(act) : maxVisible;
     placed.length = 0;
@@ -421,10 +421,8 @@ export function createCallouts({
           c.cx = (l + r) / 2;
         } else c.cx = c.ax;
       }
-      const xs = candidates.map((c) => c.ax);
-      const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
       for (const c of candidates) {
-        c.side = c.ax <= mid ? 'left' : 'right';
+        c.side = c.it.side === 'left' ? 'left' : 'right';
         c.blockers = candidates.filter((o) => o !== c && o.part).map((o) => o.part);
       }
     }
