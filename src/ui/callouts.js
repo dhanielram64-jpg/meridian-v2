@@ -408,10 +408,15 @@ export function createCallouts({
       for (const c of candidates) {
         c.side = c.cx < mid ? 'left' : 'right';
         if (c.part) {
+          // walk the part's own edge outward from the anchor until the leader clears every neighbour
           const ex = c.side === 'left' ? c.part.l : c.part.r;
-          const ys = [clampN(c.ay, c.part.t + 2, c.part.b - 2), c.part.t + 2, c.part.b - 2];
-          c.dots = ys.map((y) => [ex, y]).filter((d, i) => i === 0 || Math.abs(d[1] - ys[0]) > 6);
-          if (c.dots.length > 2 && Math.abs(c.dots[2][1] - c.dots[1][1]) <= 6) c.dots.pop();
+          const y0 = clampN(c.ay, c.part.t + 2, c.part.b - 2);
+          c.dots = [[ex, y0]];
+          for (let k = 1; k <= 6; k++) {
+            for (const y of [y0 - k * 12, y0 + k * 12]) {
+              if (y >= c.part.t + 2 && y <= c.part.b - 2) c.dots.push([ex, y]);
+            }
+          }
           [c.ax, c.ay] = c.dots[0];
         }
         c.blockers = candidates.filter((o) => o !== c && o.part).map((o) => o.part);
@@ -434,8 +439,9 @@ export function createCallouts({
       // §28b: try the dot on the part's own edge (then its top/bottom corner), preferring a leader
       // that runs over no other part; a comfortable gap to copy/HUD (24px) first, then bare non-overlap
       const dots = c.dots || [[c.ax, c.ay]];
-      let pl = null, geo = null, deep = 0, fb = null;
+      let pl = null, geo = null, deep = 0, fb = null, tried = 0;
       for (const [dax, day] of dots) {
+        if (fb && ++tried > 3) break; // no clean dot on this edge: keep the nearest graze
         const slots = calloutSlots({ ax: dax, ay: day, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
         for (const clear of [24, 0]) {
           for (const s of slots) {
