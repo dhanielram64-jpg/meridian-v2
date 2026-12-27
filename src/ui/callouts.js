@@ -71,17 +71,25 @@ export function calloutSlots({ ax, ay, w, h, side, S, W, H, pad = 12, top = 60, 
   const pref = side === 'left' || side === 'right' ? side : (ax > W * 0.5 ? 'left' : 'right');
   const out = [];
   for (const dir of [pref, pref === 'left' ? 'right' : 'left']) {
-    const x = S ? (dir === 'left' ? S.l - margin - w : S.r + margin)
+    const raw = S ? (dir === 'left' ? S.l - margin - w : S.r + margin)
       : (dir === 'left' ? ax - minLead - w : ax + minLead);
-    if (x < pad || x + w > W - pad) continue;
-    for (const y of spread(ay - h / 2, h, step, top, H - pad)) out.push({ x, y, side: dir });
+    const x = clampN(raw, pad, W - pad - w);
+    if (x + w > W - pad + 0.5) continue;
+    // must stay clear of the silhouette, even after clamping into the viewport
+    if (S && (dir === 'left' ? x + w > S.l : x < S.r)) continue;
+    for (const y of spread(ay - h / 2, h, step, top, Math.max(top, H - pad - h))) out.push({ x, y, side: dir });
   }
   for (const dir of ['bottom', 'top']) {
     const ys = [];
+    const maxY = Math.max(top, H - pad - h);
     for (const m of [margin, margin * 0.5]) {
       const y = S ? (dir === 'bottom' ? S.b + m : S.t - m - h)
         : (dir === 'bottom' ? ay + m : ay - m - h);
-      if (y >= top && y + h <= H - pad && !ys.includes(y)) ys.push(y);
+      if (y < top - 0.5 || y > maxY + 0.5) continue;
+      const yy = clampN(y, top, maxY);
+      // vertical candidates must not cut through the silhouette either
+      if (S && (dir === 'bottom' ? yy < S.b : yy + h > S.t)) continue;
+      if (!ys.includes(yy)) ys.push(yy);
     }
     for (const y of ys) {
       for (const x of spread(ax - w / 2, w, 24, pad, W - pad)) out.push({ x, y, side: dir });

@@ -207,11 +207,21 @@ export function createWorld(stage) {
   }
 
   // §28b: exploded watch screen box — callout labels park outside it
-  const silBox = new THREE.Box3();
+  const silBox = new THREE.Box3(), silV = new THREE.Vector3();
   function calloutSilhouette() {
     if (!active) return null;
-    watch.root.updateMatrixWorld(true);
-    silBox.setFromObject(watch.root);
+    silBox.makeEmpty();
+    watch.root.updateWorldMatrix(true, true);
+    watch.root.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      for (let n = o; n; n = n.parent) if (!n.visible) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        silV.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld);
+        silBox.expandByPoint(silV);
+      }
+    });
     return silBox.isEmpty() ? null : silBox;
   }
 

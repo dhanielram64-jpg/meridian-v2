@@ -402,15 +402,27 @@ export function createWorld(stage) {
   }
 
   // §28b: screen box of the visible model (+ exploded parts) — labels park outside it
-  const silBox = new THREE.Box3(), silTmp = new THREE.Box3();
+  const silBox = new THREE.Box3(), silV = new THREE.Vector3();
+  function growVisible(obj, box) {
+    obj.updateWorldMatrix(true, true);
+    obj.traverse((o) => {
+      if (!o.isMesh || !o.geometry) return;
+      for (let n = o; n; n = n.parent) if (!n.visible) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      const bb = o.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        silV.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(o.matrixWorld);
+        box.expandByPoint(silV);
+      }
+    });
+  }
   function calloutSilhouette() {
     if (!active) return null;
     silBox.makeEmpty();
     for (const id in models) {
       const rootObj = models[id].m.root;
       if (!rootObj?.visible) continue;
-      silTmp.setFromObject(rootObj);
-      if (!silTmp.isEmpty()) silBox.union(silTmp);
+      growVisible(rootObj, silBox);
     }
     return silBox.isEmpty() ? null : silBox;
   }

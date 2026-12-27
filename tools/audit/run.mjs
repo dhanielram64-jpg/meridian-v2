@@ -23,7 +23,7 @@ const SHOWCASE = [
   [0.773, null, 'VEIL'], [0.806, 'veil-1', null], [0.846, 'veil-2', null], [0.886, 'veil-3', null], [0.926, 'veil-4', null],
   [0.975, 'finale', null],
 ];
-const CODA = [[0.10, 'coda-0'], [0.44, 'coda-1'], [0.72, 'coda-2'], [0.93, 'coda-3']];
+const CODA = [[0.14, 'coda-0'], [0.44, 'coda-1'], [0.72, 'coda-2'], [0.93, 'coda-3']];
 const ATELIER = [
   [0.02, 'at-hero'], [0.12, 'at-01'], [0.26, 'at-02'], [0.41, 'at-03'], [0.55, 'at-04'], [0.70, 'at-05'], [0.82, 'at-06'],
   [0.8925, 'at-e0'], [0.9079, 'at-e1'], [0.9238, 'at-e2'], [0.9396, 'at-e3'], [0.9554, 'at-e4'], [0.9692, 'at-e5'], [0.985, 'at-e6'],
@@ -1156,10 +1156,10 @@ for (const [w, h, vp] of VPS) {
         const all = await calloutState(gs.p, '#showcase-callouts');
         const own = { ...all, labels: all.labels.filter((l) => !(l.id || '').startsWith('coda-') && (l.id === id || !l.on)), };
         const safe = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text', '.view--showcase .hud', '.view--showcase .rail']);
-        const chText = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text']);
+        const chText = await safeRects(gs.p, ['.view--showcase .chapter.is-active .ch-text', '.view--showcase .hud']);
         const actLab = all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-'));
         scShow.push({ id, labels: actLab,
-          gapCopy: chText.length && actLab.length ? Math.min(...actLab.map((l) => rectGap(l.rect, chText[0]))) : null, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length,
+          gapCopy: chText.length && actLab.length ? Math.min(...actLab.flatMap((l) => chText.map((q) => rectGap(l.rect, q)))) : null, count: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).length,
           active: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.id),
           opMin: Math.min(...all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')).map((l) => l.op), 1),
           overlap: maxOverlap({ labels: all.labels.filter((l) => l.on && !(l.id || '').startsWith('coda-')) }, safe),

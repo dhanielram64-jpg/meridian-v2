@@ -560,6 +560,7 @@ export function createWorld(stage) {
     getCamera() { return camera; },
     calloutAnchors,
     calloutOccluders,
+    calloutSilhouette,
     update(time) {
       if (!active) return;
       const p = readP();
