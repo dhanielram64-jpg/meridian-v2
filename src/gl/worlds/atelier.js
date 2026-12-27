@@ -42,10 +42,10 @@ const K = [
 const C = (hex) => new THREE.Color(hex);
 const AGE = {
   leatherNew: C(0x7a4e2e), leatherOld: C(0x321d0f),
-  brushNew: C(0xc6cacd), brushOld: C(0xb4a88f),
-  polishNew: C(0xd8dcde), polishOld: C(0xbdb197),
-  bone: C(0xede6d6), wet: C(0x8a6a3a), aged: C(0xdfcda4),
-  giltNew: C(0xdcbb80), giltOld: C(0xbfa873),
+  brushNew: C(0xc6cacd), brushOld: C(0xad9d80),
+  polishNew: C(0xd8dcde), polishOld: C(0xb9aa8c),
+  bone: C(0xede6d6), wet: C(0x8a6a3a), aged: C(0xd6bf8f),
+  giltNew: C(0xdcbb80), giltOld: C(0xb09662),
 };
 const tmpC = new THREE.Color();
 
@@ -639,7 +639,7 @@ export function createWorld(stage) {
       const boneT = firing ? smoothstep(0, 0.9, q3) : p < 0.345 ? 0 : 1;
       tmpC.lerpColors(AGE.wet, AGE.bone, boneT).lerp(AGE.aged, age);
       mats.enamel.color.copy(tmpC);
-      mats.sapphire.roughness = 0.02 + 0.5 * age;
+      mats.sapphire.roughness = 0.02 + 0.62 * age;
       mats.sapphire.envMapIntensity = 1.8 - 0.4 * age;
 
       // the room warms with the years

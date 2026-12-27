@@ -6,6 +6,7 @@ const ZC = -0.95; // wrist centre depth: front surface ≈ -0.35 (watch caseback
 const A = 1.3, B = 0.78; // strap centreline ellipse (Y, Z)
 const LUG_Y = 1.1, LUG_Z = -0.02;
 const FIELD = new THREE.Color(0xefeae0);
+const FIELD_OUT = new THREE.Color().setRGB(0xef / 255, 0xea / 255, 0xe0 / 255);
 
 function clothBump() {
   if (typeof document === 'undefined') return null;
@@ -48,7 +49,7 @@ export function createWrist(mats, { reduced = false } = {}) {
 
   /* ---- warm forearm: elliptical lathe, taper 1.0 → 1.24, fades at cut ends ---- */
   const prof = [
-    [-1.9, 0], [-1.9, 1.0], [-1.2, 1.0], [-0.5, 1.02], [0, 1.0], [0.5, 1.0],
+    [-1.35, 0], [-1.35, 1.0], [-0.9, 1.0], [-0.5, 1.02], [0, 1.0], [0.5, 1.0],
     [1.2, 1.05], [1.8, 1.09], [2.2, 1.12], [2.2, 0],
   ].map(([x, y]) => new THREE.Vector2(y, x));
   const armGeo = new THREE.LatheGeometry(prof, 64);
@@ -69,16 +70,17 @@ export function createWrist(mats, { reduced = false } = {}) {
   });
   if (!reduced) {
     armMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uField = { value: FIELD };
+      sh.uniforms.uField = { value: FIELD_OUT };
       sh.vertexShader = 'varying vec3 vWPos;\nvarying vec3 vWN;\nvarying float vAxial;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = normalize(mat3(modelMatrix) * objectNormal);')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
       sh.fragmentShader = 'uniform vec3 uField;\nvarying vec3 vWPos;\nvarying vec3 vWN;\nvarying float vAxial;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
-  float fadeEnd = 1.0 - smoothstep(-1.85, -1.15, vAxial);
+  float fadeEnd = 1.0 - smoothstep(-1.30, -0.78, vAxial);
   float fres = pow(1.0 - clamp(dot(normalize(vWN), normalize(cameraPosition - vWPos)), 0.0, 1.0), 3.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uField, fadeEnd * 0.96);
-  diffuseColor.rgb += vec3(1.0, 0.9, 0.8) * fres * 0.12;`);
+  diffuseColor.rgb += vec3(1.0, 0.9, 0.8) * fres * 0.12;`)
+        .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, fadeEnd);`);
     };
   }
   const arm = new THREE.Mesh(armGeo, armMat);
@@ -101,9 +103,9 @@ export function createWrist(mats, { reduced = false } = {}) {
   const cuff = new THREE.Mesh(cuffGeo, cuffMat);
   cuff.name = 'cuff';
   root.add(cuff);
-  const threadMat = new THREE.MeshStandardMaterial({ color: 0xc7b99c, roughness: 0.9 });
+  const threadMat = new THREE.MeshStandardMaterial({ color: 0xb3a486, roughness: 0.9 });
   for (const x of [0.88, 1.52]) {
-    const stitchGeo = new THREE.TorusGeometry(1, 0.022, 6, 64);
+    const stitchGeo = new THREE.TorusGeometry(1, 0.028, 8, 64);
     stitchGeo.rotateY(Math.PI / 2);
     stitchGeo.scale(1, 1.47, 0.77);
     const stitch = new THREE.Mesh(stitchGeo, threadMat);
@@ -123,27 +125,27 @@ export function createWrist(mats, { reduced = false } = {}) {
     const t = Math.min(1, Math.max(0, (x - 1.42) / 2.0));
     const env = Math.sin(t * Math.PI);
     const ang = Math.atan2(y / 1.56, z / 0.80);
-    const f = 0.085 * env * (0.72 * Math.sin(ang * 3 + x * 1.7) + 0.28 * Math.sin(ang * 7 - x * 2.9));
+    const f = env * (0.07 * Math.sin(ang * 5 + x * 3.1) + 0.045 * Math.sin(ang * 9 - x * 5.3 + 1.3));
     sp.setY(i, y * (1 + f));
     sp.setZ(i, ZC + z * (1 + f));
   }
   sp.needsUpdate = true;
   sleeveGeo.computeVertexNormals();
   const sleeveMat = new THREE.MeshStandardMaterial({
-    color: 0x2b2c27,
-    roughness: 0.84,
+    color: 0x22242a,
+    roughness: 0.78,
     metalness: 0,
     bumpMap: bump || null,
-    bumpScale: 0.09,
+    bumpScale: 0.12,
     side: THREE.DoubleSide,
   });
   sleeveMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uField = { value: FIELD };
+    sh.uniforms.uField = { value: FIELD_OUT };
     sh.vertexShader = 'varying float vAxial;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;');
     sh.fragmentShader = 'uniform vec3 uField;\nvarying float vAxial;\n' + sh.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(2.62, 3.36, vAxial);')
-      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, fade);');
+      .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, fade);');
   };
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
   sleeve.name = 'sleeve';
