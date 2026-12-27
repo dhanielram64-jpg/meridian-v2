@@ -265,7 +265,13 @@ def main():
                             need(l.get('pe') == 'none', f"{key}: callout captures pointer {l.get('pe')}")
                 need(at.get('at02Paths', 0) >= 1 and at.get('at04Paths', 0) >= 1,
                      f"atelier leader path missing 02={at.get('at02Paths')} 04={at.get('at04Paths')}")
-                need((at.get('at03') or {}).get('count') == 0, f"atelier callout active in chapter 03: {(at.get('at03') or {}).get('count')}")
+                need((at.get('at03') or {}).get('count') == 1, f"atelier chapter 03 callout count {(at.get('at03') or {}).get('count')}")
+                a3on = [l for l in ((at.get('at03') or {}).get('labels') or []) if l.get('on')]
+                need(bool(a3on) and a3on[0].get('id') == '03', f"atelier chapter 03 label {[l.get('id') for l in a3on]}")
+                need(all(l.get('op', 0) > 0.8 and l.get('pe') == 'none' for l in a3on), "atelier chapter 03 callout opacity/pointer")
+                need(at.get('at03Overlap', 0) <= VG, f"atelier chapter 03 callout overlaps copy/HUD {at.get('at03Overlap')}% > {VG}%")
+                need(at.get('at03Inside') is True, "atelier chapter 03 callout outside viewport")
+                need(at.get('at03Paths', 0) >= 1, f"atelier chapter 03 leader path missing: {at.get('at03Paths')}")
                 need(not at.get('atStudioLeak'), f"atelier callout leaked on /studio: {at.get('atStudioLeak')}")
                 need((r.get('contrast') or 0) >= MC, f"callout label contrast {r.get('contrast')} < {MC}")
                 c = r.get('coda') or {}

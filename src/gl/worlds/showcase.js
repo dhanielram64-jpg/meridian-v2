@@ -367,13 +367,12 @@ export function createWorld(stage) {
     const r = ensureModel(modelId);
     r.m.root.updateMatrixWorld(true);
     let pos;
-    let exclude = [];
+    // §28b: the watch is the only solid in this view; sibling movement parts (bridges, gears
+    // exploded over the plate) must not hide a callout that is pinned to the watch itself.
+    const exclude = [r.m.root];
     if (calloutTarget === 'origin-3') {
       const plate = r.m.root.getObjectByName('plate');
-      if (plate) {
-        pos = plate.getWorldPosition(new THREE.Vector3());
-        exclude = [plate];
-      }
+      if (plate) pos = plate.getWorldPosition(new THREE.Vector3());
     }
     if (!pos) {
       const a = CALL_LOCAL[calloutTarget];

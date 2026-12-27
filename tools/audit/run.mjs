@@ -1020,6 +1020,7 @@ for (const [w, h, vp] of VPS) {
       await scrollAt(ga.p, 0.41);
       await ga.p.waitForTimeout(800);
       const at03 = await calloutState(ga.p, '#atelier-callouts');
+      const at03Safe = await safeRects(ga.p, ['.view--atelier .chapter.is-active .ch-text', '.hud--atelier', '.rail']);
       await navTo(ga.p, 'studio'); await waitRoute(ga.p, 'studio'); await ga.p.waitForTimeout(700);
       const atStudioLeak = await allVisible(ga.p);
       await ga.c.close();
@@ -1124,6 +1125,9 @@ for (const [w, h, vp] of VPS) {
       /* Studio: hotspot click focuses the camera + card, Esc/toggle restores, reduced instant */
       const gst = await openPage('/studio');
       await gst.p.waitForTimeout(2000);
+      // §28 note: reset the idle turntable so the front hotspots are in their default pose
+      await gst.p.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
+      await gst.p.waitForTimeout(350);
       const srect = await clipOf(gst.p, '[data-studio-drag]');
       const sBase = srect ? await clipShot(gst.p, gst.cdp, srect) : null;
       await gst.p.locator('.studio-spot[data-spot="dial"]').dispatchEvent('click');
@@ -1131,7 +1135,9 @@ for (const [w, h, vp] of VPS) {
       const sOn = await gst.p.evaluate(() => {
         const v = document.querySelector('.view--studio');
         return { focus: v?.dataset.focus || null, isFocus: !!v?.classList.contains('is-focus'), card: !document.querySelector('[data-studio-card]')?.hidden,
-          dragFocus: !!document.querySelector('[data-studio-drag]')?.classList.contains('is-focus') };
+          dragFocus: !!document.querySelector('[data-studio-drag]')?.classList.contains('is-focus'),
+          dbg: (window.__st || []).map((x) => ({ id: x.id, v: x.visible, x: Math.round(x.x), y: Math.round(x.y) })),
+          spots: [...document.querySelectorAll('.studio-spot')].map((b) => ({ id: b.dataset.spot, vis: b.style.visibility, tf: b.style.transform })) };
       });
       const sFocusShot = srect ? await clipShot(gst.p, gst.cdp, srect) : null;
       const sDiff = sBase && sFocusShot ? await imgDiff(gst.p, sBase, sFocusShot) : 0;
@@ -1161,8 +1167,10 @@ for (const [w, h, vp] of VPS) {
         vp, id: 'g12-callouts', section: 'gate', gate: 12, contrast: atContrast,
         atelier: { at02, at04, at03, atStudioLeak,
           at02Overlap: maxOverlap(at02, at02Safe), at04Overlap: maxOverlap(at04, at04Safe),
-          at02Inside: inside(at02), at04Inside: inside(at04),
-          at02Paths: at02.lines.filter((x) => x.active).length, at04Paths: at04.lines.filter((x) => x.active).length },
+          at03Overlap: maxOverlap(at03, at03Safe),
+          at02Inside: inside(at02), at04Inside: inside(at04), at03Inside: inside(at03),
+          at02Paths: at02.lines.filter((x) => x.active).length, at04Paths: at04.lines.filter((x) => x.active).length,
+          at03Paths: at03.lines.filter((x) => x.active).length },
         coda: { coda0, coda0Overlap: maxOverlap(coda0, coda0Safe), coda0Inside: inside(coda0),
           coda1, codaBottom, codaTop, codaFinale, codaBack, codaStudioLeak, codaAtelierLeak,
           rTop, rB0, rB1, paths: coda0.lines.filter((x) => x.active).length,
