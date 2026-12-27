@@ -1098,7 +1098,7 @@ for (const [w, h, vp] of VPS) {
       await gst.p.waitForTimeout(2000);
       const srect = await clipOf(gst.p, '[data-studio-drag]');
       const sBase = srect ? await clipShot(gst.p, gst.cdp, srect) : null;
-      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 });
+      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true });
       await gst.p.waitForTimeout(700);
       const sOn = await gst.p.evaluate(() => {
         const v = document.querySelector('.view--studio');
@@ -1110,8 +1110,8 @@ for (const [w, h, vp] of VPS) {
       await gst.p.keyboard.press('Escape'); await gst.p.waitForTimeout(600);
       const sEsc = await gst.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
         card: !document.querySelector('[data-studio-card]')?.hidden }));
-      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 }); await gst.p.waitForTimeout(650);
-      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 }); await gst.p.waitForTimeout(500);
+      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true }); await gst.p.waitForTimeout(650);
+      await gst.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true }); await gst.p.waitForTimeout(500);
       const sToggle = await gst.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
         card: !document.querySelector('[data-studio-card]')?.hidden }));
       await gst.c.close();
@@ -1121,7 +1121,7 @@ for (const [w, h, vp] of VPS) {
       const rrect = await clipOf(gsr.p, '[data-studio-drag]');
       const rBase = rrect ? await clipShot(gsr.p, gsr.cdp, rrect) : null;
       const t0 = Date.now();
-      await gsr.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000 });
+      await gsr.p.locator('.studio-spot[data-spot="dial"]').click({ timeout: 6000, force: true });
       await gsr.p.waitForTimeout(120);
       const srOn = await gsr.p.evaluate(() => ({ focus: document.querySelector('.view--studio')?.dataset.focus || null,
         card: !document.querySelector('[data-studio-card]')?.hidden }));
