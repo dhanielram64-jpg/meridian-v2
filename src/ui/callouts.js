@@ -156,6 +156,7 @@ export function createCallouts({
   pad = 12,
   gap = 16,
   minLeader,
+  maxLeader = null,
   autoSide = false,
   reduced = prefersReducedMotion(),
 }) {
@@ -346,6 +347,7 @@ export function createCallouts({
     layer.__silAll = S || null;
     const isMobile = mobileMq.matches;
     const minLead = minLeader ?? (isMobile ? 32 : 48);
+    const maxLead = typeof maxLeader === 'function' ? maxLeader(isMobile) : (maxLeader ?? Infinity);
     const margin = isMobile ? 12 : 18;
     const top = Math.max(pad, 60);
     const cap = typeof maxVisible === 'function' ? maxVisible(act) : maxVisible;
@@ -408,16 +410,9 @@ export function createCallouts({
       for (const c of candidates) {
         c.side = c.cx < mid ? 'left' : 'right';
         if (c.part) {
-          // walk the part's own edge outward from the anchor until the leader clears every neighbour
-          const ex = c.side === 'left' ? c.part.l : c.part.r;
-          const y0 = clampN(c.ay, c.part.t + 2, c.part.b - 2);
-          c.dots = [[ex, y0]];
-          for (let k = 1; k <= 6; k++) {
-            for (const y of [y0 - k * 12, y0 + k * 12]) {
-              if (y >= c.part.t + 2 && y <= c.part.b - 2) c.dots.push([ex, y]);
-            }
-          }
-          [c.ax, c.ay] = c.dots[0];
+          // dot on the part's own edge, level with the anchor (the crown, the dial rim, ...)
+          c.ax = c.side === 'left' ? c.part.l : c.part.r;
+          c.ay = clampN(c.ay, c.part.t + 2, c.part.b - 2);
         }
         c.blockers = candidates.filter((o) => o !== c && o.part).map((o) => o.part);
       }
@@ -450,7 +445,7 @@ export function createCallouts({
             if (safe.some((q) => overlapArea(expandRect(rect, clear), q) > 0)) continue;
             if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
             const g = leaderPath(dax, day, s.x, s.y, dim.w, dim.h, s.side);
-            if (g.len < minLead) continue;
+            if (g.len < minLead || g.len > maxLead) continue;
             const p = c.blockers?.length ? leaderDepth(g.d, c.blockers) : 0;
             if (p) { if (!fb || p < fb.deep) fb = { deep: p, pl: { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }, geo: g }; continue; }
             pl = { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day };
