@@ -1082,7 +1082,7 @@ for (const [w, h, vp] of VPS) {
         const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
         window.scrollTo(0, Math.round(top + rg * f));
       }, f);
-      await scrollCoda(gc.p, 0.08);
+      await scrollCoda(gc.p, 0.14); // same progress as the d1440/p375-coda-0-full.jpg screenshot
       await gc.p.waitForFunction(() => {
         const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
         const need = matchMedia('(max-width: 900px), (orientation: portrait)').matches ? 2 : 4;
@@ -1228,7 +1228,7 @@ for (const [w, h, vp] of VPS) {
           at02Inside: inside(at02), at04Inside: inside(at04), at03Inside: inside(at03),
           at02Paths: at02.lines.filter((x) => x.active).length, at04Paths: at04.lines.filter((x) => x.active).length,
           at03Paths: at03.lines.filter((x) => x.active).length },
-        coda: { coda0, coda0Overlap: maxOverlap(coda0, coda0Safe), coda0Inside: inside(coda0),
+        coda: { coda0, coda0Dbg: coda0.dbg || null, coda0Overlap: maxOverlap(coda0, coda0Safe), coda0Inside: inside(coda0),
           coda1, codaBottom, codaTop, codaFinale, codaBack, codaStudioLeak, codaAtelierLeak,
           rTop, rB0, rB1, paths: coda0.lines.filter((x) => x.active).length,
           mobile: w < 900 || h > w },
