@@ -434,7 +434,7 @@ export function createCallouts({
       // §28b: try the dot on the part's own edge (then its top/bottom corner), preferring a leader
       // that runs over no other part; a comfortable gap to copy/HUD (24px) first, then bare non-overlap
       const dots = c.dots || [[c.ax, c.ay]];
-      let pl = null, geo = null, deep = 0, fb = null, tried = 0;
+      let pl = null, geo = null, deep = 0, fb = null, tried = 0, over = null;
       for (const [dax, day] of dots) {
         if (fb && ++tried > 8) break; // no clean dot on this edge: keep the nearest graze
         const slots = calloutSlots({ ax: dax, ay: day, w: dim.w, h: dim.h, side: c.side ?? c.it.side, S, W, H, pad, top, margin, minLead, pushOut: autoSide });
@@ -445,7 +445,8 @@ export function createCallouts({
             if (safe.some((q) => overlapArea(expandRect(rect, clear), q) > 0)) continue;
             if (placed.some((q) => overlapArea(expandRect(rect, gap * 0.5), q) > 0)) continue;
             const g = leaderPath(dax, day, s.x, s.y, dim.w, dim.h, s.side);
-            if (g.len < minLead || g.len > maxLead) continue;
+            if (g.len < minLead) continue;
+            if (g.len > maxLead) { if (!over || g.len < over.geo.len) over = { pl: { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }, geo: g }; continue; }
             const p = c.blockers?.length ? leaderDepth(g.d, c.blockers) : 0;
             if (p) { if (!fb || p < fb.deep) fb = { deep: p, pl: { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day }, geo: g }; continue; }
             pl = { x: s.x, y: s.y, side: s.side, rect, ax: dax, ay: day };
@@ -457,10 +458,11 @@ export function createCallouts({
         if (pl) break;
       }
       if (!pl && fb) { pl = fb.pl; geo = fb.geo; deep = fb.deep; }
+      if (!pl && over) { pl = over.pl; geo = over.geo; }
       if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, S }); continue; }
       placed.push(pl.rect);
       chosen.add(c.it.id);
-      why(c.it.id, 'ok', { ax: pl.ax ?? c.ax, ay: pl.ay ?? c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side, cross: deep, S });
+      why(c.it.id, 'ok', { ax: pl.ax ?? c.ax, ay: pl.ay ?? c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, x: pl.x, y: pl.y, side: pl.side, cross: deep, over: geo.len > maxLead ? geo.len : 0, S });
       const el = labelEls.get(c.it.id);
       el.classList.remove('is-hidden');
       el.classList.add('is-active');
