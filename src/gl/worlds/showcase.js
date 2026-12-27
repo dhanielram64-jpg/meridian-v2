@@ -414,7 +414,7 @@ export function createWorld(stage) {
       rootObj.updateWorldMatrix(true, true);
       rootObj.traverse((o) => {
         if (!o.isMesh || !o.geometry?.attributes?.position) return;
-        for (let n = o; n; n = n.parent) if (!n.visible) return;
+        for (let n = o; n; n = n.parent) if (!n.visible || n.userData?.bg) return; // backdrop scenery
         const pa = o.geometry.attributes.position;
         const stride = Math.max(1, Math.floor(pa.count / 320));
         for (let i = 0; i < pa.count; i += stride) {

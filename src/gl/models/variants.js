@@ -316,6 +316,7 @@ export function createOrbit(mats) {
     map: domeTex, side: THREE.BackSide, transparent: true, opacity: 0, depthWrite: false,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(9, 32, 24), skyMat);
+  dome.userData.bg = true;
   root.add(dome);
 
   const SN = 1200;
@@ -360,6 +361,7 @@ export function createOrbit(mats) {
   texs.push(bigMoonTex);
   const moonMat = new THREE.MeshBasicMaterial({ map: bigMoonTex, transparent: true, opacity: 0 });
   const bigMoon = new THREE.Mesh(new THREE.SphereGeometry(0.8, 24, 16), moonMat);
+  bigMoon.userData.bg = true;
   bigMoon.position.set(2.6, 1.5, -6.4);
   root.add(bigMoon);
 
