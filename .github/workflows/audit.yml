@@ -76,14 +76,14 @@ jobs:
       - name: browser
         run: |
           CHROME=$(node -e "import('playwright').then(({chromium})=>console.log(chromium.executablePath()))")
-          "$CHROME" --remote-debugging-port=9222 --no-sandbox --disable-dev-shm-usage \
+          "$CHROME" --headless=new --remote-debugging-port=9222 --no-sandbox --disable-dev-shm-usage \
             --use-gl=angle --use-angle=swiftshader-webgl --enable-unsafe-swiftshader \
             --ignore-gpu-blocklist about:blank > browser.log 2>&1 &
           for i in $(seq 1 30); do
             curl -sf http://127.0.0.1:9222/json/version >/dev/null && break
             sleep 1
           done
-          curl -sf http://127.0.0.1:9222/json/version >/dev/null
+          curl -sf http://127.0.0.1:9222/json/version >/dev/null || { cat browser.log; exit 1; }
           echo "AUDIT_CDP=http://127.0.0.1:9222" >> "$GITHUB_ENV"
       - run: node tools/audit/run.mjs
         env:
