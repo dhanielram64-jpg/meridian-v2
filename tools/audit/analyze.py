@@ -120,6 +120,10 @@ def check_coda_leaders(need, st, dbg, mobile, tag='coda beat0'):
             q = (dbg.get(j) or {}).get('part')
             if not q:
                 continue
+            # a neighbour whose box already holds the dot sits behind the anchor in the
+            # exploded stack: the leader leaving it is not a crossing
+            if q['l'] + 2 < ax_ < q['r'] - 2 and q['t'] + 2 < ay_ < q['b'] - 2:
+                continue
             run, at_dot = 0.0, False
             for k, (x, y) in enumerate(pts):
                 inside = (not own(x, y)) and q['l'] + 2 < x < q['r'] - 2 and q['t'] + 2 < y < q['b'] - 2
