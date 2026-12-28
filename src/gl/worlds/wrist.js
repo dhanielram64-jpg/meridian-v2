@@ -191,7 +191,9 @@ export function createWorld(stage) {
       // §30: nudged left of centre so the left-column leader stays ~15px below the 340px cap in
       // the worst sway phase (it sat at 335.8px with -0.46).
       'coda-dial': anchorAt(-0.55, 0.38, 0.22, dialG, dialG),
-      'coda-cal': anchorAt(0.28, -0.24, -0.02, moveG, moveG),
+      // §31: nudged right of the calibre centre — the right-column leader reached 347px at d1920
+      // in the widest sway phase (yaw ±0.5 rad); 0.38 keeps it ~15px under the 340px cap.
+      'coda-cal': anchorAt(0.38, -0.24, -0.02, moveG, moveG),
       // §30: the crystal is a rotated domed cap (local +Y is the watch axis), so its anchor is
       // given in the case frame (dial face plane) while the part box still comes from the crystal.
       // Upper-left of the dome keeps the left-column leader well under the 340px cap while the

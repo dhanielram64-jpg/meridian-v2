@@ -386,7 +386,9 @@ export function createWorld(stage) {
       loupeDraw = fn;
       const dpr = window.devicePixelRatio || 1;
       const scale = { high: 1, medium: 0.5, low: 0.25 }[document.documentElement.dataset.quality] || 1;
-      renderer.setPixelRatio((fn ? Math.min(3, dpr * 1.5) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75)) * scale);
+      // the loupe is a momentary 2.5× inspection: it ignores the adaptive tier, otherwise a
+      // dropped tier turns the magnified crop into a blurry upscale
+      renderer.setPixelRatio(fn ? Math.min(3, dpr * 1.5) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75) * scale);
     },
     afterRender() { loupeDraw?.(renderer); },
     update(time, dt) {
@@ -403,7 +405,7 @@ export function createWorld(stage) {
       }
       if (!reduced) {
         idle += dt;
-        if (!drawerOpen && idle > 4 && !focusId && focusTo === 0) yaw += 0.12 * dt;
+        if (!drawerOpen && !loupeDraw && idle > 4 && !focusId && focusTo === 0) yaw += 0.12 * dt;
         yaw += vy;
         pitch = clamp(pitch + vp, -0.5, 0.5);
         vy *= 0.94; vp *= 0.94;
