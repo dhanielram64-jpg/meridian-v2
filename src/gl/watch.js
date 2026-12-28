@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { makeGear, makeHand, makeBridge, makeSpiral, makeRibbonGeometry } from './shapes.js';
+import { makeGear, makeHand, makeIndex, makeBridge, makeSpiral, makeRibbonGeometry } from './shapes.js';
 import { sweep6 } from '../core/horology.js';
+import { DIMS } from '../config/dims.js';
 
 const TAU = Math.PI * 2;
 
@@ -21,6 +22,10 @@ export function createWatch(mats) {
     sapphire,
     ruby,
     leather,
+    dialMat,
+    lume,
+    stitch,
+    casebackPrint,
   } = mats;
 
   const root = new THREE.Group();
@@ -41,6 +46,7 @@ export function createWatch(mats) {
 
   // ponytail: open-ended — the caps sat exactly on the dial/caseback planes and
   // z-fought them (radial hatch). Depth on mobile GPUs is 16-bit; never stack caps.
+  // §30a: the case proportions follow DIMS.origin (42 mm => 2.0 scene units at 21 mm/unit)
   const middle = mesh(new THREE.CylinderGeometry(1, 1, 0.36, 96, 1, true), steelBrushed);
   middle.name = 'case';
   middle.rotation.x = Math.PI / 2;
@@ -111,6 +117,15 @@ export function createWatch(mats) {
   }
   knurl.instanceMatrix.needsUpdate = true;
   crownSpin.add(knurl);
+  // §30 crown: outer face disc + pip so the macro reads a finished crown, not an open cylinder
+  const cFace = mesh(new THREE.CircleGeometry(0.168, 32), steelPolished);
+  cFace.rotation.y = Math.PI / 2;
+  cFace.position.x = 0.081;
+  crownSpin.add(cFace);
+  const cPip = mesh(new THREE.SphereGeometry(0.03, 16, 10, 0, TAU, 0, Math.PI / 2), steelPolished);
+  cPip.rotation.z = -Math.PI / 2;
+  cPip.position.x = 0.081;
+  crownSpin.add(cPip);
 
   // caseback + crystals
   const casebackG = new THREE.Group();
@@ -118,6 +133,14 @@ export function createWatch(mats) {
   const cbRing = mesh(new THREE.TorusGeometry(0.86, 0.05, 16, 96), steelPolished);
   cbRing.position.z = -0.19;
   casebackG.add(cbRing);
+  if (casebackPrint) {
+    const eng = mesh(new THREE.CircleGeometry(0.845, 64), casebackPrint);
+    eng.rotation.y = Math.PI;
+    eng.position.z = -0.1975;
+    eng.renderOrder = 3;
+    eng.name = 'caseback-engraving';
+    casebackG.add(eng);
+  }
   const cbGlass = mesh(new THREE.CircleGeometry(0.8, 64), sapphire);
   cbGlass.rotation.y = Math.PI;
   cbGlass.position.z = -0.195;
@@ -125,11 +148,21 @@ export function createWatch(mats) {
   casebackG.add(cbGlass);
   reg(casebackG, [0, 0, -1.15]);
 
-  const crystal = mesh(new THREE.CircleGeometry(0.9, 64), sapphire);
+  // §30 double-domed sapphire: shallow spherical cap (sag ≈ 0.07 units) that clears the
+  // minute hand at its tip (0.267) while meeting the bezel at the rim (0.257).
+  const DOME_R = 6;
+  const domeCut = Math.asin(0.9 / DOME_R);
+  const crystal = mesh(new THREE.SphereGeometry(DOME_R, 64, 12, 0, TAU, 0, domeCut), sapphire);
   crystal.name = 'crystal';
-  crystal.position.z = 0.3;
+  crystal.rotation.x = Math.PI / 2;
+  crystal.position.z = 0.325 - DOME_R;
   crystal.renderOrder = 5;
   caseG.add(crystal);
+
+  // gasket line between case band and bezel
+  const gasket = mesh(new THREE.TorusGeometry(0.955, 0.012, 8, 96), steelDark);
+  gasket.position.z = 0.185;
+  caseG.add(gasket);
 
   // P0-B: the case front/dial/hands recede with the explode so the dark case
   // silhouette never sits right behind the train.
@@ -139,7 +172,7 @@ export function createWatch(mats) {
   const dialG = new THREE.Group();
   root.add(dialG);
 
-  const disc = mesh(new THREE.CircleGeometry(0.9, 96), enamel);
+  const disc = mesh(new THREE.CircleGeometry(0.9, 96), dialMat || enamel);
   disc.name = 'dial';
   disc.position.z = 0.2;
   dialG.add(disc);
@@ -150,17 +183,27 @@ export function createWatch(mats) {
   print.renderOrder = 2;
   dialG.add(print);
 
-  const idxGeo = new THREE.BoxGeometry(0.042, 0.15, 0.028);
+  // §30 applied indices: faceted batons (bevelled extrude) + lume inlay, both instanced
+  const idxGeo = makeIndex(0.15, 0.05);
+  const idxSpots = [];
   for (let h = 0; h < 12; h++) {
     const a = (h / 12) * TAU;
-    const offsets = h === 0 ? [-0.05, 0.05] : [0];
-    for (const dx of offsets) {
-      const idx = mesh(idxGeo, steelPolished);
-      idx.position.set(Math.sin(a) * 0.72 + dx, Math.cos(a) * 0.72, 0.228);
-      idx.rotation.z = -a;
-      dialG.add(idx);
-    }
+    for (const dx of h === 0 ? [-0.05, 0.05] : [0]) idxSpots.push([Math.sin(a) * 0.72 + dx, Math.cos(a) * 0.72, -a]);
   }
+  const idxMesh = new THREE.InstancedMesh(idxGeo, steelPolished, idxSpots.length);
+  const lumeGeo = new THREE.BoxGeometry(0.022, 0.105, 0.006);
+  const lumeMesh = new THREE.InstancedMesh(lumeGeo, lume || steelPolished, idxSpots.length);
+  idxSpots.forEach(([x, y, rot], i) => {
+    q.setFromEuler(eul.set(0, 0, rot));
+    m4.compose(new THREE.Vector3(x, y, 0.228), q, new THREE.Vector3(1, 1, 1));
+    idxMesh.setMatrixAt(i, m4);
+    m4.compose(new THREE.Vector3(x, y, 0.249), q, new THREE.Vector3(1, 1, 1));
+    lumeMesh.setMatrixAt(i, m4);
+  });
+  idxMesh.instanceMatrix.needsUpdate = true;
+  lumeMesh.instanceMatrix.needsUpdate = true;
+  idxMesh.name = 'indices';
+  dialG.add(idxMesh, lumeMesh);
 
   const subRing = mesh(new THREE.TorusGeometry(0.17, 0.008, 8, 48), steelPolished);
   subRing.position.set(0, -0.46, 0.214);
@@ -408,6 +451,31 @@ export function createWatch(mats) {
   const strap6 = mesh(makeRibbonGeometry(rel(pts6, [0, -1.1, -0.02]), 0.72, 0.68, 0.05, 26), leather);
   strap6.name = 'strapRibbon';
   strapLug6.add(strap6);
+
+  // §30 raised saddle stitching along both strap edges (one InstancedMesh per half)
+  for (const strap of [strap12, strap6]) {
+    const curve = strap.geometry.userData.curve;
+    const N = 22;
+    const st = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.02, 0.03), stitch || leather, N * 2);
+    const p = new THREE.Vector3();
+    const T = new THREE.Vector3();
+    let k = 0;
+    for (let i = 1; i < N; i++) {
+      const t = i / N;
+      curve.getPointAt(t, p);
+      curve.getTangentAt(t, T);
+      const ang = Math.atan2(T.y, T.z);
+      for (const side of [-1, 1]) {
+        q.setFromEuler(eul.set(ang, 0, 0));
+        m4.compose(new THREE.Vector3(side * 0.29, p.y, p.z), q, new THREE.Vector3(1, 1, 1));
+        st.setMatrixAt(k++, m4);
+      }
+    }
+    st.instanceMatrix.needsUpdate = true;
+    st.name = 'strap-stitch';
+    st.visible = true;
+    strap.add(st);
+  }
 
   // buckle at the end of the 12-o'clock half
   const buckle = new THREE.Group();

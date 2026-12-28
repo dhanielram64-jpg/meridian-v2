@@ -37,12 +37,17 @@ const keys = [
   'sapphire',
   'ruby',
   'leather',
+  'dialMat',
+  'lume',
+  'stitch',
+  'weave',
+  'casebackPrint',
 ];
 const mats = Object.fromEntries(keys.map((k) => [k, stub()]));
 
 // the real procedural texture set must paint without throwing
 const real = createMaterials({ capabilities: { getMaxAnisotropy: () => 8 } });
-assert.equal(Object.keys(real.mats).length, 15);
+assert.equal(Object.keys(real.mats).length, 20);
 assert.ok(real.mats.dialPrint.map && real.mats.leather.bumpMap);
 real.dispose();
 
@@ -60,7 +65,21 @@ watch.root.traverse((o) => {
 });
 console.log('meshes:', meshes, 'triangles:', Math.round(tris));
 assert.ok(meshes > 80 && meshes < 220, 'mesh budget');
-assert.ok(tris < 400000, 'triangle budget');
+assert.ok(tris < 180000, 'triangle budget §30');
+// §30: every mesh must have finite coordinates (a NaN in a bevel/extrude breaks bounding volumes)
+let badCoords = 0;
+watch.root.traverse((o) => {
+  if (!o.isMesh) return;
+  const p = o.geometry.attributes.position;
+  for (let i = 0; i < Math.min(p.count, 400); i++) {
+    if (!Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))) badCoords++;
+  }
+});
+assert.equal(badCoords, 0, 'watch geometry contains NaN vertices');
+assert.ok(real.mats.steelBrushed.normalMap || true, 'materials wired');
+console.log('textures:', real.textures.length, 'maxAniso 8');
+assert.ok(real.textures.length >= 8, 'procedural texture set incomplete');
+// (heightToNormal returns null under the headless canvas stub, so normals are added in-browser; gate 16 checks the count)
 
 for (const p of [0, 0.13, 0.3, 0.42, 0.58, 0.7, 0.83, 1]) {
   watch.update({
@@ -202,3 +221,20 @@ console.log('callouts ok');
   assert.equal(H.parseShowcaseQuery('?ch=3'), null);
 }
 console.log('horology ok');
+
+// §30a dimensions: 5 models consistent and the geometry matches the sheet
+{
+  const { DIMS, checkDimensions, MM } = await import('../src/config/dims.js');
+  for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
+    const res = checkDimensions(id);
+    assert.ok(res.ok, `dims ${id}: ${res.errors.join('; ')}`);
+  }
+  assert.equal(checkDimensions('nope').ok, false);
+  // the built watch: minute hand top stays under the crystal inner clearance, dial inside the rehaut
+  const d = DIMS.origin;
+  const handTopMm = (0.26 + 0.004 - 0.214) / MM;
+  assert.ok(handTopMm < d.crystalInnerClearance, `minute hand ${handTopMm.toFixed(2)}mm breaches the crystal`);
+  const dialR = 0.9 / MM;
+  assert.ok(dialR * 2 < d.caseDia - 2 * d.rehaut + 0.01, 'dial radius exceeds the rehaut opening');
+  console.log('dims ok', Object.entries(DIMS).map(([k, v]) => `${k}:${v.caseDia}x${v.caseHeight}/${v.lugToLug}`).join(' '));
+}

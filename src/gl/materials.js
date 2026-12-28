@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeBrushed, makeLeather, makeWeave, makeGuilloche, makePerlage, makeGeneva, makeEnamel, heightToNormal } from './texturelab.js';
 
 const rnd = (seed) => () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -298,11 +299,57 @@ export function createMaterials(renderer) {
   const leatherMap = tex(leatherC, { srgb: true, maxAniso, repeat: [3, 1] });
   const leatherBump = tex(grainC, { maxAniso, repeat: [3, 1] });
 
+  // §30 texture lab: Sobel-derived tangent normals from the height canvases
+  const brushedN = heightToNormal(makeBrushed({ size: 512 }).height, 1.1);
+  const enamelN = heightToNormal(makeEnamel({ size: 256 }).height, 0.5);
+  const guillocheN = heightToNormal(makeGuilloche({ size: 1024 }).height, 1.2);
+  const perlageN = heightToNormal(makePerlage({ size: 512 }).height, 1.4);
+  const genevaN = heightToNormal(makeGeneva({ size: 512 }).height, 1.2);
+  const leatherN = heightToNormal(makeLeather({ size: 512 }).height, 2.4);
+  const weaveHeight = makeWeave({ size: 256, kind: 'twill' }).height;
+  for (const t of [brushedN, enamelN, guillocheN, perlageN, genevaN, leatherN]) {
+    if (t) { t.repeat.set(1, 1); t.anisotropy = maxAniso; }
+  }
+  const cbCanvas = document.createElement('canvas');
+  cbCanvas.width = cbCanvas.height = 512;
+  const cbg = cbCanvas.getContext('2d');
+  const cbTex = (() => {
+    try {
+      cbg.clearRect(0, 0, 512, 512);
+      cbg.translate(256, 256);
+      cbg.fillStyle = '#3a3c3b';
+      cbg.textAlign = 'center';
+      cbg.textBaseline = 'middle';
+      const ring = (text, r, a0, dir) => {
+        const step = (dir * 2 * Math.PI) / text.length;
+        for (let i = 0; i < text.length; i++) {
+          cbg.save();
+          cbg.rotate(a0 + i * step);
+          cbg.translate(0, -r);
+          cbg.fillText(text[i], 0, 0);
+          cbg.restore();
+        }
+      };
+      cbg.font = '600 26px ui-monospace, monospace';
+      ring('MERIDIAN  \u00b7  316L STEEL  \u00b7  SAPPHIRE  \u00b7  ', 196, 0, 1);
+      cbg.font = '500 22px ui-monospace, monospace';
+      ring('N\u00b0 0281 / 0500  \u00b7  WATER RESISTANT  \u00b7  ', 168, Math.PI, -1);
+      const t = new THREE.CanvasTexture(cbCanvas);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = maxAniso;
+      return t;
+    } catch {
+      return null;
+    }
+  })();
+
   const steelBrushed = new THREE.MeshStandardMaterial({
     color: 0xc9cbcc,
     metalness: 1,
     roughness: 0.28,
     roughnessMap: brushedRough,
+    normalMap: brushedN || null,
+    normalScale: new THREE.Vector2(0.35, 0.35),
     envMapIntensity: 1.25,
   });
   // ponytail: anisotropy only on flank reads best; guarded because it is optional in three.
@@ -341,6 +388,8 @@ export function createMaterials(renderer) {
     metalness: 1,
     roughness: 0.3,
     roughnessMap: genevaRough,
+    normalMap: genevaN || null,
+    normalScale: new THREE.Vector2(0.6, 0.6),
     envMapIntensity: 1.35,
   });
 
@@ -350,6 +399,8 @@ export function createMaterials(renderer) {
     map: perlageMap,
     roughness: 0.4,
     roughnessMap: perlageRough,
+    normalMap: perlageN || null,
+    normalScale: new THREE.Vector2(0.7, 0.7),
     envMapIntensity: 1.4,
   });
 
@@ -359,6 +410,8 @@ export function createMaterials(renderer) {
     metalness: 1,
     roughness: 0.3,
     roughnessMap: genevaRough,
+    normalMap: genevaN || null,
+    normalScale: new THREE.Vector2(0.8, 0.8),
     envMapIntensity: 1.4,
   });
 
@@ -386,7 +439,15 @@ export function createMaterials(renderer) {
     clearcoat: 1,
     clearcoatRoughness: 0.05,
     metalness: 0,
+    normalMap: enamelN || null,
+    normalScale: new THREE.Vector2(0.3, 0.3),
   });
+
+  // §30 dial face: same grand-feu enamel but with a guilloché depth map under the print
+  const dialMat = enamel.clone();
+  dialMat.normalMap = guillocheN || null;
+  dialMat.normalScale = new THREE.Vector2(0.9, 0.9);
+  dialMat.roughness = 0.24;
 
   const dialPrint = new THREE.MeshBasicMaterial({
     polygonOffset: true,
@@ -426,11 +487,19 @@ export function createMaterials(renderer) {
     map: leatherMap,
     roughness: 0.82,
     roughnessMap: leatherBump,
+    normalMap: leatherN || null,
+    normalScale: new THREE.Vector2(1.1, 1.1),
     bumpMap: leatherBump,
-    bumpScale: 0.015,
+    bumpScale: 0.01,
     envMapIntensity: 0.9,
     side: THREE.DoubleSide, // ponytail: thin ribbon, no back faces to hide
   });
+
+  // §30 lume compound, stitch thread, caseback engraving, cloth weave
+  const lume = new THREE.MeshStandardMaterial({ color: 0xe3ead0, emissive: 0x8ea36a, emissiveIntensity: 0.45, roughness: 0.55, metalness: 0 });
+  const stitch = new THREE.MeshStandardMaterial({ color: 0xd9c7a2, roughness: 0.85, metalness: 0 });
+  const weave = new THREE.MeshStandardMaterial({ color: 0x777066, roughness: 0.92, metalness: 0, normalMap: heightToNormal(weaveHeight, 1.6), normalScale: new THREE.Vector2(1, 1) });
+  const casebackPrint = new THREE.MeshBasicMaterial({ map: cbTex, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
   const rehautMat = enamel.clone();
   rehautMat.side = THREE.DoubleSide;
@@ -452,6 +521,11 @@ export function createMaterials(renderer) {
     sapphire,
     ruby,
     leather,
+    dialMat,
+    lume,
+    stitch,
+    weave,
+    casebackPrint,
   };
   const textures = [
     brushedRough,
@@ -462,10 +536,12 @@ export function createMaterials(renderer) {
     printMap,
     leatherMap,
     leatherBump,
+    ...[brushedN, enamelN, guillocheN, perlageN, genevaN, leatherN, weave.normalMap, cbTex].filter(Boolean),
   ];
 
   return {
     mats,
+    textures,
     dispose() {
       for (const m of Object.values(mats)) m.dispose();
       for (const t of textures) t.dispose();

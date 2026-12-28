@@ -130,3 +130,9 @@ html.js .view--atelier .chapter .ch-text { background: var(--field); box-shadow:
   .at-ghost { transition: none; }
   .hud--atelier { display: none; }
 }
+
+/* §30a blueprint line-art (from DIMS) */
+.bp-figure { margin-top: 18px; max-width: 300px; color: var(--ink, #1c1b18); opacity: 0.72; }
+.bp-figure svg { display: block; width: 100%; height: auto; }
+@media (max-width: 1023px), (orientation: portrait) { .bp-figure { max-width: 220px; } }
+

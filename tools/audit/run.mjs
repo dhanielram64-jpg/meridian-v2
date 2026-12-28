@@ -1602,6 +1602,84 @@ for (const [w, h, vp] of VPS) {
       console.log(vp, 'g15-deeplinks', JSON.stringify({ tab: deep.tab, pressed: deep.pressed, price: deep.price, accent: deep.accent, search: deep.search, changed: changed.search, reloaded: reloaded.pressed, copy: copy.status, clip: (copy.clip || '').slice(0, 90), split3: s3.info.active, veil: veil.info.active, badRoute: bad.info.route }));
     }
 
+    /* 16 — §30 craft & material fidelity: quality tier, live scene stats, macro shots (DSF 2) */
+    if (NEW && (vp === 'd1440' || vp === 'p375')) {
+      const ids = vp === 'd1440' ? ['origin', 'depth', 'orbit', 'split', 'veil'] : ['origin'];
+      const out = { quality: null, gl: false, overflow: null, models: [], shots: [] };
+      const hi = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 });
+      const hp = await hi.newPage();
+      watch(hp);
+      const hcdp = await hi.newCDPSession(hp);
+      const litOf = async (page, rect) => {
+        const b64 = await clipShot(page, hcdp, rect);
+        return page.evaluate(async (s) => {
+          const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+          const d = g.getImageData(0, 0, cv.width, cv.height).data;
+          let lit = 0, sum = 0;
+          for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; if (v > 40) lit++; sum += v; }
+          return { lit, sum };
+        }, b64);
+      };
+      const macro = async (page, sel, file) => {
+        const clip = await clipOf(page, sel);
+        if (!clip) return null;
+        await page.screenshot({ path: path.join(OUT, file), clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height }, type: 'jpeg', quality: 88 });
+        out.shots.push(file);
+        return clip;
+      };
+      let first = true;
+      for (const id of ids) {
+        if (!first) {
+          await hp.goto(URL + '/studio?model=' + id, { waitUntil: 'load', timeout: 90000 });
+          await waitGl(hp);
+        }
+        first = false;
+        await hp.waitForTimeout(1500);
+        const st = await hp.evaluate(() => (window.__meridianStats ? window.__meridianStats() : null));
+        const clip = await macro(hp, '[data-studio-drag]', `${vp}-craft-${id}.jpg`);
+        const lit = clip ? await litOf(hp, clip) : { lit: 0, sum: 0 };
+        out.models.push({ id, ...(st || {}), lit });
+        if (id === 'origin') {
+          out.quality = await hp.evaluate(() => document.documentElement.dataset.quality || null);
+          out.gl = await hp.evaluate(() => !!document.querySelector('[data-studio-drag] canvas'));
+          out.overflow = await hp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+        }
+      }
+      if (vp === 'd1440') {
+        await hp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+        await waitGl(hp);
+        await hp.waitForTimeout(1200);
+        await hp.evaluate(() => {
+          const el = document.querySelector('.coda');
+          const top = el.getBoundingClientRect().top + scrollY;
+          const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+          window.scrollTo(0, Math.round(top + rg * 0.16));
+        });
+        await hp.waitForTimeout(2400);
+        await macro(hp, '#gl', 'd1440-craft-coda.jpg');
+        await hp.goto(URL + '/atelier', { waitUntil: 'load', timeout: 90000 });
+        await waitGl(hp);
+        await hp.waitForTimeout(800);
+        await hp.evaluate(() => {
+          const s = document.querySelector('[data-atelier-story]');
+          const top = s.getBoundingClientRect().top + scrollY;
+          window.scrollTo(0, Math.round(top + Math.max(0, s.getBoundingClientRect().height - innerHeight) * 0.26));
+        });
+        await hp.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '02', null, { timeout: 8000 }).catch(() => {});
+        await hp.waitForTimeout(1800);
+        await macro(hp, '#gl', 'd1440-craft-at02.jpg');
+      }
+      await hi.close();
+      emit({ vp, id: 'g16-craft', section: 'gate', gate: 16, ...out });
+      console.log(vp, 'g16-craft', JSON.stringify({
+        quality: out.quality, gl: out.gl,
+        models: out.models.map((m) => `${m.id}:${m.meshes}/${m.tris}/${m.textures}/${m.lit?.lit}`),
+        shots: out.shots,
+      }));
+    }
+
     if (BASE) {
     /* P3 — tray localStorage sanitisation (desktop once) */
     if (vp === 'd1440') {

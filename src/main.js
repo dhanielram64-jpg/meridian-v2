@@ -9,6 +9,7 @@ import './styles/callouts.css';
 import { createScroll } from './core/scroll.js';
 import { createRouter } from './router.js';
 import { initHeader } from './ui/header.js';
+import { mountBlueprints } from './ui/blueprint.js';
 import { initIndexOverlay } from './ui/indexOverlay.js';
 import { createShowcaseStory } from './story/showcase.js';
 import { createCodaStory } from './story/coda.js';
@@ -19,8 +20,11 @@ import { subscribe, trayCount } from './ui/store.js';
 import { parseShowcaseQuery } from './core/horology.js';
 
 const html = document.documentElement;
+// §30/§31: quality tier attribute exists from first paint; tier logic (§31) may lower it later
+if (!html.dataset.quality) html.dataset.quality = 'high';
 const scroll = createScroll();
 initHeader();
+mountBlueprints();
 let glRef = null;
 const story = createShowcaseStory({
   scroll,

@@ -36,11 +36,35 @@ export function makeGear(teeth, radius, thickness, toothDepth, holeR = 0.055) {
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thickness,
-    bevelEnabled: false,
+    bevelEnabled: true, // §30: real chamfer on the tooth flanks so macro light catches them
+    bevelSize: Math.min(0.004, thickness * 0.3),
+    bevelThickness: Math.min(0.003, thickness * 0.25),
+    bevelSegments: 1,
     curveSegments: 4,
     steps: 1,
   });
   geo.translate(0, 0, -thickness / 2);
+  return geo;
+}
+
+/* ---------- applied index (faceted baton, pivot at origin) ---------- */
+
+export function makeIndex(len = 0.15, w = 0.05) {
+  const s = new THREE.Shape();
+  s.moveTo(-w / 2, -len / 2);
+  s.lineTo(w / 2, -len / 2);
+  s.lineTo(w * 0.34, len / 2);
+  s.lineTo(-w * 0.34, len / 2);
+  s.closePath();
+  const geo = new THREE.ExtrudeGeometry(s, {
+    depth: 0.016,
+    bevelEnabled: true,
+    bevelSize: 0.007,
+    bevelThickness: 0.006,
+    bevelSegments: 1,
+    steps: 1,
+  });
+  geo.translate(0, 0, -0.008);
   return geo;
 }
 
@@ -60,7 +84,10 @@ export function makeHand(length, tail, width) {
   s.closePath();
   const geo = new THREE.ExtrudeGeometry(s, {
     depth: 0.012,
-    bevelEnabled: false,
+    bevelEnabled: true, // §30: faceted edges + a centre ridge via the small bevel
+    bevelSize: 0.004,
+    bevelThickness: 0.004,
+    bevelSegments: 1,
     curveSegments: 4,
     steps: 1,
   });

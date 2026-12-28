@@ -20,6 +20,35 @@ export function createGLRouter(canvas, opts = {}) {
   let activeKey = null;
   let worldTok = 0;
 
+  // §30: quality tier hook (tier logic lands in §31) + live scene stats for gate 16
+  if (typeof window !== 'undefined') {
+    if (!document.documentElement.dataset.quality) document.documentElement.dataset.quality = 'high';
+    window.__meridianStats = () => {
+      let meshes = 0, tris = 0, calls = 0;
+      const texs = new Set();
+      const walk = (o) => {
+        if (!o.visible) return;
+        if (o.isMesh) {
+          meshes++;
+          calls++;
+          const g = o.geometry;
+          if (g) {
+            const n = g.index ? g.index.count : (g.attributes?.position?.count || 0);
+            tris += (n / 3) * (o.isInstancedMesh ? o.count : 1);
+          }
+          const ms = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of ms) {
+            if (!m) continue;
+            for (const k of ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'emissiveMap']) if (m[k]) texs.add(m[k].uuid);
+          }
+        }
+        for (const ch of o.children) walk(ch);
+      };
+      walk(stage.scene);
+      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality };
+    };
+  }
+
   async function load(key) {
     let w = worlds.get(key);
     if (!w) {

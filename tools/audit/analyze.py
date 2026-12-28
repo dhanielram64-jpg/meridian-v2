@@ -624,6 +624,26 @@ def main():
                 bd = r.get('bad') or {}
                 need(bd.get('route') == 'showcase' and bd.get('sw', 0) <= bd.get('cw', 1),
                      f"invalid showcase query broke the page {bd}")
+            elif g == 16:
+                # §30 craft: quality tier, non-empty WebGL, scene budgets, macro shots
+                need(r.get('quality') in ('high', 'medium', 'low'), f"quality tier attr {r.get('quality')!r}")
+                need(r.get('gl') is True, "Studio WebGL canvas missing")
+                ov = r.get('overflow') or {}
+                need(ov.get('sw', 0) <= ov.get('cw', 1), f"Studio overflows {ov}")
+                mods = r.get('models') or []
+                got = {m.get('id') for m in mods}
+                want = {'origin', 'depth', 'orbit', 'split', 'veil'} if r.get('vp') == 'd1440' else {'origin'}
+                need(want <= got, f"craft models missing {sorted(want - got)}")
+                for m in mods:
+                    need(0 < m.get('meshes', 0) < 220, f"{m.get('id')} mesh budget {m.get('meshes')}")
+                    need(0 < m.get('tris', 0) < 180000, f"{m.get('id')} triangle budget {m.get('tris')}")
+                    need(m.get('textures', 0) >= 8, f"{m.get('id')} textures {m.get('textures')}")
+                    need((m.get('lit') or {}).get('lit', 0) > 2000, f"{m.get('id')} canvas blank {m.get('lit')}")
+                want_shots = ({'d1440-craft-origin.jpg', 'd1440-craft-depth.jpg', 'd1440-craft-orbit.jpg',
+                               'd1440-craft-split.jpg', 'd1440-craft-veil.jpg', 'd1440-craft-coda.jpg',
+                               'd1440-craft-at02.jpg'} if r.get('vp') == 'd1440' else {'p375-craft-origin.jpg'})
+                need(want_shots <= set(r.get('shots') or []),
+                     f"craft macro shots missing {sorted(want_shots - set(r.get('shots') or []))}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

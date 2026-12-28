@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { makeWeave, heightToNormal } from '../texturelab.js';
 
 // V2.19 / §28 Coda: tailored sleeve + shirt cuff + warm forearm, strap wrap with
 // keepers riding the curve and a tang clasp seated on the strap. Fully procedural.
@@ -46,6 +47,10 @@ function clothBump() {
 export function createWrist(mats, { reduced = false } = {}) {
   const root = new THREE.Group();
   const bump = clothBump();
+  // §30 cloth: Sobel normals from the weave height maps (twill for wool, plain for cotton)
+  const twillN = heightToNormal(makeWeave({ size: 256, kind: 'twill' }).height, 1.8);
+  const cottonN = heightToNormal(makeWeave({ size: 256, kind: 'cotton' }).height, 1.4);
+  for (const t of [twillN, cottonN]) if (t) { t.repeat.set(6, 3); t.wrapS = t.wrapT = THREE.RepeatWrapping; }
 
   /* ---- warm forearm: elliptical lathe, taper 1.0 → 1.24, fades at cut ends ---- */
   const prof = [
@@ -98,6 +103,8 @@ export function createWrist(mats, { reduced = false } = {}) {
     metalness: 0,
     bumpMap: bump || null,
     bumpScale: 0.055,
+    normalMap: cottonN || null,
+    normalScale: new THREE.Vector2(0.8, 0.8),
     side: THREE.DoubleSide,
   });
   const cuff = new THREE.Mesh(cuffGeo, cuffMat);
@@ -137,6 +144,8 @@ export function createWrist(mats, { reduced = false } = {}) {
     metalness: 0,
     bumpMap: bump || null,
     bumpScale: 0.12,
+    normalMap: twillN || null,
+    normalScale: new THREE.Vector2(1.2, 1.2),
     side: THREE.DoubleSide,
   });
   sleeveMat.onBeforeCompile = (sh) => {

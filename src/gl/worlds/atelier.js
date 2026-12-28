@@ -269,6 +269,22 @@ export function createWorld(stage) {
   const ram = new THREE.Mesh(chamferY(1.02, 0.82, 0.07), ramMat);
   ram.name = 'press-ram';
   ch02G.add(ram);
+  // §30 press detail: locating pins on the die + a bolted hydraulic cap on the ram
+  const pinGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.16, 12);
+  for (const [px, pz] of [[-1.32, -0.98], [1.32, -0.98], [-1.32, 0.98], [1.32, 0.98]]) {
+    const pin = new THREE.Mesh(pinGeo, mats.steelPolished);
+    pin.position.set(px, -1.28, pz);
+    ch02G.add(pin);
+  }
+  const capPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 0.08, 32), mats.steelPolished);
+  capPlate.position.y = 0.4;
+  ram.add(capPlate);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 6), mats.steelPolished);
+    bolt.position.set(Math.cos(a) * 0.34, 0.45, Math.sin(a) * 0.34);
+    ram.add(bolt);
+  }
   const shadow02 = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.4),
     new THREE.MeshBasicMaterial({ map: blobTex(0.55), transparent: true, depthWrite: false }));
   shadow02.rotation.x = -Math.PI / 2;
