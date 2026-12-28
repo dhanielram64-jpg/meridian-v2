@@ -156,16 +156,16 @@ export function leaderPath(ax, ay, x, y, w, h, side, stub = 14) {
 }
 
 // Pure: anchors ride the sway so two labels can swap vertical order between frames and their
-// leaders cross. Swap the pair's y slots (each keeps its own column) when the swap stays clean.
-// Mutates the entries in place and returns the pairs it untangled.
+// leaders cross. Re-seat the pair's y slots (each keeps its own column) when the result stays
+// clean: swap, or stack one directly below/above the other. Mutates entries, returns fixed pairs.
 export function untangleCross(laid, { top, pad, H, S, safe, gap, minLead, maxLead }) {
   const fixed = [];
   for (let i = 0; i < laid.length; i++) {
     for (let j = i + 1; j < laid.length; j++) {
       const a = laid[i], b = laid[j];
       if (!leaderCross(a.geo.d, b.geo.d)) continue;
-      const fix = (p, q) => {
-        const y = q.y, rect = { l: p.x, t: y, r: p.x + p.w, b: y + p.h };
+      const fix = (p, y, q) => {
+        const rect = { l: p.x, t: y, r: p.x + p.w, b: y + p.h };
         if (y < top || rect.b > H - pad) return null;
         if (S && overlapArea(rect, S) > 0) return null;
         if (safe.some((r) => overlapArea(rect, r) > 0)) return null;
@@ -175,11 +175,22 @@ export function untangleCross(laid, { top, pad, H, S, safe, gap, minLead, maxLea
         if (laid.some((o) => o !== p && o !== q && leaderCross(geo.d, o.geo.d))) return null;
         return { y, rect, geo };
       };
-      const fa = fix(a, b), fb = fix(b, a);
-      if (!fa || !fb || leaderCross(fa.geo.d, fb.geo.d)) continue;
-      Object.assign(a, fa);
-      Object.assign(b, fb);
-      fixed.push([a, b]);
+      // swap · a below b · b below a · b above a · a above b
+      const seats = [
+        [b.y, a.y],
+        [b.y + b.h + gap, b.y],
+        [a.y, a.y + a.h + gap],
+        [a.y, a.y - gap - b.h],
+        [b.y - gap - a.h, b.y],
+      ];
+      for (const [ya, yb] of seats) {
+        const fa = fix(a, ya, b), fb = fix(b, yb, a);
+        if (!fa || !fb || overlapArea(expandRect(fa.rect, gap * 0.5), fb.rect) > 0 || leaderCross(fa.geo.d, fb.geo.d)) continue;
+        Object.assign(a, fa);
+        Object.assign(b, fb);
+        fixed.push([a, b]);
+        break;
+      }
     }
   }
   return fixed;

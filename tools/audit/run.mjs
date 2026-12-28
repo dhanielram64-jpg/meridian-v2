@@ -1647,7 +1647,7 @@ for (const [w, h, vp] of VPS) {
         out.models.push({ id, ...(st || {}), lit });
         if (id === 'origin') {
           out.quality = await hp.evaluate(() => document.documentElement.dataset.quality || null);
-          out.gl = await hp.evaluate(() => !!document.querySelector('[data-studio-drag] canvas'));
+          out.gl = await hp.evaluate(() => { const c = document.getElementById('gl'); return !!c && document.documentElement.classList.contains('has-gl') && c.width > 0 && c.height > 0; });
           out.overflow = await hp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
         }
       }
