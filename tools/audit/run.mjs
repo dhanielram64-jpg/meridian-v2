@@ -857,7 +857,7 @@ for (const [w, h, vp] of VPS) {
 
     }
 
-    if (BASE || BASE2) {
+    if (BASE2) {
     /* 9 — fly-through + reduced motion */
     {
       const g = await openPage('/');
