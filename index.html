@@ -6,9 +6,49 @@
     <title>MERIDIAN — Five Ways to Keep Time</title>
     <meta name="description" content="Five mechanical watches, one scroll. Move between Origin, Depth, Orbit, Split and Veil as each one dissolves into particles and becomes the next. No battery. No app. No notifications." />
     <meta name="theme-color" content="#EFEAE0" />
+    <link rel="canonical" href="https://meridian.example/" />
     <meta property="og:title" content="MERIDIAN — Five Ways to Keep Time" />
     <meta property="og:description" content="One house. Five ways to keep time." />
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://meridian.example/" />
+    <meta property="og:site_name" content="MERIDIAN" />
+    <meta property="og:image" content="https://meridian.example/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="MERIDIAN — five mechanical watches, one scroll" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="MERIDIAN — Five Ways to Keep Time" />
+    <meta name="twitter:description" content="One house. Five ways to keep time." />
+    <meta name="twitter:image" content="https://meridian.example/og.jpg" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://meridian.example/#house",
+            "name": "MERIDIAN",
+            "url": "https://meridian.example/",
+            "logo": "https://meridian.example/apple-touch-icon.png",
+            "description": "A fictional horological house. Every watch, calibre, price and name is invented for a design and engineering study."
+          },
+          {
+            "@type": "ItemList",
+            "name": "The five pieces",
+            "numberOfItems": 5,
+            "itemListElement": [
+              { "@type": "Product", "position": 1, "name": "Origin", "sku": "M-01", "brand": { "@id": "https://meridian.example/#house" }, "url": "https://meridian.example/?model=origin", "image": "https://meridian.example/og.jpg", "offers": { "@type": "Offer", "price": "2850", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://meridian.example/studio?model=origin" } },
+              { "@type": "Product", "position": 2, "name": "Depth", "sku": "M-02", "brand": { "@id": "https://meridian.example/#house" }, "url": "https://meridian.example/?model=depth", "image": "https://meridian.example/og.jpg", "offers": { "@type": "Offer", "price": "3400", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://meridian.example/studio?model=depth" } },
+              { "@type": "Product", "position": 3, "name": "Orbit", "sku": "M-03", "brand": { "@id": "https://meridian.example/#house" }, "url": "https://meridian.example/?model=orbit", "image": "https://meridian.example/og.jpg", "offers": { "@type": "Offer", "price": "3600", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://meridian.example/studio?model=orbit" } },
+              { "@type": "Product", "position": 4, "name": "Split", "sku": "M-04", "brand": { "@id": "https://meridian.example/#house" }, "url": "https://meridian.example/?model=split", "image": "https://meridian.example/og.jpg", "offers": { "@type": "Offer", "price": "4950", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://meridian.example/studio?model=split" } },
+              { "@type": "Product", "position": 5, "name": "Veil", "sku": "M-05", "brand": { "@id": "https://meridian.example/#house" }, "url": "https://meridian.example/?model=veil", "image": "https://meridian.example/og.jpg", "offers": { "@type": "Offer", "price": "5800", "priceCurrency": "USD", "availability": "https://schema.org/InStock", "url": "https://meridian.example/studio?model=veil" } }
+            ]
+          }
+        ]
+      }
+    </script>
     <link rel="preload" as="font" type="font/woff2" href="/fonts/BodoniModa-Variable.woff2" crossorigin />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/Archivo[wdth,wght].woff2" crossorigin />
     <link rel="preload" as="font" type="font/woff2" href="/fonts/IBMPlexMono-400.woff2" crossorigin />
@@ -523,6 +563,7 @@
           <div class="studio-side">
             <div class="studio-models" role="group" aria-label="Choose a piece" data-studio-models></div>
             <div class="studio-panel" data-studio-panel></div>
+            <div class="studio-fit" data-studio-fit></div>
           </div>
           <div class="studio-viewer" tabindex="0" role="application"
             aria-label="3D watch viewer — drag or use the arrow keys to rotate" data-studio-drag>
@@ -688,6 +729,38 @@
         </div>
       </section>
 
+      <section class="view view--maison" data-view="maison" aria-labelledby="maison-title">
+        <div class="view-inner">
+          <div class="hero hero--maison">
+            <p class="kicker">LA MAISON — SINCE A YEAR THAT NEVER WAS</p>
+            <h1 id="maison-title" class="display page-title" tabindex="-1">A house that keeps one kind of time.</h1>
+            <p class="sub">MERIDIAN is a fictional maison. Five pieces, five calibres, one room in the mountains where they are drawn, cut and assembled by hand — and a belief that a watch should say one thing well.</p>
+          </div>
+
+          <section class="maison-block" aria-labelledby="maison-calibres">
+            <h2 id="maison-calibres" class="display maison-h2">The five calibres</h2>
+            <p class="maison-lede">Each piece has its own movement. Nothing is shared but the standard.</p>
+            <div class="maison-grid" data-maison-calibres></div>
+          </section>
+
+          <section class="maison-block maison-made" aria-labelledby="maison-made">
+            <h2 id="maison-made" class="display maison-h2">How it is made</h2>
+            <ol class="maison-steps">
+              <li><span class="mono maison-step-n">01</span><div><h3>Drawn</h3><p>Every curve starts as a pencil line on paper, then becomes a single parameter in the same sheet the studio reads. A proportion changed in one place changes everywhere it is shown.</p></div></li>
+              <li><span class="mono maison-step-n">02</span><div><h3>Cut</h3><p>Cases are machined from a solid billet, chamfered by hand, and finished in a grain that follows the strap. We keep the tool marks on the inside so the next watchmaker knows how it was made.</p></div></li>
+              <li><span class="mono maison-step-n">03</span><div><h3>Assembled</h3><p>Each calibre is built around a three hertz balance, regulated in six positions over a day, and cased only when it keeps time to the second.</p></div></li>
+              <li><span class="mono maison-step-n">04</span><div><h3>Worn</h3><p>Nothing is made that isn't meant to be worn. The lugs are drawn to sit on a wrist, the crown to be found without looking, and the dial to be read in a glance.</p></div></li>
+            </ol>
+          </section>
+
+          <section class="maison-block maison-colophon" aria-labelledby="maison-colophon">
+            <h2 id="maison-colophon" class="display maison-h2">Colophon</h2>
+            <p>MERIDIAN is a design and engineering study carried out entirely in the browser. No external models, textures, photographs, fonts, audio or trackers are loaded. Every watch, calibre, price and name is a fiction invented for this study; nothing here can be bought and no order is placed.</p>
+            <p class="mono maison-colophon-meta">SET IN BODONI MODA, ARCHIVO &amp; IBM PLEX MONO · RENDERED LIVE WITH WEBGL</p>
+          </section>
+        </div>
+      </section>
+
       <section class="view view--lost" data-view="lost" aria-labelledby="lost-title">
         <div class="view-inner">
           <div class="hero lost-inner">
@@ -713,6 +786,7 @@
             <a href="/" data-nav="showcase">Showcase</a>
             <a href="/studio" data-nav="studio">Studio</a>
             <a href="/atelier" data-nav="atelier">Atelier</a>
+            <a href="/maison" data-nav="maison">Maison</a>
           </nav>
           <p class="foot-colophon">MERIDIAN is a fictional house. Every calibre, watch, price and name on this site is invented for a design and engineering study. No external models, textures, images, audio, or trackers.</p>
         </div>
@@ -722,6 +796,39 @@
         </div>
       </div>
     </footer>
+
+    <p id="sr-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
+
+    <div class="modal" id="compare" role="dialog" aria-modal="true" aria-labelledby="compare-dialog-title" hidden>
+      <div class="modal-scrim" data-modal-close></div>
+      <div class="modal-box">
+        <button type="button" class="modal-close" data-modal-close aria-label="Close compare">×</button>
+        <header class="modal-head">
+          <p class="mono modal-kicker">SIDE BY SIDE</p>
+          <h2 id="compare-dialog-title" class="display modal-title">Compare them.</h2>
+          <p class="modal-lede">Pick up to three pieces and read their sheets side by side. The same numbers the studio uses, nothing typed twice.</p>
+        </header>
+        <div class="compare-picks" role="group" aria-label="Choose pieces" data-compare-picks></div>
+        <div class="compare-tools">
+          <button type="button" class="mono compare-clear" data-compare-clear>Clear</button>
+          <p class="mono compare-hint" data-compare-hint aria-live="polite"></p>
+        </div>
+        <div class="compare-cards" data-compare-cards></div>
+      </div>
+    </div>
+
+    <div class="modal" id="dossier" role="dialog" aria-modal="true" aria-labelledby="dossier-dialog-title" hidden>
+      <div class="modal-scrim" data-modal-close></div>
+      <div class="modal-box">
+        <button type="button" class="modal-close" data-modal-close aria-label="Close dossier">×</button>
+        <header class="modal-head">
+          <p class="mono modal-kicker">ON PAPER</p>
+          <h2 id="dossier-dialog-title" class="display modal-title">Dossier of reservation.</h2>
+        </header>
+        <div class="dossier-sheet" data-dossier-sheet></div>
+        <button type="button" class="mono dossier-print" data-dossier-print data-autofocus>Print dossier</button>
+      </div>
+    </div>
 
     <script type="module" src="/src/main.js"></script>
       <div class="route-wipe" aria-hidden="true"><i></i><i></i></div>

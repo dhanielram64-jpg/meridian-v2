@@ -1904,6 +1904,282 @@ for (const [w, h, vp] of VPS) {
       emit({ vp, id: 'g11-identity', section: 'gate', gate: 11, ...info, h1Bodoni: info.h1Font.includes('Bodoni Moda'), themes, themesOk, orange });
       console.log(vp, 'g11-identity', JSON.stringify({ bodoni: info.bodoni, h1Bodoni: info.h1Font.includes('Bodoni Moda'), wordmarkSvg: info.wordmarkSvg, wordmarkText: info.wordmarkText, badHeader: info.badHeader, badPoster: info.badPoster, faviconMonogram: info.faviconMonogram, themesOk, orange }));
     }
+
+    /* 17 — §31 sellable pack: Compare dialog, Fit guide, printable Dossier */
+    {
+      const out = { compare: {}, fit: {}, dossier: {}, shots: [] };
+      const g = await openPage('/studio');
+      await g.p.waitForTimeout(700);
+      const btn = g.p.locator('[data-compare-open]:visible').first();
+      const box = await btn.boundingBox();
+      out.compare.btn = box ? { w: Math.round(box.width), h: Math.round(box.height) } : null;
+      out.compare.haspopup = await btn.getAttribute('aria-haspopup');
+      await btn.click();
+      await g.p.waitForTimeout(450);
+      out.compare.open = await g.p.evaluate(() => {
+        const d = document.querySelector('#compare');
+        const cs = d ? getComputedStyle(d) : null;
+        return {
+          hidden: d?.hidden, role: d?.getAttribute('role'), modal: d?.getAttribute('aria-modal'),
+          hasModal: document.documentElement.classList.contains('has-modal'),
+          focused: !!document.activeElement?.closest('.modal-box'),
+          z: +cs?.zIndex || 0,
+          layer: getComputedStyle(document.querySelector('.callout-layer') || document.body).visibility,
+        };
+      });
+      await g.p.locator('#compare [data-compare-clear]').click();
+      for (const id of ['depth', 'orbit', 'split']) {
+        await g.p.locator(`[data-compare-pick="${id}"]`).click();
+        await g.p.waitForTimeout(120);
+      }
+      out.compare.filled = await g.p.evaluate(() => {
+        const box = document.querySelector('#compare .modal-box');
+        return {
+          on: document.querySelectorAll('[data-compare-pick].is-on').length,
+          cards: document.querySelectorAll('#compare .compare-card').length,
+          rows: document.querySelectorAll('#compare .compare-card:first-child .compare-table tr').length,
+          links: document.querySelectorAll('#compare [data-compare-studio]').length,
+          fourthDisabled: !!document.querySelector('[data-compare-pick="origin"]')?.disabled,
+          hint: document.querySelector('[data-compare-hint]')?.textContent || '',
+          docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          boxOverflow: box ? box.scrollWidth - box.clientWidth : null,
+          cardNameFont: getComputedStyle(document.querySelector('#compare .compare-card-name') || document.body).fontFamily,
+        };
+      });
+      await g.p.screenshot({ path: path.join(OUT, `${vp}-compare-full.jpg`), type: 'jpeg', quality: 82 });
+      out.shots.push(`${vp}-compare-full.jpg`);
+      await g.p.keyboard.press('Escape');
+      await g.p.waitForTimeout(350);
+      out.compare.closed = await g.p.evaluate(() => ({
+        hidden: document.querySelector('#compare').hidden,
+        hasModal: document.documentElement.classList.contains('has-modal'),
+      }));
+
+      // Fit guide: opens, reads out, survives a model change, never leaves the panel box
+      const fit = g.p.locator('[data-studio-fit]').first();
+      await fit.scrollIntoViewIfNeeded();
+      await fit.locator('[data-fit-toggle]').click();
+      await g.p.waitForTimeout(250);
+      await fit.locator('[data-fit-range]').evaluate((el) => { el.value = '20'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+      await g.p.waitForTimeout(150);
+      out.fit = await fit.evaluate((el) => {
+        const rd = el.querySelector('[data-fit-readout]')?.getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        return {
+          expanded: el.querySelector('[data-fit-toggle]')?.getAttribute('aria-expanded'),
+          bodyHidden: el.querySelector('#fit-body')?.hidden,
+          readout: el.querySelector('[data-fit-readout]')?.textContent || '',
+          note: el.querySelector('[data-fit-note]')?.textContent || '',
+          category: el.dataset.fitCategory || null,
+          value: el.querySelector('[data-fit-range]')?.value,
+          barW: el.querySelector('[data-fit-bar]')?.style.width,
+          range: el.querySelector('[data-fit-range]') ? { min: el.querySelector('[data-fit-range]').min, max: el.querySelector('[data-fit-range]').max } : null,
+          inside: rd ? rd.left >= b.left - 1 && rd.right <= b.right + 1 : false,
+          tap: el.querySelector('[data-fit-toggle]')?.getBoundingClientRect().height || 0,
+        };
+      });
+      await g.p.locator('.studio-tab[data-model="depth"]:visible').first().click();
+      await g.p.waitForTimeout(500);
+      out.fit.afterModel = await fit.evaluate((el) => el.querySelector('[data-fit-readout]')?.textContent || '');
+      if (vp === 'd1440') {
+        await g.p.screenshot({ path: path.join(OUT, `${vp}-studio-fit-full.jpg`), type: 'jpeg', quality: 82 });
+        out.shots.push(`${vp}-studio-fit-full.jpg`);
+      }
+
+      // Dossier: add to tray, open the tray, print dossier, print call stubbed
+      await g.p.locator('[data-reserve]:visible').first().click();
+      await g.p.waitForTimeout(900);
+      out.dossier.trayOpen = await g.p.evaluate(() => document.documentElement.classList.contains('tray-open'));
+      await g.p.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; }; });
+      await g.p.locator('.tray-panel [data-print]:visible').first().click();
+      await g.p.waitForTimeout(500);
+      out.dossier.open = await g.p.evaluate(() => {
+        const d = document.querySelector('#dossier');
+        const sheet = document.querySelector('[data-dossier-sheet]');
+        return {
+          hidden: d?.hidden,
+          role: d?.getAttribute('role'),
+          hasModal: document.documentElement.classList.contains('has-modal'),
+          trayOpen: document.documentElement.classList.contains('tray-open'),
+          text: (sheet?.innerText || '').replace(/\s+/g, ' ').slice(0, 1600),
+          ref: (sheet?.innerText || '').match(/MER-[0-9A-Z]{4}/)?.[0] || null,
+          printBtn: !!document.querySelector('[data-dossier-print]'),
+          printTap: document.querySelector('[data-dossier-print]')?.getBoundingClientRect().height || 0,
+        };
+      });
+      await g.p.locator('[data-dossier-print]').click();
+      await g.p.waitForTimeout(150);
+      out.dossier.printed = await g.p.evaluate(() => window.__printed);
+      await g.p.emulateMedia({ media: 'print' });
+      await g.p.waitForTimeout(200);
+      out.dossier.paper = await g.p.evaluate(() => {
+        const vis = (sel) => { const e = document.querySelector(sel); if (!e) return 'missing'; const s = getComputedStyle(e); return s.display === 'none' || s.visibility === 'hidden' || e.getClientRects().length === 0 ? 'hidden' : 'shown'; };
+        return {
+          head: vis('.site-head'), canvas: vis('canvas'), tray: vis('.tray-root'), side: vis('.studio-side'),
+          dossier: vis('#dossier .modal-box'), sheet: vis('[data-dossier-sheet]'),
+        };
+      });
+      if (vp === 'd1440') {
+        await g.p.screenshot({ path: path.join(OUT, `${vp}-dossier-print.jpg`), type: 'jpeg', quality: 82 });
+        out.shots.push(`${vp}-dossier-print.jpg`);
+      }
+      await g.p.emulateMedia({ media: 'screen' });
+      await g.p.keyboard.press('Escape');
+      await g.c.close();
+      emit({ vp, id: 'g17-sell', section: 'gate', gate: 17, ...out });
+      console.log(vp, 'g17-sell', JSON.stringify({ cards: out.compare.filled.cards, fit: out.fit.readout, ref: out.dossier.open.ref, paper: out.dossier.paper }));
+    }
+
+    /* 18 — §31 Maison page & launch metadata */
+    {
+      const out = { page: {}, meta: {}, themeColors: [] };
+      const g = await openPage('/maison');
+      await g.p.waitForTimeout(600);
+      out.page = await g.p.evaluate(() => {
+        const view = document.querySelector('.view--maison');
+        const cards = [...document.querySelectorAll('[data-maison-calibres] .maison-card')];
+        const foot = document.querySelector('.foot-links a[data-nav="maison"]');
+        return {
+          title: document.title,
+          theme: document.documentElement.dataset.theme || '',
+          viewShown: !!view && getComputedStyle(view).display !== 'none',
+          h1: (view?.querySelector('h1')?.textContent || '').replace(/\s+/g, ' ').trim(),
+          cards: cards.length,
+          cardIds: cards.map((c) => c.querySelector('a[data-nav="showcase"]')?.getAttribute('href') || ''),
+          cardText: cards.map((c) => c.innerText.replace(/\s+/g, ' ')).join(' | ').slice(0, 500),
+          steps: document.querySelectorAll('.maison-steps li').length,
+          colophon: (document.querySelector('#maison-colophon')?.innerText || '').replace(/\s+/g, ' '),
+          current: foot?.getAttribute('aria-current') || null,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      out.meta = await g.p.evaluate(async () => {
+        const attr = (sel, name) => document.querySelector(sel)?.getAttribute(name) || null;
+        const ld = document.querySelector('script[type="application/ld+json"]');
+        let ldOk = null;
+        try {
+          const j = JSON.parse(ld.textContent);
+          const graph = j['@graph'] || [j];
+          const org = graph.find((x) => x['@type'] === 'Organization');
+          const list = graph.find((x) => x['@type'] === 'ItemList');
+          ldOk = {
+            org: !!org && org.name === 'MERIDIAN',
+            items: list?.itemListElement?.length || 0,
+            products: (list?.itemListElement || []).filter((x) => x['@type'] === 'Product' && x.offers?.price && x.url).length,
+            skus: (list?.itemListElement || []).map((x) => x.sku),
+          };
+        } catch (e) { ldOk = { error: String(e) }; }
+        const dims = async (url) => {
+          try {
+            const r = await fetch(url);
+            if (!r.ok) return { ok: false, status: r.status };
+            const b = await r.blob();
+            const bmp = await createImageBitmap(b);
+            return { ok: true, w: bmp.width, h: bmp.height, bytes: b.size };
+          } catch (e) { return { ok: false, err: String(e) }; }
+        };
+        const txt = async (url) => { try { const r = await fetch(url); return { ok: r.ok, text: (await r.text()).slice(0, 400) }; } catch (e) { return { ok: false }; } };
+        return {
+          canonical: attr('link[rel="canonical"]', 'href'),
+          ogUrl: attr('meta[property="og:url"]', 'content'),
+          ogImage: attr('meta[property="og:image"]', 'content'),
+          ogType: attr('meta[property="og:type"]', 'content'),
+          ogTitle: attr('meta[property="og:title"]', 'content'),
+          twitter: attr('meta[name="twitter:card"]', 'content'),
+          manifestHref: attr('link[rel="manifest"]', 'href'),
+          touchHref: attr('link[rel="apple-touch-icon"]', 'href'),
+          og: await dims('/og.jpg'),
+          touch: await dims('/apple-touch-icon.png'),
+          icon192: await dims('/icon-192.png'),
+          icon512: await dims('/icon-512.png'),
+          manifest: await fetch('/site.webmanifest').then((r) => r.json()).catch((e) => ({ err: String(e) })),
+          robots: await txt('/robots.txt'),
+          sitemap: await txt('/sitemap.xml'),
+          ld: ldOk,
+        };
+      });
+      await g.p.screenshot({ path: path.join(OUT, `${vp}-maison-full.jpg`), type: 'jpeg', quality: 82, fullPage: true });
+      out.shots = [`${vp}-maison-full.jpg`];
+      for (const path2 of ['/', '/studio', '/atelier', '/maison']) {
+        await g.p.goto(URL + path2, { waitUntil: 'load', timeout: 90000 });
+        await g.p.waitForTimeout(900);
+        out.themeColors.push({ path: path2, color: await g.p.locator('meta[name="theme-color"]').getAttribute('content'), title: await g.p.title() });
+      }
+      await g.c.close();
+      emit({ vp, id: 'g18-story', section: 'gate', gate: 18, ...out });
+      console.log(vp, 'g18-story', JSON.stringify({ cards: out.page.cards, og: out.meta.og, items: out.meta.ld?.items, colors: out.themeColors.map((t) => t.color) }));
+    }
+
+    /* 19 — §31 resilience: adaptive tier, keyboard shortcuts, live region, contrast, 200% zoom */
+    {
+      const out = {};
+      const g = await openPage('/studio');
+      await g.p.waitForTimeout(700);
+      out.tier = await g.p.evaluate(() => {
+        const s = window.__meridianStats ? window.__meridianStats() : {};
+        const cv = document.querySelector('canvas');
+        return {
+          attr: document.documentElement.dataset.quality,
+          quality: s.quality, pixelRatio: s.pixelRatio,
+          canvas: cv ? { w: cv.width, h: cv.height, cw: cv.clientWidth, ch: cv.clientHeight } : null,
+        };
+      });
+      await g.p.locator('.studio-tab[data-model="origin"]:visible').first().click();
+      await g.p.waitForTimeout(400);
+      const seen = [];
+      for (const k of ['3', 'ArrowRight']) {
+        await g.p.keyboard.press(k);
+        await g.p.waitForTimeout(500);
+        seen.push(await g.p.evaluate(() => ({
+          model: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null,
+          live: document.getElementById('sr-live')?.textContent || '',
+        })));
+      }
+      out.keys = seen;
+      await g.p.keyboard.press('?');
+      await g.p.waitForTimeout(400);
+      out.keysSheet = await g.p.evaluate(() => {
+        const d = document.querySelector('#keys');
+        return { exists: !!d, hidden: d?.hidden, role: d?.getAttribute('role'), modal: d?.getAttribute('aria-modal'), items: d ? d.querySelectorAll('dt').length : 0 };
+      });
+      await g.p.keyboard.press('Escape');
+      await g.p.waitForTimeout(250);
+      out.keysSheet.closed = await g.p.evaluate(() => document.querySelector('#keys')?.hidden);
+
+      // contrast / forced colours: the sheet must still compute readable borders and visible CTAs
+      await g.p.locator('[data-compare-open]:visible').first().scrollIntoViewIfNeeded();
+      try { await g.p.emulateMedia({ forcedColors: 'active' }); } catch {}
+      out.forced = await g.p.evaluate(() => {
+        const btn = document.querySelector('[data-compare-open]');
+        const b = btn?.getBoundingClientRect();
+        return {
+          mq: matchMedia('(forced-colors: active)').matches,
+          btnVisible: !!b && b.width > 40 && b.height >= 44,
+          scrim: getComputedStyle(document.querySelector('.modal-scrim') || document.body).backgroundColor,
+        };
+      });
+      await g.p.emulateMedia({ forcedColors: 'none' });
+      try { await g.p.emulateMedia({ contrast: 'more' }); } catch {}
+      out.contrast = await g.p.evaluate(() => ({
+        mq: matchMedia('(prefers-contrast: more)').matches,
+        bodyOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      }));
+      try { await g.p.emulateMedia({ contrast: 'no-preference' }); } catch {}
+
+      // 200% zoom of d1440 is a 720px layout viewport (media queries included) — the honest check
+      if (vp === 'd1440') {
+        await g.p.setViewportSize({ width: Math.round(w / 2), height: Math.round(h / 2) });
+        await g.p.waitForTimeout(600);
+        out.zoom200 = await g.p.evaluate(() => ({
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+          inner: innerWidth, btn: document.querySelector('[data-compare-open]')?.getBoundingClientRect().width || 0,
+        }));
+        await g.p.setViewportSize({ width: w, height: h });
+      }
+      await g.c.close();
+      emit({ vp, id: 'g19-resilience', section: 'gate', gate: 19, ...out });
+      console.log(vp, 'g19-resilience', JSON.stringify({ tier: out.tier.attr, keys: out.keys.map((k) => k.model), sheet: out.keysSheet, forced: out.forced.mq, zoom: out.zoom200 || null }));
+    }
   }
 
   }

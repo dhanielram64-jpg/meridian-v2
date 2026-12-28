@@ -683,6 +683,134 @@ def main():
                     need(cd.get('lines') == 4, f"craft coda shot shows {cd.get('lines')} active coda leaders")
                     need(set(cd.get('ids') or []) == {'coda-case', 'coda-cal', 'coda-dial', 'coda-crystal'},
                          f"craft coda shot label ids {cd.get('ids')}")
+            elif g == 17:
+                # §31 Pod A: Compare dialog, Fit guide, printable Dossier
+                c = r.get('compare') or {}
+                btn = c.get('btn') or {}
+                need(btn.get('w', 0) >= 44 and btn.get('h', 0) >= 44, f"compare trigger too small {btn}")
+                need(c.get('haspopup') == 'dialog', f"compare trigger aria-haspopup {c.get('haspopup')!r}")
+                op = c.get('open') or {}
+                need(op.get('hidden') is False, "compare dialog stayed hidden")
+                need(op.get('role') == 'dialog' and op.get('modal') == 'true', f"compare dialog a11y {op.get('role')}/{op.get('modal')}")
+                need(op.get('hasModal') is True, "html.has-modal not set while compare is open")
+                need(op.get('z', 0) >= 7, f"compare dialog z-index {op.get('z')} not above the callout layer")
+                need(op.get('focused') is True, "focus did not move into the compare dialog")
+                f = c.get('filled') or {}
+                need(f.get('on') == 3 and f.get('cards') == 3, f"compare picks/cards {f.get('on')}/{f.get('cards')}, expected 3/3")
+                need(f.get('rows') == 11, f"compare table rows {f.get('rows')}, expected 11 (all but price)")
+                need(f.get('links') == 3, f"compare Open-in-Studio links {f.get('links')}")
+                need(f.get('fourthDisabled') is True, "a fourth pick was still allowed")
+                need('3 of 3' in (f.get('hint') or ''), f"compare hint {f.get('hint')!r}")
+                need(f.get('docOverflow', 1) <= 0, f"compare page overflow {f.get('docOverflow')}")
+                need('Bodoni Moda' in (f.get('cardNameFont') or ''), f"compare card name font {f.get('cardNameFont')!r}")
+                cl = c.get('closed') or {}
+                need(cl.get('hidden') is True and cl.get('hasModal') is False, f"Esc did not close compare cleanly {cl}")
+                ft = r.get('fit') or {}
+                need(ft.get('expanded') == 'true' and ft.get('bodyHidden') is False, "fit guide did not expand")
+                need(ft.get('value') == '20', f"fit slider value {ft.get('value')}")
+                need(re.match(r'^WRIST 20 CM \u00b7 \d+ MM CASE \u00b7 (BALANCED|OVERSIZED|PETITE)$', ft.get('readout') or '') is not None,
+                     f"fit readout {ft.get('readout')!r}")
+                need(ft.get('range') == {'min': '13', 'max': '21'}, f"fit slider range {ft.get('range')}")
+                need(ft.get('category') in ('balanced', 'oversized', 'petite'), f"fit category {ft.get('category')!r}")
+                need(ft.get('inside') is True, "fit readout spills out of the studio panel")
+                need(ft.get('tap', 0) >= 44, f"fit toggle tap target {ft.get('tap')}")
+                need(bool(ft.get('note')), "fit verdict note is empty")
+                need(ft.get('afterModel') and ft.get('afterModel') != ft.get('readout') and '44 MM CASE' in ft.get('afterModel', ''),
+                     f"fit readout did not follow the model change: {ft.get('afterModel')!r}")
+                d = r.get('dossier') or {}
+                need(d.get('trayOpen') is True, "Adding to tray did not open the tray")
+                od = d.get('open') or {}
+                need(od.get('hidden') is False and od.get('role') == 'dialog', "dossier dialog did not open")
+                need(od.get('hasModal') is True and od.get('trayOpen') is False, f"dossier/tray state {od.get('hasModal')}/{od.get('trayOpen')}")
+                need(re.match(r'MER-[0-9A-HJ-NP-Z]{4}', od.get('ref') or '') is not None, f"dossier reference {od.get('ref')!r}")
+                txt = od.get('text') or ''
+                need(any(n in txt for n in ('Origin', 'Depth', 'Orbit', 'Split', 'Veil')) and 'Subtotal' in txt and 'fictional' in txt.lower(),
+                     f"dossier sheet content incomplete: {txt[:140]!r}")
+                need(od.get('printBtn') is True and od.get('printTap', 0) >= 44, f"dossier print button {od.get('printBtn')}/{od.get('printTap')}")
+                need((d.get('printed') or 0) >= 1, f"Print dossier did not call window.print (calls={d.get('printed')})")
+                pp = d.get('paper') or {}
+                need(pp.get('head') == 'hidden' and pp.get('canvas') == 'hidden' and pp.get('tray') == 'hidden',
+                     f"print media still shows chrome {pp}")
+                need(pp.get('sheet') == 'shown', f"dossier sheet hidden in print media {pp}")
+                shots = set(r.get('shots') or [])
+                want = {'d1440-compare-full.jpg', 'd1440-studio-fit-full.jpg', 'd1440-dossier-print.jpg'} if r.get('vp') == 'd1440' else {'p375-compare-full.jpg'}
+                need(want <= shots, f"sell shots missing {sorted(want - shots)}")
+            elif g == 18:
+                # §31 Pod B: /maison route + launch metadata
+                p = r.get('page') or {}
+                need('Maison' in (p.get('title') or ''), f"maison title {p.get('title')!r}")
+                need(p.get('viewShown') is True, "the maison view is not shown at /maison")
+                need(len(p.get('h1') or '') > 5, f"maison h1 {p.get('h1')!r}")
+                need(p.get('cards') == 5, f"maison calibre cards {p.get('cards')}, expected 5")
+                ids = p.get('cardIds') or []
+                need(all(re.match(r'^/\?model=(origin|depth|orbit|split|veil)$', x or '') for x in ids) and len(set(ids)) == 5,
+                     f"maison card links {ids}")
+                ct = p.get('cardText') or ''
+                for name, price in (('Origin', '$2,850'), ('Depth', '$3,400'), ('Orbit', '$3,600'), ('Split', '$4,950'), ('Veil', '$5,800')):
+                    need(name in ct and price in ct, f"maison card missing {name} {price}")
+                need('M-01' in ct and 'M-05' in ct, f"maison cards missing calibres: {ct[:160]!r}")
+                need(p.get('steps') == 4, f"maison steps {p.get('steps')}, expected 4")
+                col = (p.get('colophon') or '').upper()
+                need('BODONI' in col and 'IBM PLEX MONO' in col, f"maison colophon {col[:120]!r}")
+                need(p.get('current') == 'page', f"footer Maison aria-current {p.get('current')!r}")
+                need(p.get('overflow', 1) <= 0, f"maison horizontal overflow {p.get('overflow')}")
+                m = r.get('meta') or {}
+                need(m.get('canonical') == 'https://meridian.example/', f"canonical {m.get('canonical')!r}")
+                need(m.get('ogUrl') == 'https://meridian.example/', f"og:url {m.get('ogUrl')!r}")
+                need((m.get('ogImage') or '').endswith('/og.jpg'), f"og:image {m.get('ogImage')!r}")
+                need(m.get('ogType') == 'website', f"og:type {m.get('ogType')!r}")
+                need(m.get('twitter') == 'summary_large_image', f"twitter:card {m.get('twitter')!r}")
+                need(m.get('manifestHref') == '/site.webmanifest' and m.get('touchHref') == '/apple-touch-icon.png',
+                     f"icon links {m.get('manifestHref')}/{m.get('touchHref')}")
+                og, touch = m.get('og') or {}, m.get('touch') or {}
+                need(og.get('ok') is True and og.get('w') == 1200 and og.get('h') == 630, f"og.jpg {og}")
+                need(touch.get('ok') is True and touch.get('w') == 180 and touch.get('h') == 180, f"apple-touch-icon {touch}")
+                i192, i512 = m.get('icon192') or {}, m.get('icon512') or {}
+                need(i192.get('w') == 192 and i512.get('w') == 512, f"manifest icons {i192}/{i512}")
+                mf = m.get('manifest') or {}
+                need(mf.get('theme_color') == '#EFEAE0' and len(mf.get('icons') or []) >= 2, f"manifest {mf}")
+                ro, sm = m.get('robots') or {}, m.get('sitemap') or {}
+                need(ro.get('ok') is True and 'Sitemap: https://meridian.example/sitemap.xml' in (ro.get('text') or ''), f"robots.txt {ro}")
+                need(sm.get('ok') is True and all(x in (sm.get('text') or '') for x in ('https://meridian.example/', '/studio', '/atelier', '/maison')),
+                     f"sitemap.xml {sm}")
+                ld = m.get('ld') or {}
+                need(ld.get('org') is True, f"JSON-LD Organization {ld}")
+                need(ld.get('items') == 5 and ld.get('products') == 5, f"JSON-LD ItemList {ld}")
+                need(sorted(ld.get('skus') or []) == ['M-01', 'M-02', 'M-03', 'M-04', 'M-05'], f"JSON-LD skus {ld.get('skus')}")
+                tc = r.get('themeColors') or []
+                need(len(tc) == 4, f"theme-color samples {len(tc)}")
+                by_path = {x.get('path'): (x.get('color') or '') for x in tc}
+                need(by_path.get('/') == '#EFEAE0' and by_path.get('/atelier') == '#E9E2D2' and by_path.get('/maison') == '#EFEAE0',
+                     f"per-route theme-color {by_path}")
+                need(any('Maison' in (x.get('title') or '') for x in tc if x.get('path') == '/maison'), "maison route title not set")
+                need(f"{r.get('vp')}-maison-full.jpg" in set(r.get('shots') or []), "maison full screenshot missing")
+            elif g == 19:
+                # §31 Pod C: adaptive tier, shortcuts, live region, contrast, zoom
+                t = r.get('tier') or {}
+                need(t.get('attr') in ('high', 'medium', 'low'), f"quality tier attr {t.get('attr')!r}")
+                need(t.get('quality') == t.get('attr'), f"quality tier mismatch attr={t.get('attr')} stats={t.get('quality')}")
+                pr = t.get('pixelRatio') or 0
+                need(pr in (1, 1.5, 2), f"pixel ratio {pr}")
+                cv = t.get('canvas') or {}
+                if cv:
+                    need(abs(cv.get('cw', 0) * pr - cv.get('w', 0)) <= 2, f"canvas backing store {cv.get('w')} != {cv.get('cw')} * {pr}")
+                keys = r.get('keys') or []
+                need(len(keys) == 2, f"shortcut samples {len(keys)}")
+                need(keys[0].get('model') == 'orbit', f"'3' selected {keys[0].get('model')}, expected orbit")
+                need('Orbit' in (keys[0].get('live') or ''), f"live region after '3': {keys[0].get('live')!r}")
+                need(keys[1].get('model') == 'split', f"ArrowRight selected {keys[1].get('model')}, expected split")
+                need('Split' in (keys[1].get('live') or ''), f"live region after ArrowRight: {keys[1].get('live')!r}")
+                ks = r.get('keysSheet') or {}
+                need(ks.get('exists') is True and ks.get('hidden') is False, "? did not open the shortcuts sheet")
+                need(ks.get('role') == 'dialog' and ks.get('modal') == 'true' and ks.get('items', 0) >= 4, f"shortcuts sheet {ks}")
+                need(ks.get('closed') is True, "Esc did not close the shortcuts sheet")
+                fo = r.get('forced') or {}
+                need(fo.get('mq') is True and fo.get('btnVisible') is True, f"forced-colors state {fo}")
+                co = r.get('contrast') or {}
+                need(co.get('bodyOverflow', 1) <= 0, f"prefers-contrast overflow {co}")
+                if r.get('vp') == 'd1440':
+                    z = r.get('zoom200') or {}
+                    need(z.get('sw', 0) <= z.get('cw', 1) + 1, f"200% zoom horizontal overflow {z}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

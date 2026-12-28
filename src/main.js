@@ -6,6 +6,7 @@ import './styles/showcase.css';
 import './styles/studio.css';
 import './styles/atelier.css';
 import './styles/callouts.css';
+import './styles/pack.css';
 import { createScroll } from './core/scroll.js';
 import { createRouter } from './router.js';
 import { initHeader } from './ui/header.js';
@@ -16,12 +17,17 @@ import { createCodaStory } from './story/coda.js';
 import { createAtelierStory } from './story/atelier.js';
 import { initDrawer } from './ui/drawer.js';
 import { initStudio } from './ui/studio.js';
+import { initCompare } from './ui/compare.js';
+import { initDossier } from './ui/dossier.js';
+import { initMaison } from './ui/maison.js';
+import { initA11y } from './ui/a11y.js';
+import { detectTier } from './core/quality.js';
 import { subscribe, trayCount } from './ui/store.js';
 import { parseShowcaseQuery } from './core/horology.js';
 
 const html = document.documentElement;
-// §30/§31: quality tier attribute exists from first paint; tier logic (§31) may lower it later
-if (!html.dataset.quality) html.dataset.quality = 'high';
+// §31: one quality tier for the session, chosen once before the stage boots.
+html.dataset.quality = detectTier();
 const scroll = createScroll();
 initHeader();
 mountBlueprints();
@@ -38,6 +44,7 @@ const overlay = initIndexOverlay({ onJumpModel: (i) => story.scrollToModel(i) })
 const router = createRouter({ scroll });
 
 // V2.17/V2.18: studio controller + order drawer (tray in localStorage, no network).
+const dossier = initDossier();
 const drawer = initDrawer({
   onOpen: () => {
     // V2.20 one modal at a time: index overlay yields to the tray
@@ -52,10 +59,17 @@ const drawer = initDrawer({
     if (glRef?.activeKey === 'studio') glRef.activeWorld?.setDrawer?.(false);
   },
   onCloseToStudio: () => router.navigate('/studio'),
+  onPrintDossier: () => {
+    const trigger = document.querySelector('[data-open-tray]');
+    drawer.close();
+    dossier.open(trigger);
+  },
 });
+const compare = initCompare();
 const studio = initStudio({
   getWorld: () => (glRef?.activeKey === 'studio' ? glRef.activeWorld : null),
   drawer,
+  compare,
   scroll,
 });
 const syncTray = () => {
@@ -151,6 +165,8 @@ scroll.ScrollTrigger.create({
   start: 'top bottom',
   onToggle: (self) => document.documentElement.classList.toggle('is-ended', !!self.isActive),
 });
+initMaison();
+initA11y({ router, studio });
 router.setOverlay(overlay);
 router.start();
 

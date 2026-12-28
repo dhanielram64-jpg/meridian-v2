@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { pixelRatioFor } from '../core/quality.js';
 
 // Persistent WebGL stage: one renderer + camera for every route (V2.16).
 export function createStage(canvas) {
@@ -18,11 +19,12 @@ export function createStage(canvas) {
   const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 60);
   camera.position.set(2.3, 1.4, 5.6);
 
+  // §31 quality tiers: the pixel ratio cap comes from quality.js; CSS size never changes.
   const resize = () => {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, w < 768 ? 1.25 : 1.75);
-    renderer.setPixelRatio(dpr);
+    const tier = document.documentElement.dataset.quality || 'high';
+    renderer.setPixelRatio(pixelRatioFor(tier, window.devicePixelRatio || 1));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

@@ -385,7 +385,8 @@ export function createWorld(stage) {
     setLoupe(fn) {
       loupeDraw = fn;
       const dpr = window.devicePixelRatio || 1;
-      renderer.setPixelRatio(fn ? Math.min(3, dpr * 1.5) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75));
+      const scale = { high: 1, medium: 0.5, low: 0.25 }[document.documentElement.dataset.quality] || 1;
+      renderer.setPixelRatio((fn ? Math.min(3, dpr * 1.5) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75)) * scale);
     },
     afterRender() { loupeDraw?.(renderer); },
     update(time, dt) {

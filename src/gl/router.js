@@ -3,6 +3,7 @@ import { createStage } from './stage.js';
 import { createWipe } from './wipe.js';
 import { themeColors } from '../core/theme.js';
 import { smoothstep } from '../core/motion.js';
+import { stepTier } from '../core/quality.js';
 
 const LOADERS = {
   showcase: () => import('./worlds/showcase.js'),
@@ -45,8 +46,19 @@ export function createGLRouter(canvas, opts = {}) {
         for (const ch of o.children) walk(ch);
       };
       walk(stage.scene);
-      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality };
+      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio() };
     };
+  }
+
+  // §31 adaptive quality: rolling FPS, hysteresis (see quality.js stepTier), at most two changes.
+  const reducedMq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  let qTier = document.documentElement.dataset.quality || 'high';
+  let qState = { tier: qTier, lowMs: 0, highMs: 0, changes: 0 };
+  function applyTier(tier) {
+    if (tier === qTier) return;
+    qTier = tier;
+    document.documentElement.dataset.quality = tier;
+    stage.resize(); // re-caps the pixel ratio; the canvas CSS size stays put
   }
 
   async function load(key) {
@@ -127,11 +139,19 @@ export function createGLRouter(canvas, opts = {}) {
   }
 
   const frame = (_time, dt) => {
-    if (document.hidden || stage.lost()) return;
+    if (document.hidden || stage.lost()) {
+      qState = stepTier(qState, { ms: 0, hidden: true }); // hold the tier; no gap carried on resume
+      return;
+    }
     const r = stage.renderer;
     // lagSmoothing is off for the scroll lerp: a stalled frame hands us the whole gap as dt,
     // so cap it or a tab that was throttled for minutes spins the turntables on the next frame
     active?.update?.(performance.now() / 1000, Math.min(dt || 0.016, 0.05));
+    // §31 adaptive quality: GSAP hands dt in ms. Skip stalls, hold tiers under reduced motion.
+    if (dt > 4 && dt < 250) {
+      qState = stepTier(qState, { fps: 1000 / dt, ms: dt, reduced: !!reducedMq?.matches });
+      applyTier(qState.tier);
+    }
     r.setRenderTarget(null);
     r.clear();
     r.render(stage.scene, stage.camera);

@@ -238,3 +238,56 @@ console.log('horology ok');
   assert.ok(dialR * 2 < d.caseDia - 2 * d.rehaut + 0.01, 'dial radius exceeds the rehaut opening');
   console.log('dims ok', Object.entries(DIMS).map(([k, v]) => `${k}:${v.caseDia}x${v.caseHeight}/${v.lugToLug}`).join(' '));
 }
+
+// §31 sellable pack: the spec sheet agrees with models.js, the fit guide and the tier stepper behave.
+{
+  const { SPECS, COMPARE_ROWS, specEntry, specText } = await import('../src/config/specs.js');
+  const { STUDIO } = await import('../src/config/models.js');
+  const PRICES = { origin: 2850, depth: 3400, orbit: 3600, split: 4950, veil: 5800 };
+  assert.deepEqual(Object.keys(SPECS).sort(), STUDIO.map((m) => m.id).sort());
+  for (const m of STUDIO) {
+    const e = specEntry(m.id);
+    assert.equal(e.price, PRICES[m.id], `price drift for ${m.id}`);
+    assert.ok(e.spec.jewels > 0 && e.spec.vph > 0 && e.spec.reserve > 0 && e.spec.calibre && e.spec.water, `spec ${m.id}`);
+    assert.ok(e.dims && e.dims.caseDia > 0 && e.dims.lugToLug > 0);
+    const cells = COMPARE_ROWS.map((r) => r.row(e));
+    assert.ok(cells.every((c) => typeof c === 'string' && c && !/undefined|NaN|null/.test(c)), `bad cell in ${m.id}: ${cells}`);
+    assert.ok(specText(e).includes(e.name) && !/undefined/.test(specText(e)));
+  }
+  assert.equal(COMPARE_ROWS.length, 12);
+  assert.ok(specEntry('orbit', { dial: 'green' }).variantLabel.length > 0);
+
+  const F = await import('../src/core/fit.js');
+  assert.equal(F.WRIST_MIN_CM, 13);
+  assert.equal(F.WRIST_MAX_CM, 21);
+  assert.equal(F.fitCategory(42, 17).category, 'balanced');
+  assert.equal(F.fitCategory(50, 13).category, 'oversized');
+  assert.equal(F.fitCategory(34, 21).category, 'petite');
+  assert.equal(F.fitReadout(42, 17), 'WRIST 17 CM · 42 MM CASE · BALANCED');
+  assert.equal(F.fitVerdict(48, 170).verdict, 'easy');
+  assert.equal(F.fitVerdict(176, 170).verdict, 'close');
+  assert.equal(F.fitVerdict(190, 170).verdict, 'large');
+  assert.equal(F.fitVerdict(NaN, 170).verdict, 'unknown');
+
+  const Q = await import('../src/core/quality.js');
+  assert.equal(Q.pixelRatioFor('high', 3), 2);
+  assert.equal(Q.pixelRatioFor('medium', 3), 1.5);
+  assert.equal(Q.pixelRatioFor('low', 3), 1);
+  let s = { tier: 'high' }, t = 0;
+  for (let i = 0; i < 40; i++) { s = Q.stepTier(s, { fps: 30, ms: Q.DROP_MS / 40 }); t += Q.DROP_MS / 40; }
+  assert.equal(s.tier, 'medium', 'slow frames must drop one tier after ~2s');
+  assert.equal(s.changes, 1);
+  assert.equal(Q.stepTier(s, { fps: 30, ms: 1000, hidden: true }).lowMs, 0, 'hidden tab must not accrue time');
+  assert.equal(Q.stepTier(s, { fps: 30, ms: 1000, reduced: true }).lowMs, 0, 'reduced motion must not adapt');
+  // hysteresis: a single bad second does not drop, and the change cap stops at 2
+  let h = { tier: 'high' };
+  for (let i = 0; i < 10; i++) h = Q.stepTier(h, { fps: 30, ms: 100 });
+  assert.equal(h.tier, 'high');
+  let cap = { tier: 'high', changes: Q.MAX_CHANGES };
+  for (let i = 0; i < 100; i++) cap = Q.stepTier(cap, { fps: 20, ms: 100 });
+  assert.equal(cap.tier, 'high', 'tier must not change more than MAX_CHANGES times');
+  let r = { tier: 'low' };
+  for (let i = 0; i < 61; i++) r = Q.stepTier(r, { fps: 60, ms: Q.RAISE_MS / 60 });
+  assert.equal(r.tier, 'medium', 'fast frames must climb one tier after ~6s');
+  console.log('specs/fit/quality ok');
+}
