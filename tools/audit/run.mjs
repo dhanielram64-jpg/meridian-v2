@@ -8,10 +8,12 @@ import { THEMES, accentOn } from '../../src/core/theme.js';
 
 const URL = (process.env.AUDIT_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
 const OUT = process.env.AUDIT_OUT || 'audit-out';
-// AUDIT_GATES: all (default) | base (gates 1-12 + P3) | new (gates 13-15, §29) — keeps each CI shard <15m
+// AUDIT_GATES: all (default) | base (shots + gates 1-8 + P3) | base2 (gates 9-12) | new (gates 13-16)
+// §30 ronde 2: d1440 base crossed the 15m limit, so gates 9-12 get their own shard
 const PART = (process.env.AUDIT_GATES || 'all').trim();
 const NEW = PART === 'all' || PART === 'new';
 const BASE = PART === 'all' || PART === 'base';
+const BASE2 = PART === 'all' || PART === 'base2';
 fs.mkdirSync(OUT, { recursive: true });
 
 const VPS = [
@@ -853,6 +855,9 @@ for (const [w, h, vp] of VPS) {
       console.log(vp, 'g8-accent', JSON.stringify({ items: items.map((x) => [x.id, x.accent, x.kickerContrast, x.hover?.contrast]), show }));
     }
 
+    }
+
+    if (BASE || BASE2) {
     /* 9 — fly-through + reduced motion */
     {
       const g = await openPage('/');
@@ -919,7 +924,9 @@ for (const [w, h, vp] of VPS) {
       else await r.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
       let focusOk = false;
       try {
-        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 2500 });
+        // §30 ronde 2: the focus lands after the route swap; 2.5s was too tight on a slow runner
+        // (focusOk false while rFocus.h1 was already true a tick later)
+        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 4500 });
         focusOk = true;
       } catch {}
       const reducedMs = await r.p.evaluate(() => window.__reducedMs || Math.round(performance.now() - (window.__clickT || performance.now())));
