@@ -188,6 +188,13 @@ html.has-modal { overflow: hidden; }
 .studio-fit[data-fit-category="petite"] .fit-bar-fill { opacity: .5; }
 .fit-note { font-size: 11px; opacity: .7; margin: 8px 0 0; }
 @media (prefers-reduced-motion: reduce) { .fit-bar-fill { transition: none; } }
+/* ponytail: phone layout has no free band for the fit guide, so it floats just above the
+   fixed studio panel; if the panel grows taller than 42svh, revisit this anchor. */
+@media (max-width: 899px) {
+  .studio-fit { position: fixed; right: var(--pad-x); bottom: calc(42svh + env(safe-area-inset-bottom) + 10px); margin: 0; padding: 0; border: 0; z-index: 15; max-width: 62vw; }
+  .studio-fit .fit-toggle { justify-content: flex-end; }
+  .studio-fit .fit-body { background: var(--field); border: 1px solid var(--line); padding: 10px 12px; }
+}
 
 /* Print: only the dossier sheet (or Maison page) goes on paper */
 @media print {
