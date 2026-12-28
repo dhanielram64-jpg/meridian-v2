@@ -42,9 +42,12 @@ export function applyThemeVars(t, root = document.documentElement) {
 }
 
 // V2.20 Studio accent follows the chosen model.
+// §30 ronde 2: Orbit's night dome covers the whole viewport in Studio, so the page takes the
+// Orbit field + ink while Orbit is selected (other models keep the studio paper theme).
 export function applyStudioAccent(id) {
   const t = THEMES[id] || THEMES.studio;
   const root = document.documentElement;
+  applyThemeVars(id === 'orbit' ? THEMES.orbit : THEMES.studio, root);
   root.style.setProperty('--accent', css(t.accent));
   root.style.setProperty('--accent-on', accentOn(t.accent));
 }

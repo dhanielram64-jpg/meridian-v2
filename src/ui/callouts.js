@@ -479,15 +479,20 @@ export function createCallouts({
       let dim = sizeOf(c.it.id);
       let wrapW = 0;
       if (S) {
-        // horizontal slot widths beside the silhouette — wrap to 2 lines only if it buys room
-        let widest = Math.max(S.l - margin - pad, W - pad - (S.r + margin));
+        // horizontal slot widths beside the silhouette — wrap to 2 lines only if it buys room.
+        // §30 ronde 2: desktop sides are locked, so the wrap width is the label's OWN band. Using
+        // the wider of the two bands wrapped nothing while the own side had no room for the label,
+        // and the callout was dropped (Coda 0.16 pose: S.r grew past the cal label's width).
+        let widest = c.side === 'left' ? S.l - margin - pad : W - pad - (S.r + margin);
         // §28b ronde 3: a safe block on the label's own side (the copy column) narrows that band,
         // so a wide label wraps there rather than being pushed to a far band past the leader cap
         if (wrapSafe && c.side === 'left') {
           const lim = safe.filter((q) => q.r <= S.l && q.b > S.t && q.t < S.b).reduce((m, q) => Math.max(m, q.r), pad);
           widest = Math.min(widest, S.l - margin - Math.max(pad, lim + 12));
         }
-        if (dim.w > widest && widest >= 96) {
+        // §30 ronde 2: a safe block (the Coda beat copy) can squeeze the band to ~80px; wrapping
+        // at 72 keeps a two-line label on its own side instead of dropping the callout entirely.
+        if (dim.w > widest && widest >= 72) {
           const lw = Math.floor(widest);
           const wd = wrappedSize(c.it.id, lw);
           if (wd) { dim = wd; wrapW = lw; } else wrapW = 0;
@@ -516,7 +521,7 @@ export function createCallouts({
         }
       }
       if (!pl && over) { pl = over.pl; geo = over.geo; }
-      if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, S }); continue; }
+      if (!pl) { hideItem(c.it.id); why(c.it.id, 'no-slot', { ax: c.ax, ay: c.ay, cx: c.cx, part: c.part, w: dim.w, h: dim.h, S, safe: safe.map((q) => [Math.round(q.l), Math.round(q.t), Math.round(q.r), Math.round(q.b)]) }); continue; }
       placed.push(pl.rect);
       leaders.push(geo.d);
       chosen.add(c.it.id);

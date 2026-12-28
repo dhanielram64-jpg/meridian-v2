@@ -7,11 +7,12 @@ export const LOUPE_ZOOM = 2.5;
 const STEP = 16; // keyboard pan, px
 const MARGIN = 8;
 
-export function createLoupe({ view, viewer, box, canvas, partEl, toggle, hint, getWorld, onOpen, onClose }) {
+export function createLoupe({ view, viewer, box, canvas, partEl, toggle, hint, getWorld, getFocus, onOpen, onClose }) {
   const ctx = canvas.getContext('2d');
   const hintText = hint ? hint.textContent : '';
   let open = false;
   let cx = 0, cy = 0; // lens centre, viewport px
+  let bg = '#EFEAE0'; // page field under the lens: the GL canvas is transparent outside the watch
   let drag = null; // { px, py, cx, cy } while a touch/pen drag is in flight
   let part = '';
 
@@ -72,7 +73,7 @@ export function createLoupe({ view, viewer, box, canvas, partEl, toggle, hint, g
     ctx.beginPath();
     ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
     ctx.clip();
-    ctx.fillStyle = '#0b0a08';
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -86,6 +87,11 @@ export function createLoupe({ view, viewer, box, canvas, partEl, toggle, hint, g
     const r = viewer.getBoundingClientRect();
     cx = r.left + r.width / 2;
     cy = r.top + r.height / 2;
+    // §30 ronde 2: open over the watch, not over the middle of the empty viewer box
+    const f = getFocus?.();
+    if (f && isFinite(f.x) && isFinite(f.y)) { cx = f.x; cy = f.y; }
+    bg = getComputedStyle(document.body).backgroundColor || bg;
+    if (!bg || bg === 'rgba(0, 0, 0, 0)') bg = getComputedStyle(document.documentElement).getPropertyValue('--field').trim() || bg;
     box.hidden = false;
     view.dataset.loupe = 'on';
     toggle?.setAttribute('aria-pressed', 'true');

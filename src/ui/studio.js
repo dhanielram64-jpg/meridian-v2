@@ -86,6 +86,15 @@ export function initStudio({ getWorld, drawer, scroll }) {
     toggle: view.querySelector('[data-loupe-toggle]'),
     hint: dragEl.querySelector('.studio-viewer-hint'),
     getWorld,
+    // §30 ronde 2: mean of the projected part hotspots = the watch on screen (the lens opened at
+    // the middle of the viewer box, which is empty page next to the watch)
+    getFocus: () => {
+      const sp = (getWorld()?.projectHotspots?.() || []).filter((s) => isFinite(s.x) && isFinite(s.y));
+      if (!sp.length) return null;
+      const vis = sp.filter((s) => s.visible);
+      const use = vis.length ? vis : sp;
+      return { x: use.reduce((a, s) => a + s.x, 0) / use.length, y: use.reduce((a, s) => a + s.y, 0) / use.length };
+    },
     onOpen: () => { hideCard(); },
   });
   const closeLoupe = () => loupe.close();
