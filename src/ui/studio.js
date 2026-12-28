@@ -17,11 +17,11 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   const spotsEl = view.querySelector('[data-studio-hotspots]');
   const dragEl = view.querySelector('[data-studio-drag]');
   const cardEl = view.querySelector('[data-studio-card]');
+  let current = getSelected();
   const fit = initFit(view.querySelector('[data-studio-fit]'), () => current);
   const timeEl = view.querySelector('[data-live-time]');
   const chronoEl = view.querySelector('[data-chrono-controls]');
   const readoutEl = view.querySelector('[data-chrono-readout]');
-  let current = getSelected();
   let openSpot = null;
   let raf = 0;
   let active = false;
