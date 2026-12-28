@@ -188,11 +188,15 @@ export function createWorld(stage) {
     watch.root.updateMatrixWorld(true);
     const out = {
       'coda-case': anchorAt(0.72, 0.52, 0.05, caseG, caseG),
-      'coda-dial': anchorAt(-0.46, 0.38, 0.22, dialG, dialG),
+      // §30: nudged left of centre so the left-column leader stays ~15px below the 340px cap in
+      // the worst sway phase (it sat at 335.8px with -0.46).
+      'coda-dial': anchorAt(-0.55, 0.38, 0.22, dialG, dialG),
       'coda-cal': anchorAt(0.28, -0.24, -0.02, moveG, moveG),
       // §30: the crystal is a rotated domed cap (local +Y is the watch axis), so its anchor is
       // given in the case frame (dial face plane) while the part box still comes from the crystal.
-      'coda-crystal': anchorAt(0, 0.62, 0.34, crystalMesh || caseG, crystalMesh || caseG, 0.14, caseG),
+      // Upper-left of the dome keeps the left-column leader well under the 340px cap while the
+      // watch sways (top-centre sat at 342px at d1920 once the dome widened the silhouette).
+      'coda-crystal': anchorAt(-0.3, 0.55, 0.34, crystalMesh || caseG, crystalMesh || caseG, 0.14, caseG),
     };
     return out;
   }

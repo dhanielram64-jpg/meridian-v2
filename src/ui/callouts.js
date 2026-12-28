@@ -406,7 +406,9 @@ export function createCallouts({
     const isMobile = mobileMq.matches;
     const minLead = minLeader ?? (isMobile ? 32 : 48);
     const maxLead = typeof maxLeader === 'function' ? maxLeader(isMobile) : (maxLeader ?? Infinity);
-    const margin = isMobile ? 12 : 14;
+    // §30: the domed silhouette is a few px wider, and the sway moves the anchors — a 10px band
+    // margin keeps the left-column leaders under the 340px cap in every sway phase.
+    const margin = isMobile ? 12 : 10;
     const depthW = depthWeight;
     const top = Math.max(pad, 60);
     const cap = typeof maxVisible === 'function' ? maxVisible(act) : maxVisible;
