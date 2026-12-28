@@ -266,7 +266,9 @@ for (const [w, h, vp] of VPS) {
         }
         console.log('coda0 settle', settleOk, JSON.stringify(callDbg));
         // §28b ronde 3: gate 12 beat-0 probe on EVERY viewport (cheap: no extra scrolling)
-        const p0 = await page.evaluate(() => {
+        // §30 ronde 2: the sway changes the pose inside beat 0 — probe three progresses and
+        // require every beat-0 callout to stay up in each (labels dropped at 0.16)
+        const codaProbe = () => page.evaluate(() => {
           const layer = document.querySelector('#showcase-callouts');
           if (!layer) return { labels: [], lines: [], count: 0, dbg: null, mobile: false };
           const labels = [...layer.querySelectorAll('.callout')].filter((e) => e.dataset.callout.startsWith('coda-')).map((el) => {
@@ -288,7 +290,30 @@ for (const [w, h, vp] of VPS) {
           return { labels, lines, count: labels.filter((x) => x.on).length, dbg: layer.__dbg || null,
             mobile: matchMedia('(max-width: 1023px), (orientation: portrait)').matches };
         });
+        const p0 = await codaProbe();
         emit({ ...base, id: 'coda0-probe', section: 'gate', gate: 'coda-beat0', settleOk, ...p0 });
+        const scrollCoda = (c) => page.evaluate((c) => {
+          const el = document.querySelector('.coda');
+          const top = el.getBoundingClientRect().top + scrollY;
+          const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+          window.scrollTo(0, Math.round(top + rg * c));
+        }, c);
+        const samples = [{ c: 0.14, count: p0.count, mobile: p0.mobile, labels: p0.labels, lines: p0.lines, dbg: p0.dbg }];
+        for (const c of [0.16, 0.10, 0.19]) {
+          await scrollCoda(c);
+          await page.waitForTimeout(900);
+          const s = await codaProbe();
+          samples.push({ c, count: s.count, mobile: s.mobile, labels: s.labels, lines: s.lines, dbg: s.dbg });
+        }
+        emit({ ...base, id: 'coda0-samples', section: 'gate', gate: 'coda-beat0-samples', samples });
+        // back to the shot progress and let the fade finish before the full screenshot
+        await scrollCoda(0.14);
+        await page.waitForFunction(() => {
+          const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+          const need = matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4;
+          return labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.95; }).length >= need;
+        }, null, { timeout: 5000 }).catch(() => {});
+        await page.waitForTimeout(400);
       } else {
         // §28b: no stale beat-0 leader may linger in the shot — wait for hidden lines
         await page.waitForFunction(() => [...document.querySelectorAll('#showcase-callouts .callout-line')]
@@ -1392,9 +1417,65 @@ for (const [w, h, vp] of VPS) {
         const r = b ? b.getBoundingClientRect() : null;
         return { hidden: !box || box.hidden || getComputedStyle(box).display === 'none', visibleBtn: !!b && cs.visibility !== 'hidden' && cs.display !== 'none' && r.width > 0 && r.height > 0 };
       });
+      // §30 ronde 2 (P0-1): the live HUD line printed on top of the hero kicker at desktop
+      const hudBox = await s.p.evaluate(() => {
+        const R = (sel) => {
+          const e = document.querySelector(sel);
+          if (!e) return null;
+          const b = e.getBoundingClientRect();
+          return b.width ? { l: +b.left.toFixed(1), t: +b.top.toFixed(1), r: +b.right.toFixed(1), b: +b.bottom.toFixed(1) } : null;
+        };
+        return {
+          live: R('.studio-live'), tool: R('[data-loupe-toggle]'),
+          kicker: R('.view--studio .hero .kicker'), title: R('.view--studio .page-title'), sub: R('.view--studio .hero .sub'),
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        };
+      });
+      // §30 ronde 2 (P0-3): Orbit paints a night dome over the whole viewport — the page must
+      // switch to the Orbit theme so every text keeps its contrast
+      await s.p.locator('.studio-tab[data-model="orbit"]').click();
+      await s.p.waitForTimeout(1100);
+      const theme = await s.p.evaluate(() => {
+        const C = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).color : null; };
+        const root = getComputedStyle(document.documentElement);
+        const bg = getComputedStyle(document.body).backgroundColor;
+        const rgb = (s) => {
+          // Chrome hands back color-mix() results as color(srgb 0..1 …), legacy vars as rgb(a)
+          let m = /color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)(?:\s*\/\s*([\d.]+))?\)/.exec(s || '');
+          if (m) return [+m[1] * 255, +m[2] * 255, +m[3] * 255, m[4] === undefined ? 1 : +m[4]];
+          m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)/.exec(s || '');
+          return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+        };
+        const lum = (c) => {
+          const v = c.slice(0, 3).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+          return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+        };
+        const cr = (fg, back) => {
+          const f = rgb(fg), b = rgb(back);
+          if (!f || !b) return 0;
+          const F = [0, 1, 2].map((i) => f[3] * f[i] + (1 - f[3]) * b[i]); // alpha fg over the field
+          const A = lum(F), B = lum(b);
+          return +((Math.max(A, B) + 0.05) / (Math.min(A, B) + 0.05)).toFixed(2);
+        };
+        const el = {
+          title: C('.view--studio .page-title'), kicker: C('.view--studio .hero .kicker'),
+          sub: C('.view--studio .hero .sub'), live: C('.studio-live'), tool: C('[data-loupe-toggle]'),
+          opt: C('.studio-panel .studio-opt'), price: C('.studio-price'),
+        };
+        const tab = document.querySelector('.studio-tab[aria-pressed="true"]');
+        if (tab) el.tab = getComputedStyle(tab).color;
+        return {
+          model: tab?.dataset.model || null,
+          field: root.getPropertyValue('--field').trim(),
+          bodyBg: bg, bgLum: +(lum(rgb(bg) || [255, 255, 255])).toFixed(3),
+          ...el,
+          cr: Object.fromEntries(Object.entries(el).map(([k, v]) => [k, cr(v, bg)])),
+        };
+      });
+      if (vp === 'd1440') await s.p.screenshot({ path: path.join(OUT, `${vp}-studio-orbit-full.jpg`), type: 'jpeg', quality: 82 });
       await s.c.close();
 
-      emit({ vp, id: 'g13-living', section: 'gate', gate: 13, live, split: { ctrls, run1, stop1, stop2, frozen, reset, kbRun, kbReset }, origin });
+      emit({ vp, id: 'g13-living', section: 'gate', gate: 13, live, split: { ctrls, run1, stop1, stop2, frozen, reset, kbRun, kbReset }, origin, hud: hudBox, theme });
       console.log(vp, 'g13-living', JSON.stringify({ live: live.text + '>' + live.text2, run1, stop1, frozen, reset, kbRun, kbReset, originHidden: origin.hidden }));
     }
 
@@ -1424,6 +1505,7 @@ for (const [w, h, vp] of VPS) {
           vrect: vr ? { l: Math.round(vr.left), t: Math.round(vr.top), r: Math.round(vr.right), b: Math.round(vr.bottom) } : null,
           pos: m ? [Number(m[1]), Number(m[2])] : null,
           hint: (document.querySelector('.studio-viewer-hint')?.textContent || '').trim(),
+          part: (document.querySelector('[data-loupe-part]')?.textContent || '').trim(),
           dragging: document.querySelector('[data-studio-drag]')?.classList.contains('is-dragging'),
         };
       });
@@ -1432,9 +1514,27 @@ for (const [w, h, vp] of VPS) {
         if (!cv) return null;
         const g = cv.getContext('2d');
         const d = g.getImageData(0, 0, cv.width, cv.height).data;
-        let lit = 0, sum = 0;
-        for (let i = 0; i < d.length; i += 4) { const v = d[i] + d[i + 1] + d[i + 2]; if (v > 36) lit++; sum += v; }
-        return { lit, sum };
+        // §30 ronde 2 (P0-2): the lens must hold the magnified watch on the page field — not a
+        // flat fill. opq = circle painted, dom = share of the single commonest colour, edge =
+        // share of pixels that jump >45 from their left neighbour (the watch's own detail).
+        const N = cv.width * cv.height;
+        let lit = 0, sum = 0, opq = 0, edge = 0, prev = -1;
+        const hist = new Map();
+        for (let i = 0; i < d.length; i += 4) {
+          const v = d[i] + d[i + 1] + d[i + 2];
+          sum += v;
+          if (v > 36) lit++;
+          if (d[i + 3] > 200) {
+            opq++;
+            const k = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4);
+            hist.set(k, (hist.get(k) || 0) + 1);
+            if (prev >= 0 && Math.abs(v - prev) > 45 && (i / 4) % cv.width !== 0) edge++;
+            prev = v;
+          } else prev = -1;
+        }
+        let dom = 0;
+        for (const n of hist.values()) dom = Math.max(dom, n);
+        return { lit, sum, N, opq, dom: +(dom / (opq || 1)).toFixed(3), edge: +(edge / (opq || 1)).toFixed(3) };
       });
       const vr = await l.p.evaluate(() => { const r = document.querySelector('[data-studio-drag]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), l: r.left, t: r.top, w: r.width, h: r.height }; });
       const s0 = await spots();

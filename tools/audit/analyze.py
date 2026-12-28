@@ -546,6 +546,27 @@ def main():
                 need(s.get('kbReset') == '00:00.0', f"Space did not reset the chronograph {s.get('kbReset')!r}")
                 o = r.get('origin') or {}
                 need(o.get('hidden') is True and o.get('visibleBtn') is False, f"chrono controls leaked onto Origin {o}")
+                # §30 ronde 2 (P0-1): the live HUD line must not print on top of the hero copy
+                hb = r.get('hud') or {}
+                need(hb.get('live') and hb.get('tool'), f"studio HUD not measured {hb}")
+                need(hb.get('sw', 0) <= hb.get('cw', 1), f"studio HUD overflows {hb.get('sw')}>{hb.get('cw')}")
+                for k in ('kicker', 'title', 'sub'):
+                    q = hb.get(k)
+                    need(bool(q), f"studio hero {k} missing")
+                    if q and hb.get('live') and hb.get('tool'):
+                        need(rect_ov(hb['live'], q) == 0,
+                             f"studio live time overlaps the hero {k} {rect_ov(hb['live'], q)}%")
+                        need(rect_ov(hb['tool'], q) == 0,
+                             f"studio loupe button overlaps the hero {k} {rect_ov(hb['tool'], q)}%")
+                # §30 ronde 2 (P0-3): Orbit's dome covers the viewport — the page takes its night theme
+                th = r.get('theme') or {}
+                need(th.get('model') == 'orbit', f"orbit tab not active for the theme probe {th.get('model')}")
+                bg_l = th.get('bgLum')
+                need(bg_l is not None and bg_l < 0.08,
+                     f"Orbit studio kept the paper field ({th.get('bodyBg')})")
+                crs = th.get('cr') or {}
+                for k in ('title', 'kicker', 'sub', 'live', 'tool', 'opt', 'price'):
+                    need((crs.get(k) or 0) >= MC, f"Orbit studio contrast {k} {crs.get(k)} < {MC}")
             elif g == 14:
                 on = r.get('on') or {}
                 need(on.get('attr') == 'on', f"data-loupe not 'on' after toggle ({on.get('attr')})")
@@ -559,6 +580,13 @@ def main():
                 need(on.get('hint') == 'MOVE LOUPE \u00b7 ESC TO CLOSE', f"loupe hint {on.get('hint')!r}")
                 p1, p2 = r.get('pix1') or {}, r.get('pix2') or {}
                 need(p1.get('lit', 0) > 500, f"loupe canvas is blank (lit={p1.get('lit')})")
+                # §30 ronde 2 (P0-2): the lens must show the magnified watch on the page field
+                npx = p1.get('N') or 0
+                need(npx > 0 and p1.get('opq', 0) >= 0.6 * npx,
+                     f"loupe lens circle not painted (opq={p1.get('opq')}/{npx})")
+                dm = p1.get('dom')
+                need(dm is not None and dm <= 0.85, f"loupe lens is a flat fill (dominant {dm})")
+                need(p1.get('edge', 0) >= 0.02, f"loupe lens shows no watch detail (edge {p1.get('edge')})")
                 need(p1.get('sum') != p2.get('sum'), "loupe canvas did not follow the pointer")
                 need(r.get('midDragging') is False, "viewer flagged is-dragging while the loupe was open")
                 need(r.get('dragSpots') == 0, f"watch rotated during a loupe drag ({r.get('dragSpots')} spots moved)")
@@ -663,6 +691,32 @@ def main():
                 check_coda_leaders(need, r, r.get('dbg') or {}, mob, tag)
                 check_no_orphan_dots(need, tag, r)
                 check_idle_lines_hidden(need, tag, r)
+            elif g == 'coda-beat0-samples':
+                # §30 ronde 2 (P0-4): beat 0 spans ~0.015..0.245 while the watch sways — every
+                # sampled progress must keep the beat-0 callouts up with the same leader rules
+                samples = r.get('samples') or []
+                need(len(samples) >= 3, f"coda beat0 samples {len(samples)} < 3")
+                for s in samples:
+                    mob = bool(s.get('mobile'))
+                    labs0 = [l for l in (s.get('labels') or []) if l.get('on')]
+                    tag = f"coda beat0 c={s.get('c')} probe {r.get('vp')}"
+                    need(s.get('count') == (2 if mob else 4),
+                         f"{tag}: {s.get('count')} labels visible, expected {2 if mob else 4}")
+                    if not mob:
+                        need({l['id'] for l in labs0} == {'coda-case', 'coda-cal', 'coda-dial', 'coda-crystal'},
+                             f"{tag}: label ids {sorted(l['id'] for l in labs0)}")
+                        active = [x for x in (s.get('lines') or []) if x.get('active')]
+                        need(len(active) == 4, f"{tag}: {len(active)} active leaders, expected 4")
+                    for l in labs0:
+                        need(l.get('inVp') is True, f"{tag}: {l.get('id')} outside the viewport")
+                        sil = l.get('sil')
+                        need(bool(sil), f"{tag}: {l.get('id')} silhouette rect missing")
+                        if sil:
+                            o = rect_ov(l['rect'], sil)
+                            need(o == 0, f"{tag}: {l.get('id')} overlaps the silhouette {o}%")
+                    check_coda_leaders(need, s, s.get('dbg') or {}, mob, tag)
+                    check_no_orphan_dots(need, tag, s)
+                    check_idle_lines_hidden(need, tag, s)
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")
