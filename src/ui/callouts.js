@@ -199,6 +199,15 @@ export function untangleCross(laid, { top, pad, H, S, safe, gap, minLead, maxLea
 // §28b generic 3D→2D callout controller: DOM labels + elbow SVG leaders parked in free
 // margins, occlusion-aware raycast with hysteresis, auto-flip/clamp/declutter.
 // The caller supplies world-space anchors and (optionally) the subject's Box3 silhouette.
+// §31 cross-batch rule: an open overlay or a hidden tab silences every callout instantly.
+const controllers = new Set();
+const openOverlays = new Set();
+export function setOverlay(name, open) {
+  if (open) openOverlays.add(name); else openOverlays.delete(name);
+  if (openOverlays.size) for (const c of controllers) c.hideAll();
+}
+export const overlayOpen = () => openOverlays.size > 0;
+
 export function createCallouts({
   layer,
   items,
@@ -391,6 +400,10 @@ export function createCallouts({
     if (!running) return;
     raf = requestAnimationFrame(tick);
     frame++;
+    if (openOverlays.size || document.hidden) {
+      hideAll();
+      return;
+    }
     const cam = getCamera?.();
     const anchors = getAnchors?.() || {};
     const act = new Set(typeof active === 'function' ? active() || [] : currentActive);
@@ -561,15 +574,19 @@ export function createCallouts({
     }
   }
 
+  const ctl = { hideAll, refresh: clearDims };
+
   return {
     start() {
       if (running) return;
       running = true;
+      controllers.add(ctl);
       clearDims();
       raf = requestAnimationFrame(tick);
     },
     stop() {
       running = false;
+      controllers.delete(ctl);
       cancelAnimationFrame(raf);
       hideAll();
     },

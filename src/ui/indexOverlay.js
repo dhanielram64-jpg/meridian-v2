@@ -1,4 +1,5 @@
 // Mobile full-screen index: focus trap, Esc, scrim close, aria-expanded (V2.1/V2.11).
+import { setOverlay } from './callouts.js';
 export function initIndexOverlay({ onJumpModel } = {}) {
   const html = document.documentElement;
   const btn = document.querySelector('[data-open-index]');
@@ -18,6 +19,7 @@ export function initIndexOverlay({ onJumpModel } = {}) {
     ov.hidden = false;
     btn.setAttribute('aria-expanded', 'true');
     html.classList.add('index-open');
+    setOverlay('index', true);
     requestAnimationFrame(() => ov.classList.add('is-open'));
     (focusables()[0] || closeBtn)?.focus();
   }
@@ -26,6 +28,7 @@ export function initIndexOverlay({ onJumpModel } = {}) {
     if (ov.hidden) return;
     btn.setAttribute('aria-expanded', 'false');
     html.classList.remove('index-open');
+    setOverlay('index', false);
     ov.classList.remove('is-open');
     hideTimer = setTimeout(() => { ov.hidden = true; }, 280);
     if (restore) lastFocus?.focus?.();

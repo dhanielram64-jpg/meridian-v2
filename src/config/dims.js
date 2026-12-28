@@ -5,6 +5,8 @@
 export const MM = 1 / 21;
 
 // handStack = height of each hand's top surface above the dial face, mm.
+// §31: the same numbers feed the fit guide, Compare and the spec sheet download.
+
 export const DIMS = {
   origin: {
     caseDia: 42, caseHeight: 10.4, lugToLug: 48, lugWidth: 22, dialDia: 36.8, rehaut: 1.2,

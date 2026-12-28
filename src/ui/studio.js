@@ -5,9 +5,11 @@ import { applyStudioAccent } from '../core/theme.js';
 import { clockNow, parseStudioQuery, buildStudioQuery } from '../core/horology.js';
 import { prefersReducedMotion } from '../core/motion.js';
 import { createLoupe } from './loupe.js';
+import { initFit } from './fit.js';
+import { specEntry, specText } from '../config/specs.js';
 
 // V2.17 Studio page controller: tabs, swatches, hotspots, reserve. 3D lives in gl/worlds/studio.js.
-export function initStudio({ getWorld, drawer, scroll }) {
+export function initStudio({ getWorld, drawer, scroll, compare }) {
   const view = document.querySelector('.view--studio');
   if (!view) return { enter() {}, leave() {} };
   const tabsEl = view.querySelector('[data-studio-models]');
@@ -15,6 +17,7 @@ export function initStudio({ getWorld, drawer, scroll }) {
   const spotsEl = view.querySelector('[data-studio-hotspots]');
   const dragEl = view.querySelector('[data-studio-drag]');
   const cardEl = view.querySelector('[data-studio-card]');
+  const fit = initFit(view.querySelector('[data-studio-fit]'), () => current);
   const timeEl = view.querySelector('[data-live-time]');
   const chronoEl = view.querySelector('[data-chrono-controls]');
   const readoutEl = view.querySelector('[data-chrono-readout]');
@@ -159,9 +162,11 @@ export function initStudio({ getWorld, drawer, scroll }) {
         <div class="studio-cta-row">
           <button type="button" class="mono studio-reset" data-reset>Reset to standard</button>
           <button type="button" class="mono studio-copy" data-copy-link>Copy link</button>
+          <button type="button" class="mono studio-copy" data-compare-open aria-haspopup="dialog">Compare</button>
         </div>
         <p class="mono studio-copy-status" data-copy-status aria-live="polite"></p>
-      </div>`;
+      </div>
+      <button type="button" class="mono studio-reset" data-dossier>Download spec sheet</button>`;
     for (const t of tabsEl.querySelectorAll('.studio-tab')) {
       const on = t.dataset.model === current;
       t.setAttribute('aria-pressed', String(on));
@@ -170,6 +175,7 @@ export function initStudio({ getWorld, drawer, scroll }) {
     }
     renderSpots();
     chronoEl.hidden = current !== 'split';
+    fit.sync();
     if (current !== 'split') resetChrono();
   }
 
@@ -244,6 +250,23 @@ export function initStudio({ getWorld, drawer, scroll }) {
     }
     if (e.target.closest('[data-copy-link]')) {
       copyLink();
+      return;
+    }
+    if (e.target.closest('[data-dossier]')) {
+      const entry = specEntry(current, variantOf(current));
+      const blob = new Blob([specText(entry)], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `meridian-${current}-spec.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
+    if (e.target.closest('[data-compare-open]')) {
+      compare?.open(e.target.closest('[data-compare-open]'));
       return;
     }
     const res = e.target.closest('[data-reserve]');

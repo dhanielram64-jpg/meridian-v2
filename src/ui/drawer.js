@@ -1,5 +1,6 @@
 import { byId, optionOf, money } from '../config/models.js';
 import { trayItems, trayCount, setQty, removeItem, clearTray, subscribe } from './store.js';
+import { setOverlay } from './callouts.js';
 
 // V2.18 Order Drawer: slide-over above the canvas, tray only, no network.
 const DISCLAIMER =
@@ -17,7 +18,7 @@ const el = (tag, cls, html) => {
   return n;
 };
 
-export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = {}) {
+export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio, onPrintDossier } = {}) {
   const root = el('div', 'tray-root');
   root.innerHTML = `
     <div class="tray-scrim" data-tray-close></div>
@@ -87,6 +88,7 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = 
       <p class="mono tray-note">SHIPPING AND TAX ARE CONFIRMED BY THE ATELIER.</p>
       <button type="button" class="btn-primary" data-reserve>Request reservation →</button>
       <div class="tray-actions">
+        <button type="button" class="mono tray-link" data-print>Print dossier</button>
         <button type="button" class="mono tray-link" data-copy>Copy summary</button>
         <span class="mono tray-copied" data-copied aria-live="polite"></span>
         <button type="button" class="mono tray-link" data-continue>Continue looking</button>
@@ -107,6 +109,7 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = 
     if (!t) return;
     if (t.hasAttribute('data-clear')) clearTray();
     if (t.hasAttribute('data-continue')) close();
+    if (t.hasAttribute('data-print')) onPrintDossier?.();
     if (t.hasAttribute('data-reserve')) {
       const s = summary();
       const subject = `MERIDIAN reservation — ${trayCount()} piece${trayCount() > 1 ? 's' : ''}`;
@@ -160,7 +163,7 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = 
     );
 
   function onKey(e) {
-    if (!open) return;
+    if (!open || document.documentElement.classList.contains('has-modal')) return;
     if (e.key === 'Escape') { e.preventDefault(); close(); return; }
     if (e.key !== 'Tab') return;
     const f = focusables();
@@ -176,6 +179,7 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = 
     lastFocus = trigger || document.activeElement;
     render();
     panel.hidden = false;
+    setOverlay('tray', true);
     requestAnimationFrame(() => root.classList.add('is-open'));
     document.addEventListener('keydown', onKey);
     onOpen?.();
@@ -186,6 +190,7 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio } = 
     if (!open) return;
     open = false;
     root.classList.remove('is-open');
+    setOverlay('tray', false);
     document.removeEventListener('keydown', onKey);
     setTimeout(() => { if (!open) panel.hidden = true; }, 420);
     onClose?.();

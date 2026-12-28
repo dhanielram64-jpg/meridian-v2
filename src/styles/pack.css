@@ -1,0 +1,200 @@
+/* §31 Sellable & Launch Pack: shared dialog, Compare, Dossier, Maison, sr-live, print */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 4vw, 48px);
+}
+html.has-modal { overflow: hidden; }
+.modal[hidden] { display: none !important; }
+.modal-scrim {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--ink, #14110d) 72%, transparent);
+  backdrop-filter: blur(6px);
+}
+.modal-box {
+  position: relative;
+  width: min(1180px, 100%);
+  max-height: min(90vh, 900px);
+  overflow: auto;
+  background: var(--paper, #efeae0);
+  color: var(--ink, #14110d);
+  border: 1px solid color-mix(in srgb, var(--ink, #14110d) 18%, transparent);
+  padding: clamp(20px, 3vw, 40px);
+  outline: none;
+}
+.modal-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.modal-head { padding-right: 56px; margin-bottom: 24px; }
+.modal-kicker { letter-spacing: .18em; text-transform: uppercase; font-size: 11px; margin: 0 0 8px; }
+.modal-title { font-size: clamp(28px, 4vw, 44px); margin: 0; font-weight: 400; }
+.modal-lede { margin: 10px 0 0; max-width: 52ch; }
+.modal :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* Compare */
+.compare-picks { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.compare-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--ink, #14110d) 30%, transparent);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.compare-pick.is-on { background: var(--ink, #14110d); color: var(--paper, #efeae0); }
+.compare-pick:disabled { opacity: .4; cursor: not-allowed; }
+.compare-pick-num { font-size: 11px; opacity: .7; }
+.compare-tools { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.compare-hint { margin: 0; font-size: 12px; opacity: .75; }
+.compare-clear {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.compare-clear:disabled { opacity: .35; cursor: default; text-decoration: none; }
+.compare-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+.compare-card { border: 1px solid color-mix(in srgb, var(--ink, #14110d) 16%, transparent); padding: 18px; }
+.compare-card-num { font-size: 11px; opacity: .7; margin: 0 0 6px; }
+.compare-card-name { font-size: clamp(22px, 2.4vw, 30px); margin: 0; font-weight: 400; font-family: 'Bodoni Moda', Georgia, serif; }
+.compare-card-price { margin: 6px 0 14px; font-variant-numeric: tabular-nums; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.compare-table th { text-align: left; font-weight: 400; opacity: .65; padding: 6px 8px 6px 0; vertical-align: top; white-space: nowrap; }
+.compare-table td { padding: 6px 0; vertical-align: top; }
+.compare-table tr + tr th, .compare-table tr + tr td { border-top: 1px solid color-mix(in srgb, var(--ink, #14110d) 10%, transparent); }
+.compare-card-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: 6px; color: inherit; }
+.compare-empty { margin: 0; font-size: 12px; opacity: .7; }
+@media (max-width: 719px) {
+  .compare-cards { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+  .compare-card { flex: 0 0 82%; scroll-snap-align: start; }
+}
+
+/* Dossier */
+.dossier-word { font-family: 'Bodoni Moda', Georgia, serif; font-size: 26px; letter-spacing: .16em; margin: 0; }
+.dossier-sub { margin: 2px 0 0; font-size: 10px; letter-spacing: .14em; opacity: .7; }
+.dossier-head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.dossier-meta { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; padding-bottom: 10px; border-bottom: 1px solid color-mix(in srgb, var(--ink, #14110d) 30%, transparent); margin: 0 0 16px; }
+.dossier-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dossier-table th, .dossier-table td { text-align: left; padding: 8px 8px 8px 0; border-bottom: 1px solid color-mix(in srgb, var(--ink, #14110d) 12%, transparent); vertical-align: top; }
+.dossier-table thead th { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; font-weight: 400; }
+.dossier-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dossier-table tfoot th, .dossier-table tfoot td { border-bottom: 0; font-weight: 600; padding-top: 12px; }
+.dossier-num { font-size: 11px; opacity: .65; }
+.dossier-note { font-size: 12px; opacity: .75; margin: 14px 0 0; }
+.dossier-disc { font-size: 10px; letter-spacing: .04em; opacity: .6; margin: 16px 0 0; }
+.dossier-print {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  margin-top: 18px;
+  border: 1px solid currentColor;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.dossier-print:disabled { opacity: .35; cursor: not-allowed; }
+
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-contrast: more) {
+  :root { --line: currentColor; }
+  .site-head, .site-foot, .modal-box, .tray-panel { border-color: currentColor; }
+  .mono, .sub, .studio-panel p { opacity: 1 !important; }
+  a, button { text-decoration-thickness: 2px; }
+  .modal-scrim, .tray-scrim { background: rgba(0, 0, 0, .88); }
+}
+@media (forced-colors: active) {
+  .modal-box, .tray-panel, .studio-panel, .maison-card { border: 1px solid CanvasText; }
+  .compare-pick.is-on { background: Highlight; color: HighlightText; }
+  .fit-range { forced-color-adjust: none; }
+}
+
+.keys-list { margin: 0; display: grid; gap: 0; max-width: 520px; }
+.keys-list div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid color-mix(in srgb, var(--ink, #14110d) 14%, transparent); }
+.keys-list dt { font-size: 12px; opacity: .75; }
+.keys-list dd { margin: 0; }
+
+/* §31 Maison */
+.view--maison .view-inner { max-width: 1120px; margin: 0 auto; padding: clamp(96px, 14vh, 180px) clamp(20px, 5vw, 64px) clamp(64px, 10vh, 140px); }
+.maison-block { margin-top: clamp(56px, 9vh, 120px); }
+.maison-h2 { font-size: clamp(30px, 4.6vw, 56px); font-weight: 400; margin: 0 0 12px; }
+.maison-lede { max-width: 52ch; margin: 0 0 28px; opacity: .78; }
+.maison-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1px; background: var(--line, rgba(0,0,0,.14)); border: 1px solid var(--line, rgba(0,0,0,.14)); }
+.maison-card { background: var(--field, #EFEAE0); padding: 22px; display: flex; flex-direction: column; gap: 8px; }
+.maison-card-num { font-size: 11px; letter-spacing: .14em; margin: 0; opacity: .7; }
+.maison-card-name { font-size: clamp(24px, 2.4vw, 32px); font-weight: 400; margin: 0; }
+.maison-card-name a { color: inherit; text-decoration: none; }
+.maison-card-cal { font-size: 13px; margin: 0; opacity: .8; }
+.maison-card-spec { margin: 6px 0 0; display: grid; gap: 4px; font-size: 13px; }
+.maison-card-spec div { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line, rgba(0,0,0,.12)); padding-top: 4px; }
+.maison-card-spec dt { opacity: .6; }
+.maison-card-spec dd { margin: 0; font-variant-numeric: tabular-nums; }
+.maison-card-link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-top: auto; color: inherit; font-size: 12px; letter-spacing: .1em; }
+.maison-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; border-top: 1px solid var(--line, rgba(0,0,0,.14)); }
+.maison-steps li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; padding: 22px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.14)); }
+.maison-step-n { font-size: 12px; opacity: .6; }
+.maison-steps h3 { font-size: 20px; font-weight: 400; margin: 0 0 6px; }
+.maison-steps p { margin: 0; max-width: 62ch; opacity: .78; }
+.maison-colophon p { max-width: 68ch; opacity: .78; }
+.maison-colophon-meta { font-size: 10px; letter-spacing: .12em; opacity: .55 !important; }
+@media (max-width: 640px) { .maison-steps li { grid-template-columns: 44px 1fr; } }
+
+/* §31 Fit guide */
+.studio-fit { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line, rgba(0,0,0,.14)); }
+.fit-toggle, .fit-range { min-height: 44px; }
+.fit-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: inherit; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; cursor: pointer; }
+.fit-toggle::after { content: '+'; }
+.fit-toggle[aria-expanded="true"]::after { content: '−'; }
+.fit-body { padding-top: 10px; }
+.fit-label { display: block; font-size: 11px; letter-spacing: .1em; opacity: .7; margin-bottom: 4px; }
+.fit-range { width: 100%; accent-color: currentColor; }
+.fit-scale { display: flex; justify-content: space-between; font-size: 10px; opacity: .55; margin: 0; }
+.fit-readout { font-size: 11px; letter-spacing: .1em; margin: 10px 0 6px; }
+.fit-bar { height: 4px; background: var(--line, rgba(0,0,0,.14)); }
+.fit-bar-fill { display: block; height: 100%; background: currentColor; transition: width .18s linear; }
+.studio-fit[data-fit-category="oversized"] .fit-bar-fill { opacity: .95; }
+.studio-fit[data-fit-category="petite"] .fit-bar-fill { opacity: .5; }
+.fit-note { font-size: 11px; opacity: .7; margin: 8px 0 0; }
+@media (prefers-reduced-motion: reduce) { .fit-bar-fill { transition: none; } }
+
+/* Print: only the dossier sheet (or Maison page) goes on paper */
+@media print {
+  .site-head, .site-foot, .gl-stage, .hud, .studio-side, .tray-root, .index-overlay, .modal-scrim,
+  .modal-close, .modal-head, .compare-tools, .dossier-print, #showcase-callouts { display: none !important; }
+  html, body { background: #fff !important; color: #000 !important; }
+  .modal { position: static; padding: 0; display: block; }
+  .modal-box { width: auto; max-height: none; overflow: visible; border: 0; padding: 0; background: #fff; }
+  .dossier-sheet { page-break-inside: avoid; }
+}

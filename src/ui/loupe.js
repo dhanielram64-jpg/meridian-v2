@@ -2,6 +2,7 @@
 // No second GL context: the studio world calls draw(renderer) from afterRender(), i.e. in the
 // same tick as renderer.render(), while the drawing buffer is still readable.
 import { clamp } from '../core/motion.js';
+import { setOverlay } from './callouts.js';
 
 export const LOUPE_ZOOM = 2.5;
 const STEP = 16; // keyboard pan, px
@@ -102,6 +103,7 @@ export function createLoupe({ view, viewer, box, canvas, partEl, toggle, hint, g
     setPart('');
     place();
     getWorld()?.setLoupe?.(draw);
+    setOverlay('loupe', true);
     onOpen?.();
   }
 
@@ -111,6 +113,7 @@ export function createLoupe({ view, viewer, box, canvas, partEl, toggle, hint, g
     drag = null;
     box.hidden = true;
     view.dataset.loupe = 'off';
+    setOverlay('loupe', false);
     toggle?.setAttribute('aria-pressed', 'false');
     if (hint) {
       hint.textContent = hintText;
