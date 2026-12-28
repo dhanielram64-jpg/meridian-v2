@@ -1542,6 +1542,9 @@ for (const [w, h, vp] of VPS) {
       await l.p.waitForTimeout(800);
       const on = await lensState();
       const pix1 = await lensPix();
+      // §30 ronde 2: evidence shot while the lens sits on the watch (its opening focus) — after the
+      // drag it can land on the empty page and the shot read as a blank lens
+      if (w === 1440 || w === 375) await l.p.screenshot({ path: path.join(OUT, `${vp}-studio-loupe-full.jpg`), type: 'jpeg', quality: 82 });
       await l.p.mouse.move(vr.x - 40, vr.y - 20);
       await l.p.waitForTimeout(400);
       const pix2 = await lensPix();
@@ -1557,7 +1560,6 @@ for (const [w, h, vp] of VPS) {
       await l.p.waitForTimeout(200);
       const afterDrag = await lensState();
       const spotsAfterDrag = await spots();
-      if (w === 1440 || w === 375) await l.p.screenshot({ path: path.join(OUT, `${vp}-studio-loupe-full.jpg`), type: 'jpeg', quality: 82 });
       // keyboard pan
       const beforeKey = afterDrag.pos;
       await l.p.keyboard.press('ArrowLeft');
@@ -1688,6 +1690,11 @@ for (const [w, h, vp] of VPS) {
         await d.p.goto(URL + path, { waitUntil: 'load', timeout: 90000 });
         await waitGl(d.p);
         await d.p.waitForTimeout(1200);
+        // §30 ronde 2: on a cold reload the story can still be without an active chapter at 1.2s
+        // (the probe read active=[] while the route was right) — give the chapter a chance to land
+        await d.p.waitForFunction(() => document.documentElement.dataset.route !== 'showcase'
+          || !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 5000 }).catch(() => {});
+        await d.p.waitForTimeout(300);
         const info = await d.p.evaluate(() => ({
           route: document.documentElement.dataset.route,
           active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
