@@ -493,7 +493,9 @@ export function createCallouts({
         // §30 ronde 2: a safe block (the Coda beat copy) can squeeze the band to ~80px; wrapping
         // at 72 keeps a two-line label on its own side instead of dropping the callout entirely.
         if (dim.w > widest && widest >= 72) {
-          const lw = Math.floor(widest);
+          // quantised so the wrapped-size cache (keyed by width) hits while the sway moves S —
+          // a per-frame new width forced a layout flush on every frame and halved the frame rate
+          const lw = Math.max(72, Math.floor(widest / 8) * 8);
           const wd = wrappedSize(c.it.id, lw);
           if (wd) { dim = wd; wrapW = lw; } else wrapW = 0;
         }

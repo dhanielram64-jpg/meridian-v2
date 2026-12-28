@@ -552,6 +552,8 @@ def main():
                 need(hb.get('sw', 0) <= hb.get('cw', 1), f"studio HUD overflows {hb.get('sw')}>{hb.get('cw')}")
                 for k in ('kicker', 'title', 'sub'):
                     q = hb.get(k)
+                    if not q and k == 'sub':
+                        continue  # hidden on phones (display:none below the mobile breakpoint)
                     need(bool(q), f"studio hero {k} missing")
                     if q and hb.get('live') and hb.get('tool'):
                         need(rect_ov(hb['live'], q) == 0,
