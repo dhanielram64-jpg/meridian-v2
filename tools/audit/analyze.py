@@ -674,6 +674,15 @@ def main():
                                'd1440-craft-at02.jpg'} if r.get('vp') == 'd1440' else {'p375-craft-origin.jpg'})
                 need(want_shots <= set(r.get('shots') or []),
                      f"craft macro shots missing {sorted(want_shots - set(r.get('shots') or []))}")
+                if r.get('vp') == 'd1440':
+                    # §30 ronde 2: the craft "coda" shot must show Coda beat 0 with its four callouts
+                    # (a plain jump from page top landed in the Origin chapter and shot its labels)
+                    cd = r.get('coda') or {}
+                    need(cd.get('ok') is True, f"craft coda shot never reached beat 0 with 4 labels {cd.get('ids')}")
+                    need(cd.get('count') == 4, f"craft coda shot shows {cd.get('count')} coda labels")
+                    need(cd.get('lines') == 4, f"craft coda shot shows {cd.get('lines')} active coda leaders")
+                    need(set(cd.get('ids') or []) == {'coda-case', 'coda-cal', 'coda-dial', 'coda-crystal'},
+                         f"craft coda shot label ids {cd.get('ids')}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

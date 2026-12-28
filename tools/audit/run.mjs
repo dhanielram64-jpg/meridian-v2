@@ -1755,13 +1755,38 @@ for (const [w, h, vp] of VPS) {
         await hp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
         await waitGl(hp);
         await hp.waitForTimeout(1200);
-        await hp.evaluate(() => {
+        // §30 ronde 2: a fresh load needs one warm jump — a direct 0 -> 0.16 jump landed in the
+        // Origin chapter (its 3 labels), so the "coda" macro shot was not the Coda at all. Jump to
+        // the section start, let the pins lay out, then to beat 0 and wait for its 4 callouts.
+        const jumpCoda = (f) => hp.evaluate((f) => {
           const el = document.querySelector('.coda');
-          const top = el.getBoundingClientRect().top + scrollY;
-          const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
-          window.scrollTo(0, Math.round(top + rg * 0.16));
+          const r = el.getBoundingClientRect();
+          const rg = Math.max(0, r.height - innerHeight);
+          window.scrollTo(0, Math.round(r.top + scrollY + rg * f));
+        }, f);
+        const codaOn = () => hp.waitForFunction(() => {
+          const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+          const on = labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.9; }).length;
+          return !!document.querySelector('.coda-beat.is-active') && on >= 4;
+        }, null, { timeout: 6000 }).then(() => true).catch(() => false);
+        await jumpCoda(0.02);
+        await hp.waitForTimeout(900);
+        await jumpCoda(0.16);
+        let codaOk = await codaOn();
+        if (!codaOk) { await jumpCoda(0.16); codaOk = await codaOn(); }
+        await hp.waitForTimeout(1400);
+        out.coda = await hp.evaluate(() => {
+          const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
+          const lines = [...document.querySelectorAll('#showcase-callouts .callout-line')].filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active'));
+          return {
+            beat: document.querySelector('.coda-beat.is-active')?.dataset.beat ?? null,
+            count: labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.5 && e.getBoundingClientRect().width > 0; }).length,
+            ids: labs.filter((e) => e.classList.contains('is-active')).map((e) => e.dataset.callout).sort(),
+            lines: lines.length,
+            dbg: document.querySelector('#showcase-callouts')?.__dbg || null,
+          };
         });
-        await hp.waitForTimeout(2400);
+        out.coda.ok = codaOk;
         await macro(hp, '#gl', 'd1440-craft-coda.jpg');
         await hp.goto(URL + '/atelier', { waitUntil: 'load', timeout: 90000 });
         await waitGl(hp);
@@ -1778,7 +1803,7 @@ for (const [w, h, vp] of VPS) {
       await hi.close();
       emit({ vp, id: 'g16-craft', section: 'gate', gate: 16, ...out });
       console.log(vp, 'g16-craft', JSON.stringify({
-        quality: out.quality, gl: out.gl,
+        quality: out.quality, gl: out.gl, coda: out.coda ? { ok: out.coda.ok, count: out.coda.count, lines: out.coda.lines, beat: out.coda.beat } : null,
         models: out.models.map((m) => `${m.id}:${m.meshes}/${m.tris}/${m.textures}/${m.lit?.lit}`),
         shots: out.shots,
       }));
