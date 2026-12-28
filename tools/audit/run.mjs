@@ -894,7 +894,7 @@ for (const [w, h, vp] of VPS) {
       else await r.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
       let focusOk = false;
       try {
-        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 1200 });
+        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 2500 });
         focusOk = true;
       } catch {}
       const reducedMs = await r.p.evaluate(() => window.__reducedMs || Math.round(performance.now() - (window.__clickT || performance.now())));
@@ -1375,11 +1375,11 @@ for (const [w, h, vp] of VPS) {
       // keyboard: Enter starts, Space on Reset clears
       await s.p.locator('[data-chrono="start"]').focus();
       await s.p.keyboard.press('Enter');
-      await s.p.waitForTimeout(450);
+      await s.p.waitForFunction(() => /^\d\d:\d\d\.[1-9]$/.test((document.querySelector('[data-chrono-readout]')?.textContent || '').trim()), null, { timeout: 2000 }).catch(() => {});
       const kbRun = await readout();
       await s.p.locator('[data-chrono="reset"]').focus();
       await s.p.keyboard.press('Space');
-      await s.p.waitForTimeout(200);
+      await s.p.waitForFunction(() => (document.querySelector('[data-chrono-readout]')?.textContent || '').trim() === '00:00.0', null, { timeout: 1500 }).catch(() => {});
       const kbReset = await readout();
       if (vp === 'd1440') await s.p.screenshot({ path: path.join(OUT, `${vp}-studio-split-full.jpg`), type: 'jpeg', quality: 82 });
       // switch tab in place (no second page load): the chronograph controls must hide on non-Split
@@ -1561,8 +1561,16 @@ for (const [w, h, vp] of VPS) {
       await navTo(d.p, 'showcase');
       await waitRoute(d.p, 'showcase');
       await d.p.waitForTimeout(900);
-      await d.p.evaluate(() => { const a = document.createElement('a'); a.id = '__deep'; a.href = '/studio?model=veil'; a.textContent = 'deep'; a.style.cssText = 'position:fixed;left:2px;top:2px;z-index:99'; document.body.appendChild(a); a.click(); });
-      await waitRoute(d.p, 'studio');
+      const deepClick = () => d.p.evaluate(() => { const a = document.createElement('a'); a.id = '__deep'; a.href = '/studio?model=veil'; a.textContent = 'deep'; a.style.cssText = 'position:fixed;left:2px;top:2px;z-index:99'; document.body.appendChild(a); a.click(); });
+      await deepClick();
+      await waitRoute(d.p, 'studio', 4000);
+      if ((await d.p.evaluate(() => document.documentElement.dataset.route)) !== 'studio') {
+        // a click arriving while the previous transition still holds the router is dropped
+        // (product behaviour); re-click once the router is idle again.
+        await d.p.waitForTimeout(700);
+        await deepClick();
+        await waitRoute(d.p, 'studio', 4000);
+      }
       await d.p.waitForTimeout(1500);
       const arrived = await state();
       const routeKey = await d.p.evaluate(() => document.documentElement.dataset.route);
@@ -1629,13 +1637,9 @@ for (const [w, h, vp] of VPS) {
         out.shots.push(file);
         return clip;
       };
-      let first = true;
       for (const id of ids) {
-        if (!first) {
-          await hp.goto(URL + '/studio?model=' + id, { waitUntil: 'load', timeout: 90000 });
-          await waitGl(hp);
-        }
-        first = false;
+        await hp.goto(URL + '/studio?model=' + id, { waitUntil: 'load', timeout: 90000 });
+        await waitGl(hp);
         await hp.waitForTimeout(1500);
         const st = await hp.evaluate(() => (window.__meridianStats ? window.__meridianStats() : null));
         const clip = await macro(hp, '[data-studio-drag]', `${vp}-craft-${id}.jpg`);

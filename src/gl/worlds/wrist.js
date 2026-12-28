@@ -166,9 +166,9 @@ export function createWorld(stage) {
   let occCache = [];
   let occAt = -1e9;
   const partBox = new THREE.Box3(), partV = new THREE.Vector3();
-  function anchorAt(x, y, z, frame, exclude, lift = 0.14) {
+  function anchorAt(x, y, z, frame, exclude, lift = 0.14, posFrame = frame) {
     const v = new THREE.Vector3(x, y, z);
-    if (frame) v.applyMatrix4(frame.matrixWorld);
+    if (posFrame) v.applyMatrix4(posFrame.matrixWorld);
     camDirV.copy(camera.position).sub(v);
     if (camDirV.lengthSq() > 1e-6) v.addScaledVector(camDirV.normalize(), lift);
     // §28b: world box of the part itself, so the leader can start on its screen edge
@@ -190,7 +190,9 @@ export function createWorld(stage) {
       'coda-case': anchorAt(0.72, 0.52, 0.05, caseG, caseG),
       'coda-dial': anchorAt(-0.46, 0.38, 0.22, dialG, dialG),
       'coda-cal': anchorAt(0.28, -0.24, -0.02, moveG, moveG),
-      'coda-crystal': anchorAt(0, 0.62, 0, crystalMesh || caseG, crystalMesh || caseG),
+      // §30: the crystal is a rotated domed cap (local +Y is the watch axis), so its anchor is
+      // given in the case frame (dial face plane) while the part box still comes from the crystal.
+      'coda-crystal': anchorAt(0, 0.62, 0.34, crystalMesh || caseG, crystalMesh || caseG, 0.14, caseG),
     };
     return out;
   }
