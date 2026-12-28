@@ -155,6 +155,36 @@ export function leaderPath(ax, ay, x, y, w, h, side, stub = 14) {
   };
 }
 
+// Pure: anchors ride the sway so two labels can swap vertical order between frames and their
+// leaders cross. Swap the pair's y slots (each keeps its own column) when the swap stays clean.
+// Mutates the entries in place and returns the pairs it untangled.
+export function untangleCross(laid, { top, pad, H, S, safe, gap, minLead, maxLead }) {
+  const fixed = [];
+  for (let i = 0; i < laid.length; i++) {
+    for (let j = i + 1; j < laid.length; j++) {
+      const a = laid[i], b = laid[j];
+      if (!leaderCross(a.geo.d, b.geo.d)) continue;
+      const fix = (p, q) => {
+        const y = q.y, rect = { l: p.x, t: y, r: p.x + p.w, b: y + p.h };
+        if (y < top || rect.b > H - pad) return null;
+        if (S && overlapArea(rect, S) > 0) return null;
+        if (safe.some((r) => overlapArea(rect, r) > 0)) return null;
+        if (laid.some((o) => o !== p && o !== q && overlapArea(expandRect(rect, gap * 0.5), o.rect) > 0)) return null;
+        const geo = leaderPath(p.ax, p.ay, p.x, y, p.w, p.h, p.side);
+        if (geo.len < minLead || geo.len > maxLead) return null;
+        if (laid.some((o) => o !== p && o !== q && leaderCross(geo.d, o.geo.d))) return null;
+        return { y, rect, geo };
+      };
+      const fa = fix(a, b), fb = fix(b, a);
+      if (!fa || !fb || leaderCross(fa.geo.d, fb.geo.d)) continue;
+      Object.assign(a, fa);
+      Object.assign(b, fb);
+      fixed.push([a, b]);
+    }
+  }
+  return fixed;
+}
+
 // §28b generic 3D→2D callout controller: DOM labels + elbow SVG leaders parked in free
 // margins, occlusion-aware raycast with hysteresis, auto-flip/clamp/declutter.
 // The caller supplies world-space anchors and (optionally) the subject's Box3 silhouette.
@@ -430,6 +460,7 @@ export function createCallouts({
       }
     }
     const chosen = new Set();
+    const laid = [];
     for (const c of candidates) {
       if (chosen.size >= cap) { why(c.it.id, 'cap'); break; }
       let dim = sizeOf(c.it.id);
@@ -492,6 +523,17 @@ export function createCallouts({
         ln.c.setAttribute('cx', (pl.ax ?? c.ax).toFixed(1));
         ln.c.setAttribute('cy', (pl.ay ?? c.ay).toFixed(1));
         ln.g.classList.add('is-active');
+      }
+      laid.push({ c, el, ln, x: pl.x, y: pl.y, w: dim.w, h: dim.h, side: pl.side, rect: pl.rect, geo, ax: pl.ax ?? c.ax, ay: pl.ay ?? c.ay });
+    }
+    for (const [a, b] of untangleCross(laid, { top, pad, H, S, safe, gap, minLead, maxLead })) {
+      for (const p of [a, b]) {
+        p.el.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0)`;
+        if (p.ln) {
+          p.ln.p.setAttribute('d', p.geo.d);
+          p.ln.c.setAttribute('cx', p.ax.toFixed(1));
+          p.ln.c.setAttribute('cy', p.ay.toFixed(1));
+        }
       }
     }
     for (const it of items) {
