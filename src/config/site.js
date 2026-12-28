@@ -16,6 +16,13 @@ export const SITE = {
       title: 'The Studio — MERIDIAN',
       desc: 'Turn any MERIDIAN through 360 degrees, change its case, dial and strap in real time, open the hotspots, then reserve it in the tray.',
     },
+    maison: {
+      path: '/maison',
+      label: 'Maison',
+      theme: 'origin',
+      title: 'La Maison — MERIDIAN',
+      desc: 'Five pieces, five calibres, one room in the mountains. How a fictional maison draws, cuts and assembles its watches — and why nothing here can be bought.',
+    },
     atelier: {
       path: '/atelier',
       label: 'Atelier',
@@ -31,7 +38,7 @@ export const SITE = {
       desc: 'This page does not exist. Even stopped watches are right twice a day.',
     },
   },
-  nav: ['showcase', 'studio', 'atelier'],
+  nav: ['showcase', 'studio', 'atelier', 'maison'],
   models: [
     { id: 'origin', label: '01 Origin' },
     { id: 'depth', label: '02 Depth' },

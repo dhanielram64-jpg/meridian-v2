@@ -1,5 +1,5 @@
 import { SITE } from './config/site.js';
-import { ROUTE_THEME, applyTheme } from './core/theme.js';
+import { ROUTE_THEME, THEMES, applyTheme } from './core/theme.js';
 import { indexOfSelected } from './core/session.js';
 import { MODELS } from './config/showcase.js';
 
@@ -7,6 +7,7 @@ import { MODELS } from './config/showcase.js';
 const EXACT = [
   { key: 'showcase', re: /^\/$/ },
   { key: 'studio', re: /^\/studio\/?$/ },
+  { key: 'maison', re: /^\/maison\/?$/ },
   { key: 'atelier', re: /^\/atelier\/?$/ },
 ];
 
@@ -32,6 +33,13 @@ export function createRouter({ scroll }) {
     const m = SITE.routes[key];
     document.title = m.title;
     document.querySelector('meta[name="description"]')?.setAttribute('content', m.desc);
+    const c = key === 'lost' ? null : THEMES[ROUTE_THEME[key]]?.field;
+    if (c) {
+      document.querySelector('meta[name="theme-color"]')
+        ?.setAttribute('content', '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''));
+    }
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', m.title);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', m.desc);
   }
 
   function syncChrome(key) {

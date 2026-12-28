@@ -1,0 +1,14 @@
+{
+  "name": "MERIDIAN — Five Ways to Keep Time",
+  "short_name": "MERIDIAN",
+  "description": "A fictional horological house. Five mechanical watches, one scroll.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EFEAE0",
+  "theme_color": "#EFEAE0",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

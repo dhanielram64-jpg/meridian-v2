@@ -16,7 +16,7 @@ const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255
 export const THEMES = Object.fromEntries(
   Object.entries(RAW).map(([k, [f, g, a, ac]]) => [k, { field: rgb(f), fg: rgb(g), dim: a, accent: rgb(ac), css: { field: f, accent: ac } }])
 );
-export const ROUTE_THEME = { showcase: 'origin', studio: 'studio', atelier: 'atelier', lost: 'lost' };
+export const ROUTE_THEME = { showcase: 'origin', studio: 'studio', atelier: 'atelier', maison: 'origin', lost: 'lost' };
 
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const css = (c, a = 1) => `rgb(${c[0]} ${c[1]} ${c[2]}${a < 1 ? ' / ' + a : ''})`;
