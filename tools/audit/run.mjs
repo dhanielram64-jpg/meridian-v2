@@ -1548,7 +1548,9 @@ for (const [w, h, vp] of VPS) {
       await l.p.locator('[data-loupe-toggle]').click();
       await l.p.waitForTimeout(800);
       const on = await lensState();
-      const pix1 = await lensPix();
+      // settle: the lens redraws on the next frame — poll briefly before judging its detail
+      let pix1 = await lensPix();
+      for (let i = 0; i < 6 && (pix1?.edge ?? 0) < 0.02; i++) { await l.p.waitForTimeout(400); pix1 = await lensPix(); }
       // §30 ronde 2: evidence shot while the lens sits on the watch (its opening focus) — after the
       // drag it can land on the empty page and the shot read as a blank lens
       if (w === 1440 || w === 375) await l.p.screenshot({ path: path.join(OUT, `${vp}-studio-loupe-full.jpg`), type: 'jpeg', quality: 82 });
@@ -2046,9 +2048,9 @@ for (const [w, h, vp] of VPS) {
           h1: (view?.querySelector('h1')?.textContent || '').replace(/\s+/g, ' ').trim(),
           cards: cards.length,
           cardIds: cards.map((c) => c.querySelector('a[data-nav="showcase"]')?.getAttribute('href') || ''),
-          cardText: cards.map((c) => c.innerText.replace(/\s+/g, ' ')).join(' | ').slice(0, 500),
+          cardText: cards.map((c) => c.innerText.replace(/\s+/g, ' ')).join(' | ').slice(0, 2400),
           steps: document.querySelectorAll('.maison-steps li').length,
-          colophon: (document.querySelector('#maison-colophon')?.innerText || '').replace(/\s+/g, ' '),
+          colophon: (document.querySelector('.maison-colophon')?.innerText || '').replace(/\s+/g, ' '),
           current: foot?.getAttribute('aria-current') || null,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
@@ -2078,7 +2080,7 @@ for (const [w, h, vp] of VPS) {
             return { ok: true, w: bmp.width, h: bmp.height, bytes: b.size };
           } catch (e) { return { ok: false, err: String(e) }; }
         };
-        const txt = async (url) => { try { const r = await fetch(url); return { ok: r.ok, text: (await r.text()).slice(0, 400) }; } catch (e) { return { ok: false }; } };
+        const txt = async (url) => { try { const r = await fetch(url); return { ok: r.ok, text: (await r.text()).slice(0, 2000) }; } catch (e) { return { ok: false }; } };
         return {
           canonical: attr('link[rel="canonical"]', 'href'),
           ogUrl: attr('meta[property="og:url"]', 'content'),

@@ -198,7 +198,7 @@ html.has-modal { overflow: hidden; }
 
 /* Print: only the dossier sheet (or Maison page) goes on paper */
 @media print {
-  .site-head, .site-foot, .gl-stage, .hud, .studio-side, .tray-root, .index-overlay, .modal-scrim,
+  .site-head, .site-foot, .gl-stage, .stage, .hud, .studio-side, .tray-root, .index-overlay, .modal-scrim,
   .modal-close, .modal-head, .compare-tools, .dossier-print, #showcase-callouts { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   .modal { position: static; padding: 0; display: block; }

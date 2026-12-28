@@ -779,7 +779,7 @@ def main():
                 need(sorted(ld.get('skus') or []) == ['M-01', 'M-02', 'M-03', 'M-04', 'M-05'], f"JSON-LD skus {ld.get('skus')}")
                 tc = r.get('themeColors') or []
                 need(len(tc) == 4, f"theme-color samples {len(tc)}")
-                by_path = {x.get('path'): (x.get('color') or '') for x in tc}
+                by_path = {x.get('path'): (x.get('color') or '').upper() for x in tc}
                 need(by_path.get('/') == '#EFEAE0' and by_path.get('/atelier') == '#E9E2D2' and by_path.get('/maison') == '#EFEAE0',
                      f"per-route theme-color {by_path}")
                 need(any('Maison' in (x.get('title') or '') for x in tc if x.get('path') == '/maison'), "maison route title not set")
