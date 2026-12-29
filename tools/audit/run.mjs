@@ -2500,24 +2500,28 @@ for (const [w, h, vp] of VPS) {
       const cP = (id, ch, q) => { const i = SHOW_MODELS.findIndex((m) => m.id === id); const [a, b] = chapterRange(i, ch - 1); return a + (b - a) * q; };
       const go = async (p, expect, qExp = null) => {
         let s = null;
-        for (const d of [0, 0, 0.004, -0.004, 0.01, -0.01]) {
-          await scrollStory(g.p, p + d);
-          for (let i = 0; i < 4; i++) {
-            await g.p.waitForTimeout(i === 0 ? 500 : 300);
+        const ok = (x) => !!x && x.active[0] === expect
+          && (qExp == null || (typeof x.q === 'number' && Math.abs(x.q - qExp) < 0.06));
+        // §31b: a scroll event landing while SwiftShader is mid-frame can be dropped, leaving the
+        // story parked on the previous chapter — nudge the scroll every attempt so it re-fires
+        for (let a = 0; a < 10; a++) {
+          await scrollStory(g.p, p + (a % 2 ? 0.0005 : 0));
+          const t0 = Date.now();
+          while (Date.now() - t0 < 1400) {
+            await g.p.waitForTimeout(150);
             s = await dbg();
-            const q = s.q;
-            const qok = qExp == null || (typeof q === 'number' && Math.abs(q - qExp) < 0.06);
-            if (s.active[0] === expect && qok) {
-              // wait for two real frames past the scroll: SwiftShader draws slowly, so the
-              // canvas still shows the previous state while the DOM has already moved on
-              const f0 = s.fr;
-              for (let k = 0; k < 24 && f0 != null; k++) {
-                await g.p.waitForTimeout(250);
-                s = await dbg();
-                if ((s.fr ?? 0) - f0 >= 2) break;
-              }
-              return s;
+            if (ok(s)) break;
+          }
+          if (ok(s)) {
+            // wait for two real frames past the scroll: SwiftShader draws slowly, so the
+            // canvas still shows the previous state while the DOM has already moved on
+            const f0 = s.fr;
+            for (let k = 0; k < 24 && f0 != null; k++) {
+              await g.p.waitForTimeout(250);
+              s = await dbg();
+              if ((s.fr ?? 0) - f0 >= 2) break;
             }
+            return s;
           }
         }
         return s;
