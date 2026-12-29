@@ -418,30 +418,41 @@ export function createWorld(stage) {
     return list;
   }
 
-  // §7a silhouette signature: the rendered frame's own 8×8 luma map, so two models that share a
-  // case casting (only dial/bezel/skeleton differ) still produce a different string.
-  const silCv = document.createElement('canvas');
-  silCv.width = silCv.height = 16;
+  // §7a silhouette signature: the model's own geometry projected front-on in its local frame into
+  // an 8×8 occupancy map. Pure vertex math — debug() must never touch the render loop: a
+  // renderer.render()/canvas readback here frozen the audit page and timed out screenshots.
+  const silV3 = new THREE.Vector3();
+  const silInv = new THREE.Matrix4();
   function silSig() {
-    renderer.render(scene, camera);
-    const cv = renderer.domElement;
-    const s = Math.round(Math.min(cv.width, cv.height) * 0.42);
-    const sx = Math.round((cv.width - s) / 2), sy = Math.round((cv.height - s) / 2);
-    const g2 = silCv.getContext('2d', { willReadFrequently: true });
-    g2.drawImage(cv, sx, sy, s, s, 0, 0, 16, 16);
-    const d = g2.getImageData(0, 0, 16, 16).data;
-    const cells = [];
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) {
-        let s = 0;
-        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-          const i = ((y * 2 + dy) * 16 + (x * 2 + dx)) * 4;
-          s += d[i] + d[i + 1] + d[i + 2];
-        }
-        cells.push(Math.round(s / 12 / 16));
+    const root = lastDbg && models[lastDbg.model] && models[lastDbg.model].m.root;
+    if (!root) return null;
+    const N = 16, R = 0.95;
+    const grid = new Float32Array(N * N);
+    let n = 0;
+    root.updateWorldMatrix(true, true);
+    silInv.copy(root.matrixWorld).invert();
+    root.traverse((o) => {
+      if (!o.isMesh || !o.geometry?.attributes?.position) return;
+      for (let a = o; a; a = a.parent) if (!a.visible || a.userData?.bg) return;
+      const pa = o.geometry.attributes.position;
+      const stride = Math.max(1, Math.floor(pa.count / 400));
+      for (let i = 0; i < pa.count; i += stride) {
+        const v = silV3.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(silInv);
+        const nx = (v.x + R) / (2 * R), ny = (R - v.y) / (2 * R);
+        if (nx < 0 || nx >= 1 || ny < 0 || ny >= 1) continue;
+        grid[Math.min(N - 1, Math.floor(ny * N)) * N + Math.min(N - 1, Math.floor(nx * N))] += 1;
+        n++;
       }
+    });
+    if (!n) return null;
+    let mx = 1;
+    for (const g of grid) if (g > mx) mx = g;
+    const cells = [];
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const c = grid[(2 * y) * N + 2 * x] + grid[(2 * y) * N + 2 * x + 1] + grid[(2 * y + 1) * N + 2 * x] + grid[(2 * y + 1) * N + 2 * x + 1];
+      cells.push(Math.round((c / mx) * 48));
     }
-    return { cells, sig: cells.join('') };
+    return { cells, sig: cells.join(','), pts: n };
   }
 
   // §28b: screen box of the visible model (+ exploded parts) — labels park outside it
