@@ -361,6 +361,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
 
   /* ---------- §33 S1: front / caseback ---------- */
   function setViewButtons() {
+    view.dataset.studioView = uiView;
     for (const b of view.querySelectorAll('[data-studio-view]')) {
       b.setAttribute('aria-pressed', String(b.dataset.studioView === uiView));
     }
@@ -426,13 +427,16 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       g.fillText(`STRAP LENGTH ${STRAP_LENGTHS[uiSize]}`, 96, 1300 + Math.min(3, opts.length) * 34);
       g.fillStyle = '#6c665a';
       g.font = `400 22px ${mono}`;
-      g.fillText('A FICTIONAL OBJECT · MERIDIAN.EXAMPLE', 96, 1430);
+      g.fillText('MERIDIAN — A FICTIONAL OBJECT', 96, 1418);
+      g.fillStyle = '#8a8478';
+      g.fillText(('meridian.example/studio?' + query()).slice(0, 62), 96, 1450);
       cv.toBlob((blob) => {
         if (!blob) return;
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `meridian-${m.id}-${Object.entries(v).filter(([, x]) => x).map(([, x]) => x).join('-') || 'standard'}.png`;
+        const slug = [v.case || 'case', v.dial || 'dial'].join('-');
+        a.download = `meridian-${m.id}-${slug}.png`;
         document.body.appendChild(a);
         a.click();
         a.remove();
