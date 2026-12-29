@@ -48,8 +48,8 @@ html.js .story .chapter.is-active {
   visibility: visible;
   transition: opacity 300ms var(--ease-out), visibility 0s;
 }
-/* .chapter is pointer-events:none so the ring/canvas stays draggable; the active copy re-enables taps (finale CTAs) */
-html.js .story .chapter.is-active .ch-text { pointer-events: auto; }
+/* .chapter is pointer-events:none so the ring/canvas stays draggable; only the finale CTAs take taps */
+html.js .story .chapter--finale .finale-cta { pointer-events: auto; }
 html.js .chapter[data-layout='left'] { align-items: center; }
 html.js .chapter[data-layout='right'] { align-items: center; }
 html.js .chapter[data-layout='bottom'] { align-items: flex-end; }
