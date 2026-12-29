@@ -6,6 +6,7 @@
 html.js .view--atelier .story { height: 880vh; }
 html.js .view--atelier .story-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
 html.js .view--atelier .chapters { z-index: 1; }
+html.js .view--atelier .chapters a[href], html.js .view--atelier .chapters button { pointer-events: auto; }
 
 html.js .view--atelier .chapter--intro .ch-h { font-size: clamp(3rem, 10vw, 7.5rem); max-width: 15ch; }
 html.js .view--atelier .chapter--intro .sub { max-width: 52ch; }

@@ -194,7 +194,7 @@ jobs:
             if [ -f "$d/shots.jsonl" ]; then
               cat "$d/shots.jsonl" >> audit-out/shots.jsonl
             fi
-            for f in "$d"*.jpg; do
+            for f in "$d"*.jpg "$d"*.png; do
               cp "$f" audit-out/
             done
           done

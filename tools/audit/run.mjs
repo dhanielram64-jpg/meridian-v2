@@ -2789,6 +2789,33 @@ for (const [w, h, vp] of VPS) {
       sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
     }));
 
+    // S4 — hotspot keyboard: Tab-order buttons, arrows move focus, Enter opens, Esc closes
+    const visSpot0 = () => p.evaluate(() => [...document.querySelectorAll('[data-studio-hotspots] [data-spot]')].find((b) => getComputedStyle(b).visibility === 'visible')?.dataset.spot || null);
+    const spk = await visSpot0();
+    await p.evaluate((id) => document.querySelector(`[data-studio-hotspots] [data-spot="${id}"]`)?.focus(), spk);
+    out.kb.f0 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
+    await p.keyboard.press('ArrowRight');
+    await p.waitForTimeout(120);
+    out.kb.f1 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
+    await p.keyboard.press('ArrowLeft');
+    await p.waitForTimeout(120);
+    out.kb.f2 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(280);
+    out.kb.enter = await p.evaluate(() => ({
+      open: document.querySelector('#studio-card')?.hidden === false,
+      expanded: document.activeElement?.getAttribute('aria-expanded') || null,
+      focus: document.activeElement?.dataset?.spot || null,
+    }));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(220);
+    out.kb.esc = await p.evaluate(() => ({
+      closed: document.querySelector('#studio-card')?.hidden === true,
+      expanded: document.activeElement?.getAttribute('aria-expanded') || null,
+      focus: document.activeElement?.dataset?.spot || null,
+    }));
+    out.kb.tabbable = await p.evaluate(() => [...document.querySelectorAll('[data-studio-hotspots] [data-spot]')].every((b) => b.tagName === 'BUTTON' && b.tabIndex >= 0));
+
     // S1 — caseback: 44px targets, canvas changes, hotspots still open their card, Esc closes
     await openSt('/studio?model=origin');
     const vc = await clipOf('.view--studio .studio-viewer');
@@ -2818,32 +2845,6 @@ for (const [w, h, vp] of VPS) {
     }));
     await p.screenshot({ path: path.join(OUT, `${vp}-studio-caseback-full.jpg`), type: 'jpeg', quality: 82 });
     out.shots.push(`${vp}-studio-caseback-full.jpg`);
-
-    // S4 — hotspot keyboard: Tab-order buttons, arrows move focus, Enter opens, Esc closes
-    const spk = await visSpot();
-    await p.evaluate((id) => document.querySelector(`[data-studio-hotspots] [data-spot="${id}"]`)?.focus(), spk);
-    out.kb.f0 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
-    await p.keyboard.press('ArrowRight');
-    await p.waitForTimeout(120);
-    out.kb.f1 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
-    await p.keyboard.press('ArrowLeft');
-    await p.waitForTimeout(120);
-    out.kb.f2 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
-    await p.keyboard.press('Enter');
-    await p.waitForTimeout(280);
-    out.kb.enter = await p.evaluate(() => ({
-      open: document.querySelector('#studio-card')?.hidden === false,
-      expanded: document.activeElement?.getAttribute('aria-expanded') || null,
-      focus: document.activeElement?.dataset?.spot || null,
-    }));
-    await p.keyboard.press('Escape');
-    await p.waitForTimeout(220);
-    out.kb.esc = await p.evaluate(() => ({
-      closed: document.querySelector('#studio-card')?.hidden === true,
-      expanded: document.activeElement?.getAttribute('aria-expanded') || null,
-      focus: document.activeElement?.dataset?.spot || null,
-    }));
-    out.kb.tabbable = await p.evaluate(() => [...document.querySelectorAll('[data-studio-hotspots] [data-spot]')].every((b) => b.tagName === 'BUTTON' && b.tabIndex >= 0));
 
     // S1 deep link + Copy link carries view=back and size=l
     await openSt('/studio?model=origin&view=back&size=l');
@@ -2995,7 +2996,7 @@ for (const [w, h, vp] of VPS) {
     // A2 — CTA at 06 lands in the Studio with Origin chosen
     await to(p, geo, 0.82, 1200);
     const ctaHref = await p.evaluate(() => document.querySelector('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]')?.getAttribute('href') || '');
-    await p.locator('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]').click({ force: true });
+    await p.locator('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]').click({ timeout: 8000 }).catch(() => {});
     await p.waitForFunction(() => document.documentElement.dataset.route === 'studio', { timeout: 8000 }).catch(() => {});
     await p.waitForTimeout(1400);
     out.cta = {

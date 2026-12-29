@@ -215,6 +215,7 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
   function applyQuery() {
     const ch = parseAtelierCh(location.search);
     if (!ch || JUMP[ch] === undefined) return false;
+    scroll.resize?.(); // the story only just became visible; Lenis must measure the new limit first
     scrollToP(JUMP[ch], true);
     return true;
   }
@@ -235,7 +236,7 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     setChapter(st.id);
     setRail(st.id);
     setFiring(st.p, clamp((st.p - 0.345) / (0.475 - 0.345)));
-    setTrace(clamp((st.p - 0.635) / (0.765 - 0.635)));
+    setTrace(scroll.reduced ? 0.52 : clamp((st.p - 0.635) / (0.765 - 0.635)));
     setCalloutChapter(st.id);
     setHud(st.id, st.p, clamp((st.p - 0.635) / (0.765 - 0.635)));
     setGhost(st.years);

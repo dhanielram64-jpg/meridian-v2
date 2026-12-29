@@ -65,6 +65,7 @@ export function initA11y({ router, studio }) {
       return;
     }
     if (html.classList.contains('tray-open') || html.classList.contains('index-open')) return;
+    if (router.current() === 'atelier') return; // §33 A1: 1–7 drive the bench rail there
     if (e.key >= '1' && e.key <= '5') {
       e.preventDefault();
       pick(STUDIO[Number(e.key) - 1].id);

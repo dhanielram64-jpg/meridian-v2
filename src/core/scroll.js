@@ -27,6 +27,7 @@ export function createScroll() {
       if (lenis) lenis.scrollTo(top, opts);
       else window.scrollTo(0, top);
     },
+    resize() { lenis?.resize(); },
     stop() { if (lenis) lenis.stop(); },
     start() { if (lenis) lenis.start(); },
     destroy() {
