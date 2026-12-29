@@ -679,7 +679,7 @@ export function createWatch(mats, opts = {}) {
     // §32.1 rotor + balance follow the showcase scrub (origin-3 / veil-3)
     // §7a: the rotor answers scroll velocity with inertia and spins down when scrolling stops.
     rotorVel = reduced ? 0 : rotorVel * 0.88 + (cal.rotor ? (state.rotorVel || 0) : 0);
-    rotorAngle = reduced ? 0 : rotorAngle + rotorVel;
+    rotorAngle = reduced || !cal.rotor ? 0 : rotorAngle + rotorVel; // hand-wound has no rotor
     rotorG.visible = cal.rotor && !state.skipExplode; // coda (§28b) drops the rotor; Origin has none
     rotorG.rotation.z = (state.rotor || 0) + rotorAngle;
     lastRotorAngle = rotorG.rotation.z;

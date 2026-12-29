@@ -2507,8 +2507,7 @@ for (const [w, h, vp] of VPS) {
         return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, mech: s.mech, sw: s.sw, cw: s.cw };
       };
       // §31b pixel proof: the centre of the frame must change between intact and exploded
-      const hcdp2 = await g.c.newCDPSession(g.p);
-      const midClip = { x: Math.round(w / 2 - 160), y: Math.round(h / 2 - 160), width: 320, height: 320, scale: 1 };
+      const midClip = { x: Math.max(0, Math.round(w / 2 - 160)), y: Math.max(0, Math.round(h / 2 - 160)), width: Math.min(320, w), height: Math.min(320, h), scale: 1 };
       const pxDiff = async (a, b) => g.p.evaluate(async ([a, b]) => {
         const load = async (s) => {
           const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
@@ -2527,9 +2526,9 @@ for (const [w, h, vp] of VPS) {
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
         const m = { dial: await snap(id, 1, 0.6), detail: await snap(id, 2, 0.5) };
         m.ex0 = await snap(id, 3, 0.16);
-        const b0 = (await hcdp2.send('Page.captureScreenshot', { format: 'png', clip: midClip })).data;
+        const b0 = await clipShot(g.p, g.cdp, midClip);
         m.exMid = await snap(id, 3, 0.45);
-        const bMid = (await hcdp2.send('Page.captureScreenshot', { format: 'png', clip: midClip })).data;
+        const bMid = await clipShot(g.p, g.cdp, midClip);
         m.px = await pxDiff(b0, bMid);
         if ((vp === 'd1440' && id !== 'origin') || (vp === 'p375' && id === 'orbit')) {
           await g.p.screenshot({ path: path.join(OUT, `${vp}-${id}-3-exploded-full.jpg`), type: 'jpeg', quality: 82 });

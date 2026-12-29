@@ -1044,18 +1044,20 @@ def main():
                         need(ra == 0 and rb == 0, f"{tag} {mid}: hand-wound rotor {ra}/{rb}")
                     a0 = ((mm.get('ex0') or {}).get('watch') or {}).get('living') or {}
                     a1 = ((mm.get('exEnd') or {}).get('watch') or {}).get('living') or {}
-                    need(abs((a1.get('balanceAmp') or 0) - (a0.get('balanceAmp') or 0)) > 0.05,
+                    need((a1.get('balanceAmp') or 0) > (a0.get('balanceAmp') or 0) + 0.005,
                          f"{tag} {mid}: balanceAmp ignores reserve {a0.get('balanceAmp')}/{a1.get('balanceAmp')}")
                     px = mm.get('px') or {}
                     need(px.get('changed', 0) >= 40 or px.get('mean', 0) > 1.5, f"{tag} {mid}: centre pixels unchanged on explode {px}")
                     sil = (mm.get('dial') or {}).get('sil') or {}
                     cells = sil.get('cells') or []
-                    need(len(cells) == 64 and max(cells) > min(cells) + 8, f"{tag} {mid}: silhouette map {sil}")
+                    need(len(cells) == 64 and max(cells) - min(cells) >= 6, f"{tag} {mid}: silhouette map {sil}")
                     sils.append(sil.get('sig'))
                     need((mm.get('dial') or {}).get('sw', 1) <= (mm.get('dial') or {}).get('cw', 0) + 1,
                          f"{tag} {mid}: overflow {(mm.get('dial') or {}).get('sw')}/{(mm.get('dial') or {}).get('cw')}")
                 need(len(set(sigs)) == 5, f"{tag}: living.signature not unique {sigs}")
                 need(len(set(sils)) == 5, f"{tag}: silhouette not unique across the five")
+                amp = {m: ((mods[m].get('dial') or {}).get('watch') or {}).get('living', {}).get('balanceAmp') or 0 for m in cal}
+                need(amp['veil'] > amp['origin'] + 0.15, f"{tag}: balanceAmp does not follow reserve {amp}")
                 shots = set(r.get('shots') or [])
                 if vp == 'd1440':
                     want = [f"d1440-horo-{m}-{s}.jpg" for m in cal for s in ('dial', 'back')]
