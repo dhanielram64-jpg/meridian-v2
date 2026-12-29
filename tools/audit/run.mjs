@@ -2660,14 +2660,22 @@ for (const [w, h, vp] of VPS) {
         {
           const rc = { x: Math.round((clip.x + clip.width * 0.25) * 2), y: Math.round((clip.y + clip.height * 0.25) * 2), width: Math.round(clip.width), height: Math.round(clip.height) };
           const fullS = async () => (await hp.screenshot({ type: 'png', timeout: 120000 })).toString('base64');
+          // the studio turntable starts drifting after 4s idle: park it before each capture
+          const park = async () => { await hp.evaluate(() => window.dispatchEvent(new Event('studio-reset'))); await hp.waitForTimeout(400); };
+          await park();
           const sOn = await fullS();
           await hp.evaluate(() => window.__meridianDebug.smudge(false));
-          await hp.waitForTimeout(900);
+          await park();
           const sOff = await fullS();
           await hp.evaluate(() => window.__meridianDebug.smudge(true));
-          await hp.waitForTimeout(600);
+          await park();
           const { j0: _s0, j1: _s1, ...sm } = await pxDiff(hp, sOn, sOff, rc);
           out.models[id].smudge = sm;
+          if (vp === 'd1440' && id === 'origin') {
+            fs.writeFileSync(path.join(OUT, 'd1440-smudge-on.png'), Buffer.from(sOn, 'base64'));
+            fs.writeFileSync(path.join(OUT, 'd1440-smudge-off.png'), Buffer.from(sOff, 'base64'));
+            out.shots.push('d1440-smudge-on.png', 'd1440-smudge-off.png');
+          }
         }
         await hp.evaluate(() => document.querySelector('[data-studio-drag]').focus());
         for (let k = 0; k < 20; k++) await hp.keyboard.press('ArrowRight');
