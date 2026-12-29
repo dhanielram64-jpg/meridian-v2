@@ -235,16 +235,16 @@ export function createDepth(mats) {
   bubbles.visible = false;
   clipNdc(bubbles.material, waterClip);
   root.add(bubbles);
-  // §8b depth-3: the 300 m back stack slides diagonally behind-right — from the lume chapter's
-  // 3/4 front camera the cover, gasket, rotor and automatic bridges read as a parts tray.
   const dr = base.refs;
-  base.reg(dr.cbCover, [1.05, -0.55, -1.05], 'explode-cover');
-  base.reg(dr.cbScrews, [1.05, -0.55, -1.28], 'explode-cover-screws');
-  base.reg(dr.cbGasket, [0.7, -0.35, -0.78], 'explode-gasket');
-  base.reg(dr.rotorG, [0.45, 0.3, -0.72], 'explode-rotor');
-  const drB = [[0.42, 0.22, -0.5], [0.5, 0.12, -0.55], [0.56, 0.02, -0.6], [0.6, -0.08, -0.65]];
+  // offsets pushed sideways (not just back) so the stack clears the case silhouette: from the ch3
+  // front camera the cover, gasket, rotor and bridges read as a parts tray beside the dial
+  base.reg(dr.cbCover, [1.65, -0.35, -0.35], 'explode-cover');
+  base.reg(dr.cbScrews, [1.65, -0.35, -0.5], 'explode-cover-screws');
+  base.reg(dr.cbGasket, [1.5, -0.3, -0.3], 'explode-gasket');
+  base.reg(dr.rotorG, [1.55, 0.5, -0.4], 'explode-rotor');
+  const drB = [[1.25, 0.35, -0.3], [1.35, 0.25, -0.35], [1.45, 0.15, -0.4], [1.55, 0.05, -0.45]];
   dr.bridgesG.children.forEach((g, i) => base.reg(g, drB[i % 4], 'explode-bridges'));
-  const drG = { barrel: [0.3, 0.3, -0.42], center: [0.38, 0.22, -0.48], third: [0.46, 0.14, -0.54], fourth: [0.52, 0.06, -0.6], escape: [0.58, -0.02, -0.66] };
+  const drG = { barrel: [1.1, 0.3, -0.25], center: [1.2, 0.2, -0.3], third: [1.3, 0.1, -0.35], fourth: [1.4, 0.0, -0.4], escape: [1.5, -0.1, -0.45] };
   for (const k in drG) if (dr.gears[k]) base.reg(dr.gears[k], drG[k], 'explode-gears');
 
   let lastT = 0;
