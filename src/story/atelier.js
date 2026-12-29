@@ -296,9 +296,12 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     callouts.start();
     rail?.addEventListener('click', onRailClick);
     window.addEventListener('keydown', onKey);
-    // §33 A1: refresh the trigger first, then land ?ch=; the timeout still fires when rAF is paused
-    requestAnimationFrame(() => { ScrollTrigger.refresh(); requestAnimationFrame(applyQuery); });
-    setTimeout(applyQuery, 140);
+    // §33 A1: land ?ch= now and again after any late ScrollTrigger refresh; timeouts cover paused rAF
+    const reapply = () => { if (parseAtelierCh(location.search)) applyQuery(); };
+    ScrollTrigger.addEventListener('refresh', reapply);
+    requestAnimationFrame(() => { ScrollTrigger.refresh(); requestAnimationFrame(reapply); });
+    setTimeout(reapply, 160);
+    setTimeout(() => ScrollTrigger.removeEventListener('refresh', reapply), 1600);
   }
 
   function disable() {
