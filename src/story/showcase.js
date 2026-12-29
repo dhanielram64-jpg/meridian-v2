@@ -22,6 +22,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
   const hudNum = hud?.querySelector('[data-hud-num]');
   const hudName = hud?.querySelector('[data-hud-name]');
   const hudReadout = hud?.querySelector('[data-hud-readout]');
+  const hudCh = hud?.querySelector('[data-hud-ch]');
   const html = document.documentElement;
   const CALLOUT_IDS = new Set(['origin-3', 'depth-2', 'orbit-3', 'split-3', 'veil-3']);
   let activeCallout = null;
@@ -95,6 +96,8 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
       el.setAttribute('aria-hidden', on ? 'false' : 'true');
     }
     lastChapter = id;
+    // §32.4 Collection Index scroll-spy reads the same chapter id.
+    window.dispatchEvent(new CustomEvent('meridian:chapter', { detail: id }));
   }
 
   function setThemeFor(p) {
@@ -155,6 +158,8 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
       if (m) {
         if (hudNum) hudNum.textContent = m.num;
         if (hudName) hudName.textContent = m.name.toUpperCase();
+        const chN = /^[a-z]+-([1-4])$/.test(chapterId || '') ? Number(chapterId.slice(-1)) : 0;
+        if (hudCh && chN) hudCh.textContent = `CH 0${chN} / 04`;
       }
       // readout: only chapters that declare one
       let text = '';

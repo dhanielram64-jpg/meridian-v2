@@ -46,7 +46,7 @@ export function createGLRouter(canvas, opts = {}) {
         for (const ch of o.children) walk(ch);
       };
       walk(stage.scene);
-      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio() };
+      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), dbg: active?.debug?.() ?? null };
     };
   }
 

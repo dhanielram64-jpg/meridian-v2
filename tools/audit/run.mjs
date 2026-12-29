@@ -5,6 +5,25 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { THEMES, accentOn } from '../../src/core/theme.js';
+import { MODELS as SHOW_MODELS, chapterRange } from '../../src/config/showcase.js';
+import { STUDIO, byId, defaultVariant, money, priceOf } from '../../src/config/models.js';
+import { SPECS } from '../../src/config/specs.js';
+
+// §32 expectations derived from the same config the pages read (never re-typed copy).
+const FINALE_EXPECT = SHOW_MODELS.map((mm) => {
+  const m = byId(mm.id);
+  return `${m.num} ${m.name} — from ${money(priceOf(m, defaultVariant(m)))}`;
+});
+const INDEX_EXPECT = SHOW_MODELS.map((mm) => {
+  const m = byId(mm.id);
+  const sp = SPECS[mm.id];
+  return {
+    id: mm.id,
+    name: m.name,
+    price: `from ${money(priceOf(m, defaultVariant(m)))}`,
+    specs: `Cal. ${sp.calibre} · ${sp.jewels} jewels · ${sp.vph.toLocaleString('en-US')} vph · ${sp.reserve} h reserve · ${sp.water}`,
+  };
+});
 
 const URL = (process.env.AUDIT_URL || 'http://127.0.0.1:4173').replace(/\/$/, '');
 const OUT = process.env.AUDIT_OUT || 'audit-out';
@@ -2186,6 +2205,243 @@ for (const [w, h, vp] of VPS) {
       await g.c.close();
       emit({ vp, id: 'g19-resilience', section: 'gate', gate: 19, ...out });
       console.log(vp, 'g19-resilience', JSON.stringify({ tier: out.tier.attr, keys: out.keys.map((k) => k.model), sheet: out.keysSheet, forced: out.forced.mq, zoom: out.zoom200 || null }));
+    }
+
+    /* 20 — §32 vitrine: mech scrub, exploded, Collection Index, finale lineup, meta, reduced */
+    if (NEW && (vp === 'd1440' || vp === 'p375')) {
+      const out = { mech: {}, hud: {}, explode: {}, index: {}, finale: {}, meta: {}, reduced: {}, shots: [] };
+      const g = await openPage('/');
+      const dbg = () => g.p.evaluate(() => {
+        const s = window.__meridianStats ? window.__meridianStats() : {};
+        return {
+          dbg: s.dbg || null,
+          active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
+          readout: document.querySelector('[data-hud-readout]')?.textContent || '',
+          ch: document.querySelector('[data-hud-ch]')?.textContent || '',
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        };
+      });
+      const cP = (id, ch, q) => {
+        const i = SHOW_MODELS.findIndex((m) => m.id === id);
+        const [a, b] = chapterRange(i, ch - 1);
+        return a + (b - a) * q;
+      };
+      const go = async (p, expect) => {
+        let s = null;
+        for (const d of [0, 0, 0.002, -0.002]) {
+          await scrollStory(g.p, p + d);
+          await g.p.waitForTimeout(700);
+          s = await dbg();
+          if (s.active.includes(expect)) return s;
+        }
+        return s;
+      };
+      const mAt = async (id, ch, q) => {
+        const s = await go(cP(id, ch, q), `${id}-${ch}`);
+        return { active: s.active[0] || null, q: s.dbg?.q ?? null, mech: s.dbg?.mech || null, ambient: s.dbg?.ambient ?? null, readout: s.readout, ch: s.ch, sw: s.sw, cw: s.cw };
+      };
+
+      // §32.1 mechanical scrub, in story order
+      out.mech.depth2lo = await mAt('depth', 2, 0.21);
+      out.mech.depth2hi = await mAt('depth', 2, 0.8375);
+      out.mech.depth3lo = await mAt('depth', 3, 0.15);
+      out.mech.depth3hi = await mAt('depth', 3, 0.8);
+      if (vp === 'd1440') {
+        await g.p.screenshot({ path: path.join(OUT, `${vp}-depth-3-lume-full.jpg`), type: 'jpeg', quality: 82 });
+        out.shots.push(`${vp}-depth-3-lume-full.jpg`);
+      }
+      out.mech.orbit3lo = await mAt('orbit', 3, 0.15);
+      out.mech.orbit3hi = await mAt('orbit', 3, 0.85);
+      out.mech.split3lo = await mAt('split', 3, 0.15);
+      out.mech.split3hi = await mAt('split', 3, 0.85);
+      out.mech.veil3lo = await mAt('veil', 3, 0.15);
+      out.mech.veil3hi = await mAt('veil', 3, 0.85);
+      out.hud.orbit2 = null;
+      out.ambient = out.mech.depth2lo.ambient;
+
+      // §32.3 exploded origin-3 + callout that stays attached
+      const exMid = await go(cP('origin', 3, 0.45), 'origin-3');
+      out.explode.mid = { active: exMid.active[0] || null, q: exMid.dbg?.q ?? null, mech: exMid.dbg?.mech || null };
+      out.explode.callout = await g.p.evaluate(() => {
+        const el = document.querySelector('#showcase-callouts .callout[data-callout="origin-3"]');
+        if (!el) return { exists: false };
+        const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
+        return {
+          exists: true, text: el.textContent.trim(), hidden: el.classList.contains('is-hidden'),
+          vis: cs.visibility, op: +(+cs.opacity).toFixed(2), w: Math.round(r.width), h: Math.round(r.height),
+          inVp: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
+        };
+      });
+      if (vp === 'd1440') {
+        await g.p.screenshot({ path: path.join(OUT, `${vp}-origin-3-exploded-full.jpg`), type: 'jpeg', quality: 82 });
+        out.shots.push(`${vp}-origin-3-exploded-full.jpg`);
+      }
+      const exEnd = await go(cP('origin', 3, 0.985), 'origin-3');
+      out.explode.end = { active: exEnd.active[0] || null, q: exEnd.dbg?.q ?? null, mech: exEnd.dbg?.mech || null, sw: exEnd.sw, cw: exEnd.cw };
+
+      // §32.5 finale lineup + CTA
+      await scrollStory(g.p, 0.975);
+      await g.p.waitForTimeout(900);
+      out.finale = await g.p.evaluate((labels) => {
+        const act = [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter);
+        const ch = document.querySelector('[data-chapter="finale"]');
+        const lab = [...document.querySelectorAll('[data-finale-lineup] li')].map((l) => l.textContent.trim());
+        const cmp = document.querySelector('[data-finale-compare]');
+        const stu = document.querySelector('[data-finale-studio]');
+        const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inVp: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 }; };
+        return {
+          active: act, h2: ch?.querySelector('.ch-h')?.textContent.trim() || '',
+          labels: lab, labelsOk: JSON.stringify(lab) === JSON.stringify(labels),
+          compare: { text: cmp?.textContent.trim() || '', rect: box(cmp) },
+          studio: { text: stu?.textContent.trim() || '', href: stu?.getAttribute('href') || '', rect: box(stu) },
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        };
+      }, FINALE_EXPECT);
+      await g.p.screenshot({ path: path.join(OUT, `${vp}-finale-collection-full.jpg`), type: 'jpeg', quality: 82 });
+      out.shots.push(`${vp}-finale-collection-full.jpg`);
+      await g.p.locator('[data-finale-compare]:visible').first().click();
+      await g.p.waitForTimeout(500);
+      out.finale.compareOpen = await g.p.evaluate(() => ({ hidden: document.getElementById('compare')?.hidden ?? null, cards: document.querySelectorAll('#compare [data-compare-card]').length }));
+      await g.p.keyboard.press('Escape');
+      await g.p.waitForTimeout(400);
+      out.finale.compareClosed = await g.p.evaluate(() => document.getElementById('compare')?.hidden ?? null);
+
+      // §32.4 Collection Index (scroll-spy on orbit-2) + HUD CH
+      const idxAt = await go(cP('orbit', 2, 0.5), 'orbit-2');
+      out.hud.orbit2 = { active: idxAt.active[0] || null, ch: idxAt.ch, readout: idxAt.readout, sw: idxAt.sw, cw: idxAt.cw };
+      await g.p.locator('[data-open-index]:visible').first().click();
+      await g.p.waitForTimeout(500);
+      out.index = await g.p.evaluate((exp) => {
+        const ov = document.querySelector('#index-overlay');
+        const items = [...ov.querySelectorAll('[data-index-item]')];
+        const ticks = [...ov.querySelectorAll('[data-index-tick]')];
+        return {
+          open: ov.hidden === false && ov.classList.contains('is-open'),
+          items: items.length,
+          ticks: ticks.length,
+          perItem: items.map((it) => it.querySelectorAll('[data-index-tick]').length),
+          activeTicks: ticks.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => `${b.dataset.model}-${b.dataset.ch}`),
+          current: items.filter((it) => it.classList.contains('is-current')).map((it) => it.dataset.indexItem),
+          ariaCurrent: ov.querySelectorAll('[data-model-jump][aria-current="true"]').length,
+          rows: items.map((it) => ({
+            id: it.dataset.indexItem,
+            name: it.querySelector('[data-model-jump]')?.textContent.trim(),
+            jump: it.querySelector('[data-model-jump]')?.dataset.modelJump,
+            price: it.querySelector('.index-price')?.textContent.trim(),
+            specs: it.querySelector('.index-specs')?.textContent.trim(),
+            studio: it.querySelector('[data-index-studio]')?.textContent.trim(),
+            compare: it.querySelector('[data-index-compare]')?.textContent.trim(),
+          })),
+          expected: exp,
+          sw: ov.scrollWidth, cw: ov.clientWidth,
+          docSw: document.documentElement.scrollWidth, docCw: document.documentElement.clientWidth,
+        };
+      }, INDEX_EXPECT);
+      await g.p.screenshot({ path: path.join(OUT, `${vp}-showcase-index-full.jpg`), type: 'jpeg', quality: 82 });
+      out.shots.push(`${vp}-showcase-index-full.jpg`);
+      await g.p.keyboard.press('Escape');
+      await g.p.waitForTimeout(450);
+      out.index.afterEsc = await g.p.evaluate(() => ({ hidden: document.querySelector('#index-overlay').hidden, open: document.documentElement.classList.contains('index-open') }));
+      // tick jump: split-3
+      await g.p.locator('[data-open-index]:visible').first().click();
+      await g.p.waitForTimeout(450);
+      await g.p.locator('[data-index-tick][data-model="split"][data-ch="3"]').click();
+      await g.p.waitForTimeout(1200);
+      const tj = await dbg();
+      out.index.tickJump = { active: tj.active[0] || null, hud: tj.ch };
+      // Compare from index (one modal at a time), then close
+      await g.p.locator('[data-open-index]:visible').first().click();
+      await g.p.waitForTimeout(450);
+      await g.p.locator('[data-index-compare="split"]').click();
+      await g.p.waitForTimeout(550);
+      out.index.compare = await g.p.evaluate(() => ({
+        cmpOpen: document.getElementById('compare')?.hidden === false,
+        indexHidden: document.querySelector('#index-overlay').hidden,
+        picked: [...document.querySelectorAll('#compare [data-compare-pick][aria-pressed="true"]')].map((b) => b.dataset.comparePick),
+      }));
+      await g.p.keyboard.press('Escape');
+      await g.p.waitForTimeout(450);
+      // Open in Studio from index
+      await g.p.locator('[data-open-index]:visible').first().click();
+      await g.p.waitForTimeout(450);
+      await g.p.locator('[data-index-studio="orbit"]').click();
+      await g.p.waitForFunction(() => document.documentElement.dataset.route === 'studio', null, { timeout: 5000 }).catch(() => {});
+      await g.p.waitForTimeout(600);
+      out.index.studio = await g.p.evaluate(() => ({
+        route: document.documentElement.dataset.route || null,
+        tab: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null,
+        indexHidden: document.querySelector('#index-overlay').hidden,
+      }));
+      await g.c.close();
+
+      // §32.6 per-model meta + og card
+      const mp = await openPage('/?model=orbit');
+      await mp.p.waitForTimeout(500);
+      out.meta.orbit = await mp.p.evaluate(async () => {
+        const q = (s) => document.querySelector(s)?.getAttribute('content') || '';
+        const img = new Image(); img.src = '/og-orbit.jpg'; await img.decode().catch(() => {});
+        return {
+          title: document.title, desc: q('meta[name="description"]'),
+          ogTitle: q('meta[property="og:title"]'), ogDesc: q('meta[property="og:description"]'),
+          ogImage: q('meta[property="og:image"]'), twImage: q('meta[name="twitter:image"]'),
+          imgW: img.naturalWidth, imgH: img.naturalHeight,
+        };
+      });
+      await mp.c.close();
+      const dp = await openPage('/');
+      await dp.p.waitForTimeout(400);
+      out.meta.def = await dp.p.evaluate(async () => {
+        const q = (s) => document.querySelector(s)?.getAttribute('content') || '';
+        const img = new Image(); img.src = '/og.jpg'; await img.decode().catch(() => {});
+        return { title: document.title, desc: q('meta[name="description"]'), ogImage: q('meta[property="og:image"]'), imgW: img.naturalWidth, imgH: img.naturalHeight };
+      });
+      await dp.c.close();
+
+      // §32.0 reduced motion: representative pose, no explode, ambient off, callout + index still work
+      const rd = await openPage('/', { reduced: true });
+      const rAt = async (p, expect) => {
+        let s = null;
+        for (const d of [0, 0, 0.002]) {
+          await scrollStory(rd.p, p + d);
+          await rd.p.waitForTimeout(750);
+          s = await rd.p.evaluate(() => {
+            const st = window.__meridianStats ? window.__meridianStats() : {};
+            const el = document.querySelector('#showcase-callouts .callout[data-callout="origin-3"]');
+            return {
+              dbg: st.dbg || null,
+              active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
+              mq: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              callout: el ? { hidden: el.classList.contains('is-hidden'), op: +(+getComputedStyle(el).opacity).toFixed(2), w: Math.round(el.getBoundingClientRect().width), text: el.textContent.trim() } : null,
+            };
+          });
+          if (s.active.includes(expect)) return s;
+        }
+        return s;
+      };
+      const ro = await rAt(cP('origin', 3, 0.45), 'origin-3');
+      const r2lo = await rAt(cP('depth', 2, 0.2), 'depth-2');
+      const r2hi = await rAt(cP('depth', 2, 0.8), 'depth-2');
+      const r3 = await rAt(cP('depth', 3, 0.8), 'depth-3');
+      out.reduced = {
+        mq: ro.mq,
+        origin3: { active: ro.active[0] || null, mech: ro.dbg?.mech || null, ambient: ro.dbg?.ambient ?? null, callout: ro.callout },
+        depth2lo: { active: r2lo.active[0] || null, mech: r2lo.dbg?.mech || null },
+        depth2hi: { active: r2hi.active[0] || null, mech: r2hi.dbg?.mech || null },
+        depth3: { active: r3.active[0] || null, mech: r3.dbg?.mech || null },
+      };
+      await rd.c.close();
+
+      emit({ vp, id: 'g20-vitrine', section: 'gate', gate: 20, ...out });
+      console.log(vp, 'g20-vitrine', JSON.stringify({
+        shots: out.shots.length,
+        depth2: [out.mech.depth2lo.mech?.bezelClicks, out.mech.depth2hi.mech?.bezelClicks, out.mech.depth2hi.readout],
+        explode: [out.explode.mid.mech?.explode, out.explode.end.mech?.explode],
+        callout: out.explode.callout?.text,
+        index: [out.index.items, out.index.ticks, out.index.activeTicks],
+        finale: [out.finale.labelsOk, out.finale.compare?.text, out.finale.studio?.href],
+        meta: [out.meta.orbit?.ogImage, out.meta.def?.ogImage],
+        reduced: [out.reduced.depth2lo.mech?.bezelClicks, out.reduced.depth2hi.mech?.bezelClicks, out.reduced.origin3.mech?.explode, out.reduced.origin3.ambient],
+      }));
     }
   }
 

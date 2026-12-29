@@ -62,6 +62,39 @@ html.js .chapter[data-layout='center'] .ch-text,
 html.js .chapter[data-layout='bottom'] .ch-text { max-width: 44ch; }
 html.js .chapter--finale .ch-text { align-items: center; text-align: center; max-width: 100%; }
 html.js .chapter--finale .sub { text-align: center; }
+/* §32.5 finale lineup labels + CTA */
+.finale-lineup {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin: clamp(8px, 1.6vh, 16px) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--fg-dim);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.finale-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: clamp(8px, 1.6vh, 16px); }
+.finale-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.finale-btn--solid { background: var(--accent); color: var(--field); }
+.finale-btn:hover { border-color: var(--fg); color: var(--fg); }
+.finale-btn--solid:hover { background: var(--fg); color: var(--field); }
 
 /* ghost numerals sit behind the copy */
 html.js .chapter .ch-num {
@@ -95,6 +128,7 @@ html.js .chapter .ch-num {
 .hud .hud-count { color: var(--fg-dim); }
 .hud .hud-readout { color: var(--accent-text); }
 .hud .hud-readout:empty { display: none; }
+.hud .hud-ch { color: var(--fg-dim); }
 
 /* Rail — right side desktop, bottom bar mobile */
 .rail {

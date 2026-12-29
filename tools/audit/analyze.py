@@ -817,6 +817,159 @@ def main():
                 if r.get('vp') == 'd1440':
                     z = r.get('zoom200') or {}
                     need(z.get('sw', 0) <= z.get('cw', 1) + 1, f"200% zoom horizontal overflow {z}")
+            elif g == 20:
+                # §32 vitrine: mechanical scrub, exploded, Collection Index, finale, meta, reduced
+                mech = r.get('mech') or {}
+                d2l, d2h = mech.get('depth2lo') or {}, mech.get('depth2hi') or {}
+                need(d2l.get('active') == 'depth-2' and d2h.get('active') == 'depth-2',
+                     f"depth-2 active {d2l.get('active')}/{d2h.get('active')}")
+                ml, mh = d2l.get('mech') or {}, d2h.get('mech') or {}
+                cl, chh = ml.get('bezelClicks'), mh.get('bezelClicks')
+                need(isinstance(cl, int) and isinstance(chh, int) and 0 <= cl < chh <= 60,
+                     f"Depth bezel clicks {cl}→{chh}")
+                ro = d2h.get('readout') or ''
+                mm = re.fullmatch(r'BEZEL (\d{3})°', ro)
+                need(mm is not None, f"BEZEL readout {ro!r}")
+                if mm:
+                    need(abs(int(mm.group(1)) - chh * 2) <= 2, f"BEZEL readout {ro!r} != clicks {chh}×2°")
+                need(d2h.get('ch') == 'CH 02 / 04', f"HUD chapter {d2h.get('ch')!r}")
+                need(d2h.get('sw', 1) <= d2h.get('cw', 0) + 1, f"showcase overflow {d2h.get('sw')}>{d2h.get('cw')}")
+                d3l, d3h = mech.get('depth3lo') or {}, mech.get('depth3hi') or {}
+                need(d3l.get('active') == 'depth-3' and d3h.get('active') == 'depth-3',
+                     f"depth-3 active {d3l.get('active')}/{d3h.get('active')}")
+                m3l, m3h = d3l.get('mech') or {}, d3h.get('mech') or {}
+                need((m3l.get('lume') or 0) < (m3h.get('lume') or 0), f"Depth lume {m3l.get('lume')}→{m3h.get('lume')}")
+                need((m3h.get('dark') or 0) > (m3l.get('dark') or 0), f"Depth dark {m3l.get('dark')}→{m3h.get('dark')}")
+                o3l, o3h = mech.get('orbit3lo') or {}, mech.get('orbit3hi') or {}
+                need(o3l.get('active') == 'orbit-3' and o3h.get('active') == 'orbit-3',
+                     f"orbit-3 active {o3l.get('active')}/{o3h.get('active')}")
+                mol, moh = o3l.get('mech') or {}, o3h.get('mech') or {}
+                ct = moh.get('camTurns') or 0
+                need(ct > (mol.get('camTurns') or 0), f"Orbit cam {mol.get('camTurns')}→{ct}")
+                need(abs(ct * 59 - round(ct * 59)) < 1e-6, f"Orbit cam {ct} not a 59-tooth step")
+                need((moh.get('moonT') or 0) > (mol.get('moonT') or 0), f"Orbit moon {mol.get('moonT')}→{moh.get('moonT')}")
+                s3l, s3h = mech.get('split3lo') or {}, mech.get('split3hi') or {}
+                need(s3l.get('active') == 'split-3' and s3h.get('active') == 'split-3',
+                     f"split-3 active {s3l.get('active')}/{s3h.get('active')}")
+                msl, msh = s3l.get('mech') or {}, s3h.get('mech') or {}
+                need((msh.get('chrono') or 0) > (msl.get('chrono') or 0), f"Split chrono {msl.get('chrono')}→{msh.get('chrono')}")
+                need((msh.get('chrono') or 0) <= 30, f"Split chrono {msh.get('chrono')} past 30 min")
+                v3l, v3h = mech.get('veil3lo') or {}, mech.get('veil3hi') or {}
+                need(v3l.get('active') == 'veil-3' and v3h.get('active') == 'veil-3',
+                     f"veil-3 active {v3l.get('active')}/{v3h.get('active')}")
+                mvl, mvh = v3l.get('mech') or {}, v3h.get('mech') or {}
+                need((mvh.get('skeleton') or 0) > (mvl.get('skeleton') or 0), f"Veil skeleton {mvl.get('skeleton')}→{mvh.get('skeleton')}")
+                need((mvh.get('balanceAmp') or 0) > (mvl.get('balanceAmp') or 0), f"Veil balance {mvl.get('balanceAmp')}→{mvh.get('balanceAmp')}")
+                if r.get('vp') == 'd1440':
+                    need(r.get('ambient') is True, f"desktop ambient flag {r.get('ambient')!r}")
+                # §32.3 exploded origin-3 + callout
+                ex = r.get('explode') or {}
+                em, ee = ex.get('mid') or {}, ex.get('end') or {}
+                need(em.get('active') == 'origin-3' and ee.get('active') == 'origin-3',
+                     f"origin-3 active {em.get('active')}/{ee.get('active')}")
+                exm, exe = (em.get('mech') or {}).get('explode'), (ee.get('mech') or {}).get('explode')
+                need(isinstance(exm, (int, float)) and 0.05 < exm <= 1, f"origin-3 explode mid {exm}")
+                need(exe == 0, f"origin-3 explode not re-assembled at end: {exe}")
+                co = ex.get('callout') or {}
+                need(co.get('exists') is True and co.get('hidden') is False, f"origin-3 callout {co}")
+                need('CAL. M-01' in (co.get('text') or '') and '21,600 VPH' in (co.get('text') or ''),
+                     f"origin-3 callout text {co.get('text')!r}")
+                need(co.get('op', 0) > 0.5 and co.get('w', 0) > 0, f"origin-3 callout not visible {co}")
+                need(co.get('inVp') is True, "origin-3 callout outside the viewport")
+                need(ee.get('sw', 1) <= ee.get('cw', 0) + 1, f"exploded overflow {ee.get('sw')}>{ee.get('cw')}")
+                # §32.5 finale lineup + CTA
+                fi = r.get('finale') or {}
+                need('finale' in (fi.get('active') or []), f"finale not active: {fi.get('active')}")
+                need(fi.get('h2') == 'One house. Five ways to keep time.', f"finale h2 {fi.get('h2')!r}")
+                need(fi.get('labelsOk') is True and len(fi.get('labels') or []) == 5,
+                     f"finale lineup {fi.get('labels')}")
+                for lab in fi.get('labels') or []:
+                    need(lab.startswith(tuple(f"{i:02d} " for i in range(1, 6))) and ' — from $' in lab,
+                         f"finale label shape {lab!r}")
+                cmp_ = fi.get('compare') or {}
+                need(cmp_.get('text') == 'Compare the collection', f"finale compare text {cmp_.get('text')!r}")
+                need((cmp_.get('rect') or {}).get('h', 0) >= 44, f"finale compare tap {cmp_.get('rect')}")
+                need((cmp_.get('rect') or {}).get('inVp') is True, "finale compare outside the viewport")
+                stu = fi.get('studio') or {}
+                need(stu.get('text') == 'Make it yours' and stu.get('href') == '/studio',
+                     f"finale studio CTA {stu.get('text')!r} {stu.get('href')!r}")
+                need((stu.get('rect') or {}).get('h', 0) >= 44, f"finale studio tap {stu.get('rect')}")
+                need((stu.get('rect') or {}).get('inVp') is True, "finale studio CTA outside the viewport")
+                need(fi.get('sw', 1) <= fi.get('cw', 0) + 1, f"finale overflow {fi.get('sw')}>{fi.get('cw')}")
+                need((fi.get('compareOpen') or {}).get('hidden') is False, f"finale Compare did not open {fi.get('compareOpen')}")
+                need(fi.get('compareClosed') is True, f"finale Compare did not close on Esc {fi.get('compareClosed')}")
+                # §32.4 Collection Index + HUD CH
+                hud2 = (r.get('hud') or {}).get('orbit2') or {}
+                need(hud2.get('active') == 'orbit-2' and hud2.get('ch') == 'CH 02 / 04',
+                     f"HUD chapter at orbit-2 {hud2.get('ch')!r}")
+                ix = r.get('index') or {}
+                need(ix.get('open') is True, "index overlay did not open")
+                need(ix.get('items') == 5 and ix.get('ticks') == 20, f"index items/ticks {ix.get('items')}/{ix.get('ticks')}")
+                need(ix.get('perItem') == [4, 4, 4, 4, 4], f"index ticks per model {ix.get('perItem')}")
+                need(ix.get('activeTicks') == ['orbit-2'], f"index active tick {ix.get('activeTicks')}")
+                need(ix.get('current') == ['orbit'] and ix.get('ariaCurrent') == 1,
+                     f"index current {ix.get('current')} aria-current {ix.get('ariaCurrent')}")
+                rows, exp = ix.get('rows') or [], ix.get('expected') or []
+                need(len(rows) == 5 and len(exp) == 5, f"index rows {len(rows)} expected {len(exp)}")
+                for i, (rw, ex_) in enumerate(zip(rows, exp)):
+                    need(rw.get('id') == ex_.get('id') and rw.get('jump') == str(i),
+                         f"index row {i} id/jump {rw.get('id')}/{rw.get('jump')}")
+                    need(rw.get('name') == ex_.get('name'), f"index row {rw.get('id')} name {rw.get('name')!r}")
+                    need(rw.get('price') == ex_.get('price'), f"index row {rw.get('id')} price {rw.get('price')!r} != {ex_.get('price')!r}")
+                    need(rw.get('specs') == ex_.get('specs'), f"index row {rw.get('id')} specs {rw.get('specs')!r}")
+                    need(rw.get('studio') == 'Open in Studio' and rw.get('compare') == 'Compare',
+                         f"index row {rw.get('id')} CTAs {rw.get('studio')!r}/{rw.get('compare')!r}")
+                need(ix.get('sw', 1) <= ix.get('cw', 0) + 1, f"index overflow {ix.get('sw')}>{ix.get('cw')}")
+                need(ix.get('docSw', 1) <= ix.get('docCw', 0) + 1, f"index doc overflow {ix.get('docSw')}>{ix.get('docCw')}")
+                ae = ix.get('afterEsc') or {}
+                need(ae.get('hidden') is True and ae.get('open') is False, f"index Esc {ae}")
+                tj = ix.get('tickJump') or {}
+                need(tj.get('active') == 'split-3' and tj.get('hud') == 'CH 03 / 04', f"index tick jump {tj}")
+                ic = ix.get('compare') or {}
+                need(ic.get('cmpOpen') is True and ic.get('indexHidden') is True, f"index Compare {ic}")
+                need('split' in (ic.get('picked') or []), f"index Compare picked {ic.get('picked')}")
+                ist = ix.get('studio') or {}
+                need(ist.get('route') == 'studio' and ist.get('tab') == 'orbit' and ist.get('indexHidden') is True,
+                     f"index Open in Studio {ist}")
+                # §32.6 per-model meta + og card
+                mt = r.get('meta') or {}
+                mo, md = mt.get('orbit') or {}, mt.get('def') or {}
+                need('Orbit' in (mo.get('title') or '') and 'Orbit' in (mo.get('ogTitle') or ''),
+                     f"orbit title {mo.get('title')!r} / {mo.get('ogTitle')!r}")
+                need('Orbit' in (mo.get('desc') or '') and (mo.get('ogDesc') or '') == (mo.get('desc') or ''),
+                     "orbit description not model-specific")
+                need((mo.get('ogImage') or '').endswith('/og-orbit.jpg') and (mo.get('twImage') or '') == (mo.get('ogImage') or ''),
+                     f"orbit og:image {mo.get('ogImage')!r} tw {mo.get('twImage')!r}")
+                need(mo.get('imgW') == 1200 and mo.get('imgH') == 630, f"og-orbit.jpg {mo.get('imgW')}x{mo.get('imgH')}")
+                need('Orbit' not in (md.get('title') or ''), f"default title still model-specific {md.get('title')!r}")
+                need((md.get('ogImage') or '').endswith('/og.jpg'), f"default og:image {md.get('ogImage')!r}")
+                need(md.get('imgW') == 1200 and md.get('imgH') == 630, f"og.jpg {md.get('imgW')}x{md.get('imgH')}")
+                need(md.get('title') != mo.get('title'), "default title equals orbit title")
+                # §32.0 reduced motion
+                rd = r.get('reduced') or {}
+                need(rd.get('mq') is True, "reduced context not detected")
+                ro3 = rd.get('origin3') or {}
+                need(ro3.get('active') == 'origin-3', f"reduced origin-3 active {ro3.get('active')}")
+                need((ro3.get('mech') or {}).get('explode') == 0, f"reduced explode {(ro3.get('mech') or {}).get('explode')}")
+                need(ro3.get('ambient') is False, f"reduced ambient {ro3.get('ambient')!r}")
+                rc = ro3.get('callout') or {}
+                need(rc.get('hidden') is False and rc.get('w', 0) > 0 and rc.get('op', 0) > 0.5,
+                     f"reduced origin-3 callout {rc}")
+                r2l, r2h = rd.get('depth2lo') or {}, rd.get('depth2hi') or {}
+                bl, bh = (r2l.get('mech') or {}).get('bezelClicks'), (r2h.get('mech') or {}).get('bezelClicks')
+                need(r2l.get('active') == 'depth-2' and r2h.get('active') == 'depth-2' and bl == bh == 30,
+                     f"reduced bezel not static {bl}/{bh}")
+                r3_ = rd.get('depth3') or {}
+                need(r3_.get('active') == 'depth-3' and (r3_.get('mech') or {}).get('q') == 1,
+                     f"reduced depth-3 pose {r3_.get('active')} {(r3_.get('mech') or {}).get('q')}")
+                shots = set(r.get('shots') or [])
+                if r.get('vp') == 'd1440':
+                    for sh in ('d1440-origin-3-exploded-full.jpg', 'd1440-depth-3-lume-full.jpg',
+                               'd1440-finale-collection-full.jpg', 'd1440-showcase-index-full.jpg'):
+                        need(sh in shots, f"g20 screenshot missing: {sh}")
+                else:
+                    for sh in ('p375-finale-collection-full.jpg', 'p375-showcase-index-full.jpg'):
+                        need(sh in shots, f"g20 screenshot missing: {sh}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

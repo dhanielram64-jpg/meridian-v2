@@ -24,6 +24,8 @@ import { initA11y } from './ui/a11y.js';
 import { detectTier } from './core/quality.js';
 import { subscribe, trayCount } from './ui/store.js';
 import { parseShowcaseQuery } from './core/horology.js';
+import { setSelected } from './core/session.js';
+import { STUDIO, defaultVariant, money, priceOf } from './config/models.js';
 
 const html = document.documentElement;
 // §31: one quality tier for the session, chosen once before the stage boots.
@@ -40,7 +42,16 @@ const story = createShowcaseStory({
     if (p > 0.95) glRef?.prefetch?.('wrist'); // lazy coda world, one model-view ahead (V2.19)
   },
 });
-const overlay = initIndexOverlay({ onJumpModel: (i) => story.scrollToModel(i) });
+const overlay = initIndexOverlay({
+  onJumpModel: (i) => story.scrollToModel(i),
+  onJumpChapter: (id, ch) => story.scrollToChapter(id, ch),
+  onOpenStudio: (id) => { setSelected(id); router.navigate('/studio'); },
+  onCompare: (id) => {
+    setSelected(id);
+    overlay.close({ restore: false });
+    compare?.open(document.querySelector('[data-open-index]'));
+  },
+});
 const router = createRouter({ scroll });
 
 // V2.17/V2.18: studio controller + order drawer (tray in localStorage, no network).
@@ -77,6 +88,12 @@ const syncTray = () => {
   for (const el of document.querySelectorAll('[data-tray-count]')) el.textContent = String(n);
 };
 syncTray();
+// §32.5 finale labels: names and "from" prices straight from config, never re-typed.
+const lineup = document.querySelector('[data-finale-lineup]');
+if (lineup) {
+  lineup.innerHTML = STUDIO.map((m) =>
+    `<li class="finale-label">${m.num} ${m.name} — from ${money(priceOf(m, defaultVariant(m)))}</li>`).join('');
+}
 subscribe((what) => { if (what === 'tray') syncTray(); });
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-open-tray]');
@@ -84,7 +101,10 @@ document.addEventListener('click', (e) => {
     e.preventDefault();
     const fromOverlay = !!b.closest('.index-overlay');
     drawer.open(fromOverlay ? document.querySelector('[data-open-index]') : b);
+    return;
   }
+  const fc = e.target.closest?.('[data-finale-compare]');
+  if (fc) compare?.open(fc);
 });
 
 // Coda (V2.19): swaps the stage between Showcase and the wrist world behind a paper fade.

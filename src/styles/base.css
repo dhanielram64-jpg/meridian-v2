@@ -382,20 +382,54 @@ html.is-scrolled .site-head::after { opacity: 1; }
 .index-models { display: flex; flex-direction: column; gap: 10px; }
 .index-models[hidden] { display: none; }
 .index-models .kicker { color: var(--fg-dim); margin: 0; }
-.index-model-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.index-model-list button {
+.index-model-list { display: flex; flex-direction: column; }
+.index-item { display: grid; gap: 6px; padding: 10px 0 14px; border-top: 1px solid var(--line); }
+.index-item:last-child { border-bottom: 1px solid var(--line); }
+.index-item-head { display: flex; align-items: center; gap: 12px; }
+.index-num { color: var(--fg-dim); font-size: 0.66rem; letter-spacing: 0.12em; }
+.index-name {
   min-height: 44px;
-  padding: 0 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 5vw, 2.5rem);
+  line-height: 1;
+  color: var(--fg);
+}
+.index-name:hover { color: var(--accent-text); }
+.index-price { margin-left: auto; color: var(--fg-dim); font-size: 0.64rem; letter-spacing: 0.08em; text-transform: uppercase; }
+.index-tag { margin: 0; font-family: var(--font-display); font-size: 1.02rem; line-height: 1.2; }
+.index-specs { margin: 0; color: var(--fg-dim); font-size: 0.62rem; letter-spacing: 0.06em; }
+.index-item-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.index-ticks { display: inline-flex; gap: 4px; }
+.index-tick {
+  min-width: 44px;
+  height: 44px;
   border: 1px solid var(--line);
   background: transparent;
-  color: var(--fg);
+  color: var(--fg-dim);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+}
+.index-tick.is-active { border-color: var(--accent); color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.index-cta { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.index-act {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  text-align: left;
 }
-.index-model-list button:hover { border-color: var(--accent); color: var(--accent-text); }
+.index-act--ghost { border-color: var(--line); color: var(--fg); }
+.index-act:hover, .index-act--ghost:hover { border-color: var(--fg); color: var(--fg); }
+.index-item.is-current .index-name { color: var(--accent-text); }
 .index-tray { align-self: flex-start; }
 
 /* ---------- page layer + route views ---------- */

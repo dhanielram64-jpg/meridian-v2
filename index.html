@@ -253,13 +253,7 @@
       </nav>
       <div class="index-models" data-overlay-models hidden>
         <p class="mono kicker">The five</p>
-        <div class="index-model-list">
-          <button type="button" data-model-jump="0">01 Origin</button>
-          <button type="button" data-model-jump="1">02 Depth</button>
-          <button type="button" data-model-jump="2">03 Orbit</button>
-          <button type="button" data-model-jump="3">04 Split</button>
-          <button type="button" data-model-jump="4">05 Veil</button>
-        </div>
+        <div class="index-model-list" data-index-list></div>
       </div>
       <button class="tray-btn index-tray" type="button" data-open-tray>Tray (<span data-tray-count>0</span>)</button>
     </div>
@@ -458,6 +452,11 @@
                   <h2 class="ch-h">One house. Five ways to keep time.</h2>
                   <p class="sub">Every MERIDIAN is mechanical, serviceable, and built to be worn for fifty years. No battery. No app. No notifications.</p>
                   <p class="cue mono">On the wrist ↓</p>
+                  <ul class="finale-lineup mono" data-finale-lineup aria-label="The collection"></ul>
+                  <div class="finale-cta">
+                    <button type="button" class="finale-btn" data-finale-compare>Compare the collection</button>
+                    <a class="finale-btn finale-btn--solid" href="/studio" data-finale-studio>Make it yours</a>
+                  </div>
                 </div>
               </article>
             </div>
@@ -543,6 +542,7 @@
           <p class="mono hud-count"><span data-hud-num>01</span> / 05</p>
           <p class="mono hud-name" data-hud-name>ORIGIN</p>
           <p class="mono hud-readout" data-hud-readout></p>
+          <p class="mono hud-ch" data-hud-ch>CH 01 / 04</p>
         </aside>
         <nav class="rail is-hidden" aria-label="Models">
           <button type="button" data-model-go="0" aria-label="Go to 01 Origin">01</button>
