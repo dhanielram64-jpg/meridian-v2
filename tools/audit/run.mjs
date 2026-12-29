@@ -1936,7 +1936,8 @@ for (const [w, h, vp] of VPS) {
       out.compare.btn = box ? { w: Math.round(box.width), h: Math.round(box.height) } : null;
       out.compare.haspopup = await btn.getAttribute('aria-haspopup');
       await btn.click();
-      await g.p.waitForTimeout(450);
+      await g.p.waitForFunction(() => !!document.activeElement?.closest('.modal-box'), null, { timeout: 2500 }).catch(() => {});
+      await g.p.waitForTimeout(250);
       out.compare.open = await g.p.evaluate(() => {
         const d = document.querySelector('#compare');
         const cs = d ? getComputedStyle(d) : null;
@@ -2239,7 +2240,9 @@ for (const [w, h, vp] of VPS) {
             s = await dbg();
             const q = s.dbg?.q;
             const qok = qExp == null || (typeof q === 'number' && Math.abs(q - qExp) < 0.06);
-            if (s.active.includes(expect) && qok) return s;
+            // active[0] is the first chapter in DOM order: during a transition the outgoing
+            // neighbour is still is-active ahead of the incoming one, so wait for it to lead.
+            if (s.active[0] === expect && qok) return s;
           }
         }
         return s;
@@ -2281,10 +2284,10 @@ for (const [w, h, vp] of VPS) {
         };
       });
       out.explode.callout = { exists: false };
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 20; i++) {
         out.explode.callout = await calloutRead();
         if (out.explode.callout.op > 0.5) break;
-        await g.p.waitForTimeout(200);
+        await g.p.waitForTimeout(250);
       }
       if (vp === 'd1440') {
         await g.p.screenshot({ path: path.join(OUT, `${vp}-origin-3-exploded-full.jpg`), type: 'jpeg', quality: 82 });
@@ -2418,20 +2421,22 @@ for (const [w, h, vp] of VPS) {
       const rd = await openPage('/', { reduced: true });
       const rAt = async (p, expect) => {
         let s = null;
-        for (const d of [0, 0, 0.002]) {
+        for (const d of [0, 0, 0.004, -0.004, 0.01, -0.01]) {
           await scrollStory(rd.p, p + d);
-          await rd.p.waitForTimeout(750);
-          s = await rd.p.evaluate(() => {
-            const st = window.__meridianStats ? window.__meridianStats() : {};
-            const el = document.querySelector('#showcase-callouts .callout[data-callout="origin-3"]');
-            return {
-              dbg: st.dbg || null,
-              active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
-              mq: matchMedia('(prefers-reduced-motion: reduce)').matches,
-              callout: el ? { hidden: el.classList.contains('is-hidden'), op: +(+getComputedStyle(el).opacity).toFixed(2), w: Math.round(el.getBoundingClientRect().width), text: el.textContent.trim() } : null,
-            };
-          });
-          if (s.active.includes(expect)) return s;
+          for (let i = 0; i < 4; i++) {
+            await rd.p.waitForTimeout(i === 0 ? 600 : 350);
+            s = await rd.p.evaluate(() => {
+              const st = window.__meridianStats ? window.__meridianStats() : {};
+              const el = document.querySelector('#showcase-callouts .callout[data-callout="origin-3"]');
+              return {
+                dbg: st.dbg || null,
+                active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
+                mq: matchMedia('(prefers-reduced-motion: reduce)').matches,
+                callout: el ? { hidden: el.classList.contains('is-hidden'), op: +(+getComputedStyle(el).opacity).toFixed(2), w: Math.round(el.getBoundingClientRect().width), text: el.textContent.trim() } : null,
+              };
+            });
+            if (s.active[0] === expect) return s;
+          }
         }
         return s;
       };
