@@ -991,6 +991,7 @@ def main():
                     'split': ('explode-columnwheel', 'explode-pushers'),
                     'veil': ('explode-skeleton', 'explode-balance', 'explode-escapement'),
                 }
+                texcap = {'origin': 10, 'depth': 13, 'orbit': 13, 'split': 12, 'veil': 11}
                 need(set(mods) == set(cal), f"{tag}: models {sorted(mods)}")
                 sigs, sils = [], []
                 for mid in cal:
@@ -1048,6 +1049,20 @@ def main():
                          f"{tag} {mid}: balanceAmp ignores reserve {a0.get('balanceAmp')}/{a1.get('balanceAmp')}")
                     px = mm.get('px') or {}
                     need(px.get('changed', 0) >= 40 or px.get('mean', 0) > 1.5, f"{tag} {mid}: centre pixels unchanged on explode {px}")
+                    # §7b surface imperfection & grounding
+                    fin = dw.get('finish') or {}
+                    for k in ('smudge', 'edgeWear', 'scratches', 'grounding'):
+                        need(fin.get(k) is True, f"{tag} {mid}: finish.{k} {fin.get(k)}")
+                    need(dw.get('textures', 99) <= texcap[mid], f"{tag} {mid}: textures {dw.get('textures')} over cap {texcap[mid]}")
+                    sm = mm.get('smudge') or {}
+                    need(0.3 <= (sm.get('mean') or 0) <= 4, f"{tag} {mid}: crystal haze mean abs diff {sm.get('mean')} (want 0.3-4)")
+                    gr = mm.get('ground') or {}
+                    if gr or vp == 'd1440' or mid == 'origin':
+                        need(gr.get('mean', 0) >= 0.15, f"{tag} {mid}: contact shadow not measured {gr}")
+                        need(0 < (gr.get('op') or 0) <= 0.28, f"{tag} {mid}: contact shadow opacity {gr.get('op')}")
+                    if vp == 'd1440':
+                        gg = mm.get('grain') or {}
+                        need(6 <= (gg.get('std') or 0) <= 90, f"{tag} {mid}: caseback macro flat {gg}")
                     sil = (mm.get('dial') or {}).get('sil') or {}
                     cells = sil.get('cells') or []
                     need(len(cells) == 64 and max(cells) - min(cells) >= 6, f"{tag} {mid}: silhouette map {sil}")
@@ -1066,6 +1081,12 @@ def main():
                     want = ['p375-horo-origin-dial.jpg', 'p375-horo-veil-back.jpg', 'p375-orbit-3-exploded-full.jpg']
                 for sh in want:
                     need(sh in shots, f"g20b screenshot missing: {sh}")
+                if vp == 'd1440':
+                    for sh in ('d1440-grounding-origin.jpg', 'd1440-grounding-finale.jpg'):
+                        need(sh in shots, f"g20b screenshot missing: {sh}")
+                    gfin = r.get('groundFinale') or {}
+                    need(gfin.get('mean', 0) >= 0.15, f"g20b finale contact shadow not measured {gfin}")
+                    need(0 < (gfin.get('op') or 0) <= 0.28, f"g20b finale shadow opacity {gfin.get('op')}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

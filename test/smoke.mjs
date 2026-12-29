@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createWatch } from '../src/gl/watch.js';
-import { createMaterials } from '../src/gl/materials.js';
+import { createMaterials, setSmudge } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
 import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderDepth, leaderCross } from '../src/ui/callouts.js';
@@ -421,3 +421,42 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   console.log('horology §31b ok');
 }
 
+// --- §7b surface imperfection & grounding: one source of truth, budgets kept ---
+{
+  const F = await import('../src/gl/finish.js');
+  let n = 0, on = 0, maxA = 0;
+  const N = 120;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const a = F.smudgeAlpha(7, (x + 0.5) / N, (y + 0.5) / N);
+    assert.equal(a, F.smudgeAlpha(7, (x + 0.5) / N, (y + 0.5) / N), 'smudge must be deterministic');
+    n++;
+    if (a > 0.05) on++;
+    if (a > maxA) maxA = a;
+  }
+  assert.ok(maxA <= 0.35 + 1e-9, `smudge alpha ${maxA.toFixed(3)} over 0.35`);
+  assert.ok(on / n <= 0.15, `smudge covers ${((on / n) * 100).toFixed(1)}% of the crystal`);
+  assert.ok(on / n > 0.02, 'smudge patch must be visible');
+  assert.ok(F.scratchCount() >= 1 && F.scratchCount() <= 40, `scratch count ${F.scratchCount()}`);
+  // grounding: ≤0.28 at rest, faded to ≤0.05 once the stack lifts, monotone in between
+  assert.ok(F.groundShadowOpacity(0) <= 0.28 && F.groundShadowOpacity(0) >= 0.2);
+  assert.ok(F.groundShadowOpacity(0.15) <= 0.28 && F.groundShadowOpacity(0.5) <= 0.05 && F.groundShadowOpacity(1) <= 0.05);
+  let pg = 1;
+  for (let e = 0; e <= 1.0001; e += 0.05) {
+    const o = F.groundShadowOpacity(e);
+    assert.ok(o <= pg + 1e-9, `grounding must fade monotonically (e=${e.toFixed(2)})`);
+    pg = o;
+  }
+  // the crystal keeps AR and gains exactly one texture; the material bag still has 20 keys
+  const rm2 = createMaterials({ capabilities: { getMaxAnisotropy: () => 8 } });
+  assert.equal(Object.keys(rm2.mats).length, 20);
+  assert.ok(rm2.mats.sapphire.map && rm2.textures.filter((t) => t === rm2.mats.sapphire.map).length === 1, 'smudge map in texture set');
+  assert.ok(rm2.mats.sapphire.iridescence > 0 && rm2.mats.steelBrushed.roughnessMap, 'AR + brushed roughness intact');
+  setSmudge(false);
+  assert.equal(rm2.mats.sapphire.map, null, 'debug toggle must drop the haze');
+  setSmudge(true);
+  assert.ok(rm2.mats.sapphire.map, 'debug toggle must restore the haze');
+  const fw = createOrigin(rm2.mats).stats().finish;
+  assert.equal(fw.smudge && fw.edgeWear && fw.scratches && fw.grounding, true, `watch.finish flags ${JSON.stringify(fw)}`);
+  rm2.dispose();
+  console.log('finish §7b ok');
+}

@@ -2493,6 +2493,7 @@ for (const [w, h, vp] of VPS) {
         return {
           active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
           q: d.q ?? null, watch: d.watch || null, sil: d.silhouette || null, box: d.box || null, mech: d.mech || null,
+          ground: d.ground || null,
           fr: s.frames ?? null, hidden: !!s.hidden,
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         };
@@ -2528,7 +2529,7 @@ for (const [w, h, vp] of VPS) {
       };
       const snap = async (id, ch, q) => {
         const s = await go(cP(id, ch, q), `${id}-${ch}`, q);
-        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, box: s.box, mech: s.mech, sw: s.sw, cw: s.cw, fr: s.fr, hidden: s.hidden };
+        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, box: s.box, mech: s.mech, ground: s.ground, sw: s.sw, cw: s.cw, fr: s.fr, hidden: s.hidden };
       };
       // §31b pixel proof: clip to the watch's own screen box (union of intact + exploded), not
       // the viewport centre — at d1440 the watch sits right of the copy column
@@ -2544,7 +2545,7 @@ for (const [w, h, vp] of VPS) {
       };
       // crop in the page: a CDP `clip` returned the same static pixels twice, so capture the whole
       // viewport (the path the watch crops already use) and slice the watch box out of it here
-      const pxDiff = async (a, b, r) => g.p.evaluate(async ({ a, b, r }) => {
+      const pxDiff = async (page, a, b, r) => page.evaluate(async ({ a, b, r }) => {
         const load = async (s) => {
           const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
           const cv = document.createElement('canvas'); cv.width = r.width; cv.height = r.height;
@@ -2571,7 +2572,7 @@ for (const [w, h, vp] of VPS) {
           const b0 = await full();
           await snap(id, 3, 0.45);
           const bMid = await full();
-          const { j0, j1, ...px } = await pxDiff(b0, bMid, clip);
+          const { j0, j1, ...px } = await pxDiff(g.p, b0, bMid, clip);
           m.px = px;
           if (vp === 'd1440' && !(px.changed >= 40 || px.mean > 1.5)) {
             for (const [k, j] of [['px0', j0], ['pxMid', j1]]) fs.writeFileSync(path.join(OUT, `${vp}-${id}-${k}.jpg`), Buffer.from(j.split(',')[1], 'base64'));
@@ -2584,7 +2585,60 @@ for (const [w, h, vp] of VPS) {
         m.exEnd = await snap(id, 3, 0.94);
         // §7a rotor inertia: a later scroll sample must have moved an automatic rotor (hand-wound stays 0)
         m.later = await snap(id, 1, 0.85);
+        // §7b grounding: the contact shadow under the watch must really darken the field behind it
+        if (vp === 'd1440' || id === 'origin') {
+          const s1 = await snap(id, 1, 0.6);
+          const gr = s1.ground;
+          if (gr && gr.op > 0.05) {
+            const r = { x: Math.max(0, gr.x - gr.r), y: Math.max(0, gr.y - gr.r), width: 0, height: 0 };
+            r.width = Math.min(w, gr.x + gr.r) - r.x;
+            r.height = Math.min(h, gr.y + gr.r) - r.y;
+            if (r.width > 40 && r.height > 40) {
+              const full2 = async () => (await g.cdp.send('Page.captureScreenshot', { format: 'png' })).data;
+              const ga = await full2();
+              await g.p.evaluate(() => window.__meridianDebug.ground(false));
+              const f0 = (await dbg()).fr;
+              for (let k = 0; k < 20; k++) {
+                await g.p.waitForTimeout(200);
+                if (((await dbg()).fr ?? 0) - (f0 ?? 0) >= 2) break;
+              }
+              const gb = await full2();
+              await g.p.evaluate(() => window.__meridianDebug.ground(true));
+              const { j0: _g0, j1: _g1, ...gd } = await pxDiff(g.p, ga, gb, r);
+              m.ground = { ...gd, op: gr.op };
+              if (vp === 'd1440' && id === 'origin') {
+                await g.p.screenshot({ path: path.join(OUT, 'd1440-grounding-origin.jpg'), type: 'jpeg', quality: 82, timeout: 120000 });
+                out.shots.push('d1440-grounding-origin.jpg');
+              }
+            }
+          }
+        }
         out.models[id] = m;
+      }
+      // §7b grounding at the finale lineup: the five watches share one soft shadow
+      if (vp === 'd1440') {
+        await scrollStory(g.p, 0.97);
+        await g.p.waitForTimeout(900);
+        const sf = await dbg();
+        const grf = sf.ground;
+        if (grf && grf.op > 0.05) {
+          const r = { x: Math.max(0, grf.x - grf.r), y: Math.max(0, grf.y - grf.r), width: 0, height: 0 };
+          r.width = Math.min(w, grf.x + grf.r) - r.x;
+          r.height = Math.min(h, grf.y + grf.r) - r.y;
+          if (r.width > 40 && r.height > 40) {
+            const full3 = async () => (await g.cdp.send('Page.captureScreenshot', { format: 'png' })).data;
+            const fa = await full3();
+            await g.p.evaluate(() => window.__meridianDebug.ground(false));
+            await g.p.waitForTimeout(900);
+            const fb = await full3();
+            await g.p.evaluate(() => window.__meridianDebug.ground(true));
+            await g.p.waitForTimeout(600);
+            const { j0: _f0, j1: _f1, ...gf } = await pxDiff(g.p, fa, fb, r);
+            out.groundFinale = { ...gf, op: grf.op };
+          }
+        }
+        await g.p.screenshot({ path: path.join(OUT, 'd1440-grounding-finale.jpg'), type: 'jpeg', quality: 82, timeout: 120000 });
+        out.shots.push('d1440-grounding-finale.jpg');
       }
       await g.c.close();
 
@@ -2602,6 +2656,19 @@ for (const [w, h, vp] of VPS) {
           out.shots.push(file);
         };
         await shot(`${vp}-horo-${id}-dial.jpg`);
+        // §7b smudge: the crystal haze must show — same crop, haze on vs off (deviceScaleFactor 2)
+        {
+          const rc = { x: Math.round((clip.x + clip.width * 0.25) * 2), y: Math.round((clip.y + clip.height * 0.25) * 2), width: Math.round(clip.width), height: Math.round(clip.height) };
+          const fullS = async () => (await hp.screenshot({ type: 'png', timeout: 120000 })).toString('base64');
+          const sOn = await fullS();
+          await hp.evaluate(() => window.__meridianDebug.smudge(false));
+          await hp.waitForTimeout(900);
+          const sOff = await fullS();
+          await hp.evaluate(() => window.__meridianDebug.smudge(true));
+          await hp.waitForTimeout(600);
+          const { j0: _s0, j1: _s1, ...sm } = await pxDiff(hp, sOn, sOff, rc);
+          out.models[id].smudge = sm;
+        }
         await hp.evaluate(() => document.querySelector('[data-studio-drag]').focus());
         for (let k = 0; k < 20; k++) await hp.keyboard.press('ArrowRight');
         await hp.waitForTimeout(140);
@@ -2610,6 +2677,24 @@ for (const [w, h, vp] of VPS) {
           return c ? { focused: document.activeElement === c } : null;
         });
         await shot(`${vp}-horo-${id}-back.jpg`);
+        // §7b edge wear / micro-scratches: the caseback macro must carry surface grain, not a flat fill
+        if (vp === 'd1440') {
+          const rb = { x: Math.round((clip.x + clip.width * 0.25) * 2), y: Math.round((clip.y + clip.height * 0.25) * 2), width: Math.round(clip.width), height: Math.round(clip.height) };
+          const bs = (await hp.screenshot({ type: 'png', timeout: 120000 })).toString('base64');
+          out.models[id].grain = await hp.evaluate(async ({ s, r }) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
+            const cv = document.createElement('canvas'); cv.width = r.width; cv.height = r.height;
+            const c2 = cv.getContext('2d', { willReadFrequently: true }); c2.drawImage(img, -r.x, -r.y);
+            const d = c2.getImageData(0, 0, cv.width, cv.height).data;
+            let sum = 0, sq = 0, n = 0;
+            for (let i = 0; i < d.length; i += 4) {
+              const l = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              sum += l; sq += l * l; n++;
+            }
+            const mean = sum / n;
+            return { mean: +mean.toFixed(2), std: +Math.sqrt(Math.max(0, sq / n - mean * mean)).toFixed(2) };
+          }, { s: bs, r: rb });
+        }
       }
       await hi.close();
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createEnv } from '../env.js';
 import { createMaterials } from '../materials.js';
+import { groundShadowOpacity } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { clamp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
@@ -680,6 +681,7 @@ export function createWorld(stage) {
         lume: 0.18,
       });
       watch.root.visible = watchOn;
+      blob.material.opacity = groundShadowOpacity(explode) / 0.5; // §7b: blob texture peaks at 0.5 alpha
 
       mats.leather.roughness = 0.62 + 0.24 * age;
       mats.steelBrushed.color.lerpColors(AGE.brushNew, AGE.brushOld, age);

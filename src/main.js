@@ -25,7 +25,12 @@ import { detectTier } from './core/quality.js';
 import { subscribe, trayCount } from './ui/store.js';
 import { parseShowcaseQuery } from './core/horology.js';
 import { setSelected } from './core/session.js';
+import { setSmudge } from './gl/materials.js';
+import { setGround } from './gl/finish.js';
 import { STUDIO, defaultVariant, money, priceOf } from './config/models.js';
+
+// §7b read-only audit hook: the smudge gate compares a capture with the crystal haze on and off
+window.__meridianDebug = { smudge: (on = true) => setSmudge(!!on), ground: (on = true) => setGround(!!on) };
 
 const html = document.documentElement;
 // §31: one quality tier for the session, chosen once before the stage boots.

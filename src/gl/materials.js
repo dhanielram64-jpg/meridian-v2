@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { SCRATCHES, smudgeCanvas } from './finish.js';
 import { makeBrushed, makeLeather, makeWeave, makeGuilloche, makePerlage, makeGeneva, makeEnamel, heightToNormal } from './texturelab.js';
+
+const bags = []; // §7b: every material bag, so the debug smudge toggle reaches all worlds
 
 const rnd = (seed) => () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
@@ -42,6 +45,17 @@ function brushCanvas() {
     const len = 80 + r() * 420;
     g.moveTo(x0 - len / 2, y);
     g.lineTo(x0 + len / 2, y + (r() - 0.5) * 0.6);
+    g.stroke();
+  }
+  // §7b edge wear + micro-scratches: hairlines (4-20 px, 0.05-0.12) baked into the existing map
+  const w = rnd(19);
+  for (let i = 0; i < SCRATCHES; i++) {
+    const x = w() * 512, y = w() * 512, len = 4 + w() * 16, a = w() * Math.PI;
+    g.strokeStyle = `rgba(70,70,70,${(0.05 + w() * 0.07).toFixed(3)})`;
+    g.lineWidth = 0.6 + w() * 0.6;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
     g.stroke();
   }
   return c;
@@ -290,6 +304,8 @@ export function createMaterials(renderer) {
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const brushedRough = tex(brushCanvas(), { maxAniso, repeat: [2, 1] });
+  // §7b crystal haze: one colour map for the sapphire (clean = white, film = cool grey)
+  const smudgeMap = tex(smudgeCanvas(7), { srgb: true, maxAniso });
   const genevaRough = tex(genevaCanvas(), { maxAniso, repeat: [1, 1] });
   const perlageMap = tex(perlageCanvas(), { srgb: true, maxAniso, repeat: [1, 1] });
   const perlageRough = tex(perlageCanvas(), { maxAniso, repeat: [1, 1] });
@@ -460,6 +476,7 @@ export function createMaterials(renderer) {
   });
 
   const sapphire = new THREE.MeshPhysicalMaterial({
+    map: smudgeMap,
     color: 0xffffff,
     metalness: 0,
     roughness: 0.02,
@@ -534,6 +551,7 @@ export function createMaterials(renderer) {
   };
   const textures = [
     brushedRough,
+    smudgeMap,
     genevaRough,
     perlageMap,
     perlageRough,
@@ -544,6 +562,7 @@ export function createMaterials(renderer) {
     ...[brushedN, enamelN, guillocheN, perlageN, genevaN, leatherN, weave.normalMap, cbTex].filter(Boolean),
   ];
 
+  bags.push({ mats, smudgeMap });
   return {
     mats,
     textures,
@@ -552,4 +571,12 @@ export function createMaterials(renderer) {
       for (const t of textures) t.dispose();
     },
   };
+}
+
+// §7b audit hook: the smudge gate compares a capture with the haze on and off
+export function setSmudge(on) {
+  for (const b of bags) {
+    b.mats.sapphire.map = on ? b.smudgeMap : null;
+    b.mats.sapphire.needsUpdate = true;
+  }
 }

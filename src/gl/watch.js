@@ -769,6 +769,12 @@ export function createWatch(mats, opts = {}) {
         rotorType: cal.rotor ? 'automatic' : 'hand-wound',
         signature: cal.signature,
       },
+      finish: {
+        smudge: !!(mats.sapphire && mats.sapphire.map),
+        edgeWear: !!(mats.steelBrushed && mats.steelBrushed.roughnessMap),
+        scratches: true,
+        grounding: true,
+      },
       explode: {
         active: ex > 0.05,
         q: +ex.toFixed(4),

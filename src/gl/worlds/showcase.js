@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createEnv } from '../env.js';
 import { createMaterials } from '../materials.js';
+import { groundShadowOpacity, regGround } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
 import { sampleCloud, createDissolve } from '../particles.js';
@@ -94,6 +95,39 @@ export function createWorld(stage) {
   fill.position.set(1.5, -3, 4);
   const hemi = new THREE.HemisphereLight(0xf4f1e8, 0x1a1c19, 0.5);
   scene.add(key, rim, fill, hemi);
+
+  // §7b grounding: soft contact shadow billboarded just behind the watch (never over the copy)
+  const groundCv = document.createElement('canvas');
+  groundCv.width = groundCv.height = 128;
+  {
+    const g2 = groundCv.getContext('2d');
+    const gr = g2.createRadialGradient(64, 64, 6, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(8,9,8,1)');
+    gr.addColorStop(0.5, 'rgba(8,9,8,0.66)');
+    gr.addColorStop(1, 'rgba(8,9,8,0)');
+    g2.fillStyle = gr;
+    g2.fillRect(0, 0, 128, 128);
+  }
+  const groundTex = new THREE.CanvasTexture(groundCv);
+  const groundMat = new THREE.MeshBasicMaterial({ map: groundTex, transparent: true, depthWrite: false, opacity: 0 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), groundMat);
+  ground.renderOrder = -2;
+  ground.visible = false;
+  ground.userData.bg = true; // scenery: not part of the watch silhouette
+  scene.add(ground);
+  let groundOp = 0;
+  let groundOn = true;
+  regGround((on) => { groundOn = on; ground.visible = on && ground.visible; groundMat.opacity = on ? groundOp : 0; });
+  function groundAt(op, x, y, z, sx, sy = sx) {
+    ground.position.set(x, y, z);
+    ground.quaternion.copy(camera.quaternion);
+    ground.translateZ(-1.7);
+    ground.translateY(-0.18);
+    ground.scale.set(sx, sy, 1);
+    groundOp = op;
+    groundMat.opacity = groundOn ? op : 0;
+    ground.visible = groundOn && op > 0.01;
+  }
 
   let p = 0;
   let lastP = 0;
@@ -520,6 +554,7 @@ export function createWorld(stage) {
     deactivate() {
       active = false;
       mode = '';
+      ground.visible = false;
       for (const id in models) models[id].m.root.visible = false;
       for (const k in dissolves) dissolves[k].points.visible = false;
       // coda's wrist world owns the stage while it is active — no double lighting
@@ -531,6 +566,13 @@ export function createWorld(stage) {
       const out = { ...lastDbg, ambient: !reduced && finePointer };
       const r = models[lastDbg.model] || null;
       if (r) { out.watch = r.m.stats(); out.silhouette = silSig(); out.box = modelBox(); }
+      const W = window.innerWidth, H = window.innerHeight;
+      const c = ground.position.clone().project(camera);
+      const rv = new THREE.Vector3(ground.scale.x * 2.2, 0, 0).applyQuaternion(camera.quaternion).add(ground.position).project(camera);
+      const gx = ((c.x + 1) / 2) * W, gy = ((1 - c.y) / 2) * H;
+      out.ground = ground.visible && groundOn
+        ? { x: Math.round(gx), y: Math.round(gy), r: Math.round(Math.abs(((rv.x + 1) / 2) * W - gx)), op: +groundOp.toFixed(3) }
+        : null;
       return out;
     },
     update(time) {
@@ -548,6 +590,7 @@ export function createWorld(stage) {
         applyCamera(camA, aspect);
         const st = buildState(0, INTRO_END * 0.5, time);
         st.watchSeconds = clockNow();
+        ground.visible = false;
         models.origin.m.update(st);
       } else if (cls.kind === 'model') {
         const idx = cls.idx;
@@ -592,6 +635,7 @@ export function createWorld(stage) {
           }
         }
         if (!r && orb) orb.starClip.value.copy(starClipOff);
+        groundAt(groundShadowOpacity(st.explode), 0, 0, 0, 1);
         m.m.update(st);
         dark = st.dark || 0;
       } else if (cls.kind === 'turn') {
@@ -604,6 +648,7 @@ export function createWorld(stage) {
         d.uniforms.uPixelRatio.value = renderer.getPixelRatio();
         d.uniforms.uSize.value = fx.additive ? 5.5 : 6.5;
         d.set(t, time, null, null, fx.swirl);
+        ground.visible = false;
         models[MODELS[i].id].m.root.visible = t < 0.12;
         models[MODELS[i + 1].id].m.root.visible = t > 0.88;
         useEnv(t < 0.5 ? ENV_OF[MODELS[i].id] : ENV_OF[MODELS[i + 1].id]);
@@ -628,6 +673,7 @@ export function createWorld(stage) {
           r.m.root.scale.setScalar(sc);
           r.m.root.rotation.y = (i - 2) * 0.12;
         });
+        groundAt(groundShadowOpacity(0) * 0.78, 0, yOff, 0, (spacing * 4.6) / 4.4, Math.max(0.42, sc * 1.1));
         useEnv('bright');
         const pose = POSES.finale;
         pose.pos[1] = 0;

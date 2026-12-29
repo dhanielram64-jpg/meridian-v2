@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createMaterials } from '../materials.js';
+import { groundShadowOpacity, regGround } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { createWrist } from '../models/wrist.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
@@ -47,6 +48,25 @@ export function createWorld(stage) {
   const hemi = new THREE.HemisphereLight(0xf4f1e8, 0x141513, 0.3);
   const lights = [key, rim, rim.target, sweep, hemi];
   scene.add(...lights);
+
+  // §7b grounding: soft contact shadow behind the forearm, faded out while the watch is exploded
+  const gCv = document.createElement('canvas');
+  gCv.width = gCv.height = 128;
+  {
+    const c2 = gCv.getContext('2d');
+    const gr = c2.createRadialGradient(64, 64, 6, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(6,6,6,1)');
+    gr.addColorStop(0.55, 'rgba(6,6,6,0.6)');
+    gr.addColorStop(1, 'rgba(6,6,6,0)');
+    c2.fillStyle = gr;
+    c2.fillRect(0, 0, 128, 128);
+  }
+  const groundMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gCv), transparent: true, depthWrite: false, opacity: 0 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 4.2), groundMat);
+  ground.visible = false;
+  scene.add(ground);
+  let gOn = true;
+  regGround((on) => { gOn = on; ground.visible = on && ground.visible; groundMat.opacity = on ? groundMat.opacity : 0; });
 
   let c = 0, active = false, runStart = null;
   const cur = { dir: [0, 0, 0], look: [0, 0, 0], tx: 0, ty: 0, pz: 1 };
@@ -159,6 +179,12 @@ export function createWorld(stage) {
     sweep.position.set(lerp(-6, 6, smoothstep(0.85, 1, v)), 2.6, 4.5);
 
     applyCamera(reduced ? POSES[3] : cameraFor(v), camera.aspect || 1);
+
+    ground.position.set(0, 0.1, ZC);
+    ground.quaternion.copy(camera.quaternion);
+    ground.translateZ(-1.9);
+    groundMat.opacity = gOn ? groundShadowOpacity(e) : 0;
+    ground.visible = groundMat.opacity > 0.01;
   }
 
   // §28b exploded callout anchors: part world positions in the exploded beat
@@ -251,6 +277,7 @@ export function createWorld(stage) {
     activate() {
       active = true;
       g.visible = true;
+      ground.visible = true;
       runStart = null;
       renderer.toneMappingExposure = 1.05;
       for (const l of lights) l.visible = true;
@@ -258,12 +285,13 @@ export function createWorld(stage) {
     deactivate() {
       active = false;
       g.visible = false;
+      ground.visible = false;
       for (const l of lights) l.visible = false;
     },
     fly() {},
     update,
     dispose() {
-      scene.remove(g, ...lights);
+      scene.remove(g, ground, ...lights);
       watch.dispose();
       wrist.dispose();
       matBag.dispose();
