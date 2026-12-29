@@ -3,10 +3,48 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { makeGear, makeHand, makeIndex, makeBridge, makeSpiral, makeRibbonGeometry } from './shapes.js';
 import { sweep6 } from '../core/horology.js';
 import { DIMS } from '../config/dims.js';
+import { CAL, EXPLODE_KIND } from './calibres.js';
 
 const TAU = Math.PI * 2;
 
-export function createWatch(mats) {
+// §31b: per-model caseback engraving on a transparent canvas (raised relief over the metal).
+// ring=true paints only the annulus band of a RingGeometry (exhibition retaining ring).
+function engraveCanvas(cal, ring) {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  if (!g || !g.fillText) return c;
+  const cx = S / 2, cy = S / 2;
+  g.fillStyle = 'rgba(236,240,244,0.95)';
+  g.strokeStyle = 'rgba(236,240,244,0.8)';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  const circ = (txt, r, size) => {
+    g.font = `600 ${size}px Georgia, serif`;
+    const step = TAU / txt.length;
+    for (let i = 0; i < txt.length; i++) {
+      const a = -Math.PI / 2 + i * step;
+      g.save(); g.translate(cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.rotate(a + Math.PI / 2);
+      g.fillText(txt[i], 0, 0); g.restore();
+    }
+  };
+  if (ring) {
+    circ(`MERIDIAN · CAL. ${cal.label} · ${cal.name} · `, 226, 18);
+    return c;
+  }
+  circ(`MERIDIAN · CAL. ${cal.label} · ${cal.name} · WATER RESISTANT ${cal.water} · `, 232, 20);
+  g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 210, 0, TAU); g.stroke();
+  g.font = '600 44px Georgia, serif'; g.fillText('MERIDIAN', cx, cy - 118);
+  g.font = '600 26px Georgia, serif'; g.fillText(`CAL. ${cal.label}`, cx, cy - 68);
+  g.font = '22px Georgia, serif'; g.fillText(cal.name, cx, cy - 34);
+  g.fillText(`WATER RESISTANT ${cal.water}`, cx, cy + 10);
+  g.fillText('STAINLESS STEEL', cx, cy + 42);
+  g.fillText(cal.serial, cx, cy + 76);
+  g.font = '16px Georgia, serif'; g.fillText('A FICTIONAL OBJECT', cx, cy + 110);
+  return c;
+}
+
+export function createWatch(mats, opts = {}) {
   const {
     steelBrushed,
     steelPolished,
@@ -28,10 +66,15 @@ export function createWatch(mats) {
     casebackPrint,
   } = mats;
 
+  const cal = CAL(opts.model || 'origin'); // §31b: caseback type, rotor, signature
   const root = new THREE.Group();
   const parts = []; // explode registry
-  const reg = (obj, off = [0, 0, 0]) => {
-    parts.push({ obj, base: obj.position.clone(), off: new THREE.Vector3(...off) });
+  // §31b: tagged registry (name feeds watch.explode.parts); re-registering an object replaces
+  // its entry so a model variant can redirect a shared part (e.g. veil lifts the balance forward).
+  const reg = (obj, off = [0, 0, 0], tag) => {
+    const e = { obj, base: obj.position.clone(), off: new THREE.Vector3(...off), name: tag || obj.name || 'part' };
+    const i = parts.findIndex((x) => x.obj === obj);
+    if (i >= 0) parts[i] = e; else parts.push(e);
     return obj;
   };
 
@@ -40,20 +83,23 @@ export function createWatch(mats) {
     return m;
   };
 
-  // §32.1 winding rotor: a gold half-disc on a hub, behind the bridges, spins with q
+  // §31b: automatic calibres get the §32.1 winding rotor; Origin is hand-wound (no rotor —
+  // mechAt's `rotor` turns the ratchet/crown wheel instead).
   const rotorG = new THREE.Group();
   rotorG.name = 'rotor';
   rotorG.position.set(0, 0, -0.42);
   // added to root at the END of createWatch: worlds/wrist.js indexes root children by order
-  const rotorW = mesh(new THREE.CircleGeometry(0.76, 40, 0.35, Math.PI), gilt);
-  rotorG.add(rotorW);
-  const rotorHub = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 24), steelPolished);
-  rotorHub.rotation.x = Math.PI / 2;
-  rotorG.add(rotorHub);
-  const rotorRing = mesh(new THREE.RingGeometry(0.6, 0.76, 40, 1, 0.35, Math.PI), steelPolished);
-  rotorRing.position.z = 0.004;
-  rotorG.add(rotorRing);
-  reg(rotorG, [0, 0, -0.63]); // lands between caseback (-1.34) and bridges (-0.92) when open
+  if (cal.rotor) {
+    const rotorW = mesh(new THREE.CircleGeometry(0.76, 40, 0.35, Math.PI), gilt);
+    rotorG.add(rotorW);
+    const rotorHub = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 24), steelPolished);
+    rotorHub.rotation.x = Math.PI / 2;
+    rotorG.add(rotorHub);
+    const rotorRing = mesh(new THREE.RingGeometry(0.6, 0.76, 40, 1, 0.35, Math.PI), steelPolished);
+    rotorRing.position.z = 0.004;
+    rotorG.add(rotorRing);
+    reg(rotorG, [0, 0, -0.63], 'explode-rotor'); // between caseback (-1.34) and bridges (-0.92)
+  }
 
   /* ================= CASE ================= */
   const caseG = new THREE.Group();
@@ -142,26 +188,81 @@ export function createWatch(mats) {
   cPip.position.x = 0.081;
   crownSpin.add(cPip);
 
-  // caseback + crystals
+  // §31b caseback: SOLID (Origin/Depth) = closed brushed disc + engraved ring + 6 slotted
+  // screws + gasket; EXHIBITION (Orbit/Split/Veil) = closed retaining ring + micro-screws +
+  // gasket + sapphire window over the calibre. Both default closed; only solid parts lift.
   const casebackG = new THREE.Group();
+  casebackG.name = 'caseback';
   root.add(casebackG);
   const cbRing = mesh(new THREE.TorusGeometry(0.86, 0.05, 16, 96), steelPolished);
   cbRing.position.z = -0.19;
   casebackG.add(cbRing);
-  if (casebackPrint) {
-    const eng = mesh(new THREE.CircleGeometry(0.845, 64), casebackPrint);
-    eng.rotation.y = Math.PI;
-    eng.position.z = -0.1975;
-    eng.renderOrder = 3;
-    eng.name = 'caseback-engraving';
-    casebackG.add(eng);
+  const solid = cal.caseback === 'solid';
+  const engTex = new THREE.CanvasTexture(engraveCanvas(cal, !solid));
+  engTex.anisotropy = 4;
+  const engMat = new THREE.MeshStandardMaterial({
+    map: engTex, transparent: true, depthWrite: false, metalness: 0.9, roughness: 0.32,
+  });
+  const coverG = new THREE.Group();
+  coverG.name = 'caseback-cover';
+  casebackG.add(coverG);
+  const cbR = solid ? 0.845 : 0.845;
+  if (solid) {
+    const disc = mesh(new THREE.CircleGeometry(cbR, 64), steelBrushed);
+    disc.rotation.y = Math.PI;
+    disc.position.z = -0.1975;
+    coverG.add(disc);
+  } else {
+    const winRing = mesh(new THREE.RingGeometry(0.66, cbR, 64), steelPolished);
+    winRing.rotation.y = Math.PI;
+    winRing.position.z = -0.1975;
+    coverG.add(winRing);
+    const cbGlass = mesh(new THREE.CircleGeometry(0.67, 48), sapphire);
+    cbGlass.rotation.y = Math.PI;
+    cbGlass.position.z = -0.2015;
+    cbGlass.renderOrder = 4;
+    cbGlass.name = 'caseback-glass';
+    coverG.add(cbGlass);
   }
-  const cbGlass = mesh(new THREE.CircleGeometry(0.8, 64), sapphire);
-  cbGlass.rotation.y = Math.PI;
-  cbGlass.position.z = -0.195;
-  cbGlass.renderOrder = 4;
-  casebackG.add(cbGlass);
-  reg(casebackG, [0, 0, -1.15]);
+  const eng = mesh(new THREE.CircleGeometry(solid ? cbR : cbR, 64), engMat);
+  eng.rotation.y = Math.PI;
+  eng.position.z = -0.1995;
+  eng.renderOrder = 3;
+  eng.name = 'caseback-engraving';
+  coverG.add(eng);
+  // thin black gasket in the case/back seam (§7a contact detail)
+  const cbGasket = mesh(new THREE.TorusGeometry(solid ? 0.812 : 0.85, solid ? 0.018 : 0.014, 6, 48), steelDark);
+  cbGasket.position.z = -0.203;
+  cbGasket.name = 'caseback-gasket';
+  casebackG.add(cbGasket);
+  // 6 slotted caseback screws — slots share one angle (±≤2°, watchmaker habit)
+  const cbScrews = new THREE.Group();
+  cbScrews.name = 'caseback-screws';
+  casebackG.add(cbScrews);
+  const cbScrewR = solid ? 0.72 : 0.755;
+  const cbScrewRad = solid ? 0.052 : 0.034;
+  const slotAng = [0.35, 0.357, 0.344, 0.352, 0.348, 0.355];
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * TAU + 0.3;
+    const sx = Math.cos(a) * cbScrewR, sy = Math.sin(a) * cbScrewR;
+    const s = mesh(new THREE.CylinderGeometry(cbScrewRad, cbScrewRad, 0.022, 10), blueSteel);
+    s.rotation.x = Math.PI / 2;
+    s.position.set(sx, sy, -0.214);
+    s.name = 'caseback-screw';
+    cbScrews.add(s);
+    const sl = mesh(new THREE.BoxGeometry(cbScrewRad * 1.7, cbScrewRad * 0.24, 0.004), steelDark);
+    sl.position.set(sx, sy, -0.2268);
+    sl.rotation.z = slotAng[i];
+    sl.name = 'caseback-screw-slot';
+    cbScrews.add(sl);
+  }
+  if (solid) {
+    // §8b: cover + screws + gasket lift back and aside so the calibre stays readable from behind
+    reg(coverG, [0.95, -0.6, -1.35], 'explode-cover');
+    reg(cbScrews, [0.95, -0.6, -1.6], 'explode-cover-screws');
+    reg(cbGasket, [0.6, -0.4, -0.95], 'explode-gasket');
+  }
+  let cbState = 'closed';
 
   // §30 double-domed sapphire: shallow spherical cap (sag ≈ 0.07 units) that clears the
   // minute hand at its tip (0.267) while meeting the bezel at the rim (0.257).
@@ -271,11 +372,14 @@ export function createWatch(mats) {
     p.position.set(Math.cos(a) * 0.62, Math.sin(a) * 0.62, -0.12);
     plateG.add(p);
   }
-  reg(plateG, [0, 0, -0.06]);
+  reg(plateG, [0, 0, -0.06], 'explode-mainplate');
 
-  // dial + hands are re-mapped after the registry is built
-  reg(dialG, [0, 0, 5]);
-  reg(handsG, [0, 0, 5]);
+  // §8b: the front stack only lifts for Origin (its exploded is the back); the other four
+  // keep dial/case/hands planted (their signature opens from the front or over the dial).
+  const frontLift = cal.model === 'origin' ? 5 : 0;
+  reg(dialG, [0, 0, frontLift], 'front-dial');
+  reg(handsG, [0, 0, frontLift], 'front-hands');
+  reg(caseG, [0, 0, frontLift], 'front-case');
 
   // gear train — 5 meshing wheels (centre distance ≈ (r1+r2)·0.95) + steel ratchet
   const trainG = new THREE.Group();
@@ -299,16 +403,18 @@ export function createWatch(mats) {
       bar.rotation.z = (i * Math.PI) / 4;
       m.add(bar);
     }
+    m.name = 'gear';
     trainG.add(m);
     gears[g.key] = m;
-    reg(m, [0, 0, g.ex]);
+    reg(m, [0, 0, g.ex], 'explode-gears');
   }
 
   const click = mesh(new THREE.BoxGeometry(0.14, 0.045, 0.026), steelBrushed);
   click.position.set(0.78, 0.06, -0.125);
   click.rotation.z = 0.5;
   trainG.add(click);
-  reg(click, [0, 0, -0.4]);
+  click.name = 'click';
+  reg(click, [0, 0, -0.4], 'explode-gears');
 
   // barrel: solid brass drum inside the toothed rim, mainspring spiral on top
   const barrelG = new THREE.Group();
@@ -323,7 +429,7 @@ export function createWatch(mats) {
   const arbor = mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.09, 12), steelPolished);
   arbor.rotation.x = Math.PI / 2;
   barrelG.add(arbor);
-  reg(barrelG, [0, 0, -0.44]);
+  reg(barrelG, [0, 0, -0.44], 'explode-gears');
 
   // pallet fork (two small ruby stones)
   const palletG = new THREE.Group();
@@ -338,13 +444,14 @@ export function createWatch(mats) {
     pal.rotation.z = -0.4;
     palletG.add(pal);
   }
-  reg(palletG, [0, 0, -0.3]);
+  reg(palletG, [0, 0, -0.3], 'explode-escapement');
 
   // balance
   const balanceG = new THREE.Group();
   balanceG.position.set(-0.46, -0.33, -0.17);
   moveG.add(balanceG);
   const balWheel = mesh(new THREE.TorusGeometry(0.19, 0.02, 12, 48), brassPlain);
+  balWheel.name = 'balance';
   balanceG.add(balWheel);
   const spokeGeo = new THREE.BoxGeometry(0.38, 0.022, 0.018);
   const sp1 = mesh(spokeGeo, brassPlain);
@@ -356,8 +463,10 @@ export function createWatch(mats) {
   balanceG.add(staff);
   const hairspring = mesh(makeSpiral(6, 0.045, 0.115, 0.004, 160), blueSteel);
   hairspring.position.z = 0.03;
+  hairspring.name = 'hairspring';
   balanceG.add(hairspring);
-  reg(balanceG, [0, 0, -0.7]);
+  balanceG.name = 'balance-group';
+  reg(balanceG, [0, 0, -0.7], 'explode-balance');
 
   // plate furniture: 3 countersunk screw holes + gold chaton at the centre
   const holeGeo = new THREE.CylinderGeometry(0.035, 0.018, 0.02, 16);
@@ -398,28 +507,38 @@ export function createWatch(mats) {
     const j = mesh(rubyGeo, ruby);
     j.rotation.x = Math.PI / 2;
     j.position.set(x, y, z);
+    j.name = 'jewel';
     parent.add(j);
     const c = mesh(chatonGeo, gilt);
     c.position.set(x, y, z - 0.008);
+    c.name = 'jewel-chaton';
     parent.add(c);
   };
   const addScrew = (parent, x, y, z, rot) => {
-    const s = mesh(screwGeo, steelPolished);
+    const s = mesh(screwGeo, blueSteel); // §2: blued movement screws
     s.rotation.x = Math.PI / 2;
     s.position.set(x, y, z);
+    s.name = 'screw';
     parent.add(s);
     const slot = mesh(slotGeo, steelDark);
     slot.position.set(x, y, z - 0.011);
     slot.rotation.z = rot;
+    slot.name = 'screw-slot';
     parent.add(slot);
   };
+  // mainplate chaton jewels under the train pivots (calibre carries 10 visible jewels)
+  for (const [x, y] of [[0.3, 0.2], [-0.05, -0.08], [0.56, -0.08], [-0.26, -0.33]]) {
+    addJewel(plateG, x, y, -0.088);
+  }
 
   bridgeDefs.forEach((b, i) => {
     const g = new THREE.Group();
     bridgesG.add(g);
-    const m = mesh(makeBridge(b.len, b.wid), bridge);
+    // §2: Origin's hand-wound calibre shows gilt bridges; the others rhodium Côtes de Genève.
+    const m = mesh(makeBridge(b.len, b.wid), cal.signature === 'hand-wound-gilt' ? gilt : bridge);
     m.position.set(b.c[0], b.c[1], b.z);
     m.rotation.z = -b.dir;
+    m.name = i < 3 ? 'bridge' : 'balance-cock';
     g.add(m);
     const dx = Math.sin(b.dir);
     const dy = Math.cos(b.dir);
@@ -427,7 +546,7 @@ export function createWatch(mats) {
       addScrew(g, b.c[0] + dx * b.len * f, b.c[1] + dy * b.len * f, b.z - 0.026, i * 0.7 + f);
     }
     for (const [jx, jy, jz] of b.jewels) addJewel(g, jx, jy, jz);
-    reg(g, [b.slide[0], b.slide[1], -0.62]);
+    reg(g, [b.slide[0], b.slide[1], -0.62], 'explode-bridges');
   });
 
   /* ================= STRAP ================= */
@@ -531,6 +650,9 @@ export function createWatch(mats) {
   /* ================= UPDATE ================= */
   const leatherA = new THREE.Color(0x8a5a34);
   const leatherB = new THREE.Color(0x7a4a2a);
+  const slotAligned = (Math.max(...slotAng) - Math.min(...slotAng)) * (180 / Math.PI) <= 2;
+  let rotorAngle = 0, rotorVel = 0;      // §7a rotor inertia (damped, from scroll delta)
+  let lastAmp = 0.55, lastExplode = 0, lastRotorAngle = 0;
 
   function update(state) {
     const { watchSeconds, explode, reserve, strapT, time, reduced, showStrap } = state;
@@ -551,14 +673,22 @@ export function createWatch(mats) {
     gears.third.rotation.z = -s * (18 / 28);
     gears.center.rotation.z = s * (18 / 36);
     gears.barrel.rotation.z = -s * (18 / 40);
-    gears.ratchet.rotation.z = -s * (18 / 24);
+    // §7a: Origin is hand-wound — mechAt's `rotor` winds the ratchet/crown wheel instead
+    gears.ratchet.rotation.z = -s * (18 / 24) - (cal.rotor ? 0 : (state.rotor || 0));
 
     // §32.1 rotor + balance follow the showcase scrub (origin-3 / veil-3)
-    rotorG.visible = !state.skipExplode; // coda poses parts by hand (§28b) — keep its geometry as approved
-    rotorG.rotation.z = state.rotor || 0;
+    // §7a: the rotor answers scroll velocity with inertia and spins down when scrolling stops.
+    rotorVel = reduced ? 0 : rotorVel * 0.88 + (cal.rotor ? (state.rotorVel || 0) : 0);
+    rotorAngle = reduced ? 0 : rotorAngle + rotorVel;
+    rotorG.visible = cal.rotor && !state.skipExplode; // coda (§28b) drops the rotor; Origin has none
+    rotorG.rotation.z = (state.rotor || 0) + rotorAngle;
+    lastRotorAngle = rotorG.rotation.z;
+    // §7a: amplitude tracks the mainspring — 0.55 at empty to 1.0 at full 42 h reserve.
+    const ampFactor = 0.55 + 0.45 * Math.min(1, Math.max(0, (reserve || 0) / 42));
+    lastAmp = ampFactor;
     balanceG.rotation.z = reduced
       ? 0
-      : Math.sin(TAU * 3 * time + (state.balancePhase || 0)) * (state.balanceAmp ?? 0.85);
+      : Math.sin(TAU * 3 * time + (state.balancePhase || 0)) * (state.balanceAmp ?? 0.85) * ampFactor;
 
     // explosion
     if (state.skipExplode) return;
@@ -569,15 +699,22 @@ export function createWatch(mats) {
         p.base.z + p.off.z * explode
       );
     }
-    // P0-B: the caseback (ring + glass) would float in front of the calibre — hide
-    // it once the view opens, so the train is unobstructed. Closed again by 0.76.
-    casebackG.visible = explode < 0.05;
-    // front watch is gone by explode 0.25 (p ~ 0.54) so no mini-watch floats
-    // beside the calibre; back to full size once explode drops below 0.25.
-    const ex01 = Math.min(1, explode / 0.25);
-    const cs = 1 - ex01 * ex01 * (3 - 2 * ex01);
-    caseG.scale.setScalar(cs); dialG.scale.setScalar(cs); handsG.scale.setScalar(cs);
-    caseG.visible = dialG.visible = handsG.visible = cs > 0.01;
+    // §31b: the closed caseback now stays on the watch. Solid covers lift with the exploded
+    // stack (their registry entries); exhibition backs stay shut over the calibre at all q.
+    casebackG.visible = true;
+    cbState = solid && explode > 0.05 ? 'open' : 'closed';
+    lastExplode = explode;
+    // Origin's exploded is seen from behind, so its front watch folds away (as §32 did);
+    // the other four open from the front and keep case/dial/hands intact (§8b).
+    if (cal.model === 'origin') {
+      const ex01 = Math.min(1, explode / 0.25);
+      const cs = 1 - ex01 * ex01 * (3 - 2 * ex01);
+      caseG.scale.setScalar(cs); dialG.scale.setScalar(cs); handsG.scale.setScalar(cs);
+      caseG.visible = dialG.visible = handsG.visible = cs > 0.01;
+    } else {
+      caseG.scale.setScalar(1); dialG.scale.setScalar(1); handsG.scale.setScalar(1);
+      caseG.visible = dialG.visible = handsG.visible = true;
+    }
 
     // strap
     strapG.visible = !!showStrap;
@@ -590,9 +727,66 @@ export function createWatch(mats) {
 
   root.add(rotorG); // stays last so case/caseback/dial/hands/movement/strap order holds
 
+  // §8 debug surface: counts live off the scene graph so the gate reads what is rendered.
+  function stats() {
+    let tris = 0, meshes = 0;
+    const texs = new Set();
+    const counts = { screws: 0, gears: 0, bridges: 0, jewels: 0 };
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      meshes++;
+      const g = o.geometry;
+      if (g) tris += g.index ? g.index.count / 3 : (g.attributes && g.attributes.position ? g.attributes.position.count / 3 : 0);
+      if (o.name === 'screw' || o.name === 'caseback-screw') counts.screws++;
+      else if (o.name === 'gear') counts.gears++;
+      else if (o.name === 'bridge') counts.bridges++;
+      else if (o.name === 'jewel') counts.jewels++;
+      const m = o.material;
+      if (m) for (const k of ['map', 'bumpMap', 'normalMap', 'roughnessMap']) if (m[k] && m[k].isTexture) texs.add(m[k].uuid);
+    });
+    const ex = lastExplode || 0;
+    return {
+      model: cal.model,
+      tris: Math.round(tris),
+      meshes,
+      textures: texs.size,
+      caseback: cbState,
+      casebackType: cal.caseback,
+      screws: counts.screws,
+      gears: counts.gears,
+      bridges: counts.bridges,
+      jewels: counts.jewels,
+      rotor: cal.rotor,
+      living: {
+        balanceAmp: +lastAmp.toFixed(4),
+        rotorAngle: +lastRotorAngle.toFixed(4),
+        screwSlotsAligned: slotAligned,
+        crystalAR: !!(mats.sapphire && mats.sapphire.iridescence > 0),
+        gasket: !!cbGasket,
+        rotorType: cal.rotor ? 'automatic' : 'hand-wound',
+        signature: cal.signature,
+      },
+      explode: {
+        active: ex > 0.05,
+        q: +ex.toFixed(4),
+        kind: EXPLODE_KIND[cal.model] || 'back',
+        caseback: cbState,
+        parts: parts
+          .filter((p) => p.off.lengthSq() > 0 && !p.name.startsWith('front'))
+          .map((p) => ({
+            name: p.name,
+            offset: [+(p.off.x * ex).toFixed(3), +(p.off.y * ex).toFixed(3), +(p.off.z * ex).toFixed(3)],
+          })),
+      },
+    };
+  }
+
   return {
     root,
     update,
+    stats,
+    reg,   // §31b: model variants re-register shared parts for their own exploded signature
+    refs: { caseG, casebackG, dialG, handsG, moveG, strapG, rotorG, plateG, trainG, barrelG, palletG, balanceG, bridgesG, gears, click, bezel, rehaut, cbCover: coverG, cbScrews: cbScrews, cbGasket: cbGasket },
     dispose() {
       root.traverse((o) => {
         if (o.isMesh) {

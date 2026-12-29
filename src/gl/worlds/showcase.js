@@ -45,25 +45,25 @@ const POSES = {
   depth: [
     { pos: [2.4, 1.2, 5.4], look: [0, 0, 0], r: 1.3, fill: 0.55 },
     { pos: [3.5, 0.9, 3.2], look: [0.3, 0, 0.1], r: 1.0, fill: 0.42, ntx: -0.46 },
-    { pos: [0.4, 0.5, 3.4], look: [0, 0.1, 0.2], r: 0.95, fill: 0.58 },
+    { pos: [2.9, 1.0, 3.6], look: [0, 0.05, 0.05], r: 1.3, fill: 0.44 },
     { pos: [2.8, 0.6, 3.4], look: [0.4, -0.1, 0.1], r: 1.0, fill: 0.40 },
   ],
   orbit: [
     { pos: [2.4, 1.3, 5.5], look: [0, 0, 0], r: 1.3, fill: 0.42, nty: 0.62 },
     { pos: [0.4, -0.35, 3.2], look: [0, -0.42, 0.22], r: 0.85, fill: 0.30 },
-    { pos: [-1.8, 0.6, -4.8], look: [0, 0, -0.3], r: 1.2, fill: 0.5 },
+    { pos: [1.9, 1.2, 4.9], look: [0, 0, 0.3], r: 1.5, fill: 0.48 },
     { pos: [0.5, 1.0, 4.6], look: [0, -0.15, 0.1], r: 1.3, fill: 0.55 },
   ],
   split: [
     { pos: [2.4, 1.3, 5.5], look: [0, 0, 0], r: 1.3, fill: 0.55 },
     { pos: [2.9, 0.5, 2.4], look: [0.75, 0.15, -0.02], r: 0.9, fill: 0.42 },
-    { pos: [-1.2, -0.4, -5.0], look: [0, 0, -0.3], r: 1.2, fill: 0.5 },
+    { pos: [1.8, 1.0, 5.0], look: [0, 0, 0.3], r: 1.5, fill: 0.48 },
     { pos: [2.6, 0.3, 3.6], look: [0.3, 0, 0.05], r: 1.1, fill: 0.46 },
   ],
   veil: [
     { pos: [1.8, 1.0, 5.2], look: [0, 0, 0], r: 1.3, fill: 0.17, nty: 0.56 },
     { pos: [0.4, 0.8, 3.6], look: [0, 0.05, 0.12], r: 1.0, fill: 0.42 },
-    { pos: [-0.9, -0.7, 3.3], look: [-0.42, -0.28, 0.1], r: 0.8, fill: 0.22, ntx: -0.42 },
+    { pos: [-1.3, 0.7, 4.7], look: [0, 0, 0.35], r: 1.45, fill: 0.32, ntx: -0.42 },
     { pos: [2.8, 1.2, 5.8], look: [0, 0, -0.2], r: 1.3, fill: 0.55 },
   ],
 };
@@ -96,6 +96,7 @@ export function createWorld(stage) {
   scene.add(key, rim, fill, hemi);
 
   let p = 0;
+  let lastP = 0;
   let active = false;
   let mode = '';
   let cloudTick = 0;
@@ -384,6 +385,12 @@ export function createWorld(stage) {
       const plate = r.m.root.getObjectByName('plate');
       if (plate) pos = plate.getWorldPosition(new THREE.Vector3());
     }
+    // §31b: exploded callouts ride their own part (moonphase cam / column wheel / balance)
+    const follow = { 'orbit-3': 'moonphase-cam', 'split-3': 'column-wheel', 'veil-3': 'balance' }[calloutTarget];
+    if (follow) {
+      const part = r.m.root.getObjectByName(follow);
+      if (part) pos = part.getWorldPosition(new THREE.Vector3());
+    }
     if (!pos) {
       const a = CALL_LOCAL[calloutTarget];
       if (!a) return {};
@@ -409,6 +416,31 @@ export function createWorld(stage) {
     }
     occCache = list;
     return list;
+  }
+
+  // §7a silhouette signature in watch-local space (bbox + 12-bin radial profile): unique per model
+  function silSig(rootObj) {
+    rootObj.updateMatrixWorld(true);
+    const inv = rootObj.matrixWorld.clone().invert();
+    const v = new THREE.Vector3();
+    const bins = new Array(12).fill(0);
+    let w = 0, h = 0, n = 0;
+    rootObj.traverse((o) => {
+      if (!o.isMesh || !o.geometry?.attributes?.position || o.userData?.bg) return;
+      for (let q = o; q && q !== rootObj; q = q.parent) if (!q.visible) return;
+      const pa = o.geometry.attributes.position;
+      const stride = Math.max(1, Math.floor(pa.count / 48));
+      for (let i = 0; i < pa.count; i += stride) {
+        v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        if (Math.abs(v.x) > w) w = Math.abs(v.x);
+        if (Math.abs(v.y) > h) h = Math.abs(v.y);
+        const b = Math.min(11, Math.floor(((Math.atan2(v.y, v.x) + Math.PI) / TAU) * 12));
+        const rad = Math.hypot(v.x, v.y);
+        if (rad > bins[b]) bins[b] = rad;
+        n++;
+      }
+    });
+    return { w: +w.toFixed(2), h: +h.toFixed(2), bins: bins.map((b) => +b.toFixed(2)), n };
   }
 
   // §28b: screen box of the visible model (+ exploded parts) — labels park outside it
@@ -463,7 +495,13 @@ export function createWorld(stage) {
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
     },
     fly(k) { flyK = clamp(k); },
-    debug() { return lastDbg ? { ...lastDbg, ambient: !reduced && finePointer } : null; },
+    debug() {
+      if (!lastDbg) return null;
+      const out = { ...lastDbg, ambient: !reduced && finePointer };
+      const r = models[lastDbg.model] || null;
+      if (r) { out.watch = r.m.stats(); out.silhouette = silSig(r.m.root); }
+      return out;
+    },
     update(time) {
       if (!active) return;
       buildNext(performance.now());
@@ -495,6 +533,9 @@ export function createWorld(stage) {
           }
         }
         const st = buildState(idx, p, time);
+        // §7a rotor inertia: the rotor takes a kick from scroll velocity, then spins down
+        const dpv = p - lastP; lastP = p;
+        st.rotorVel = reduced ? 0 : clamp(dpv * 26, -1.6, 1.6);
         const m = ensureModel(id);
         const r = textRect();
         const orb = id === 'orbit' ? m.m.root.userData.orbit : null;

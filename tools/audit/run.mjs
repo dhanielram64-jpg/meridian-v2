@@ -2299,6 +2299,13 @@ for (const [w, h, vp] of VPS) {
       // §32.5 finale lineup + CTA
       await scrollStory(g.p, 0.975);
       await g.p.waitForTimeout(900);
+      // §31b P2: the finale shot is only clean once every non-active chapter has faded to 0
+      const fOp = await g.p.waitForFunction(() => {
+        const rest = [...document.querySelectorAll('.view--showcase .chapter:not(.is-active)')];
+        const mx = rest.reduce((a, c) => Math.max(a, +getComputedStyle(c).opacity || 0), 0);
+        return mx < 0.02 ? mx : false;
+      }, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => 1);
+      await g.p.waitForTimeout(200);
       out.finale = await g.p.evaluate((labels) => {
         const act = [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter);
         const ch = document.querySelector('[data-chapter="finale"]');
@@ -2314,6 +2321,7 @@ for (const [w, h, vp] of VPS) {
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         };
       }, FINALE_EXPECT);
+      out.finale.inactiveOp = fOp;
       await g.p.screenshot({ path: path.join(OUT, `${vp}-finale-collection-full.jpg`), type: 'jpeg', quality: 82 });
       out.shots.push(`${vp}-finale-collection-full.jpg`);
       await g.p.locator('[data-finale-compare]:visible').first().click();
@@ -2463,6 +2471,106 @@ for (const [w, h, vp] of VPS) {
         finale: [out.finale.labelsOk, out.finale.compare?.text, out.finale.studio?.href],
         meta: [out.meta.orbit?.ogImage, out.meta.def?.ogImage],
         reduced: [out.reduced.depth2lo.mech?.bezelClicks, out.reduced.depth2hi.mech?.bezelClicks, out.reduced.origin3.mech?.explode, out.reduced.origin3.ambient],
+      }));
+    }
+
+    /* 20b — §31b horology: five calibres, closed casebacks, per-model exploded signature */
+    if (NEW && (vp === 'd1440' || vp === 'p375')) {
+      const out = { models: {}, shots: [] };
+      const g = await openPage('/');
+      const dbg = () => g.p.evaluate(() => {
+        const s = window.__meridianStats ? window.__meridianStats() : {};
+        const d = s.dbg || {};
+        return {
+          active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
+          q: d.q ?? null, watch: d.watch || null, sil: d.silhouette || null, mech: d.mech || null,
+          sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        };
+      });
+      const cP = (id, ch, q) => { const i = SHOW_MODELS.findIndex((m) => m.id === id); const [a, b] = chapterRange(i, ch - 1); return a + (b - a) * q; };
+      const go = async (p, expect, qExp = null) => {
+        let s = null;
+        for (const d of [0, 0, 0.004, -0.004, 0.01, -0.01]) {
+          await scrollStory(g.p, p + d);
+          for (let i = 0; i < 4; i++) {
+            await g.p.waitForTimeout(i === 0 ? 500 : 300);
+            s = await dbg();
+            const q = s.q;
+            const qok = qExp == null || (typeof q === 'number' && Math.abs(q - qExp) < 0.06);
+            if (s.active[0] === expect && qok) return s;
+          }
+        }
+        return s;
+      };
+      const snap = async (id, ch, q) => {
+        const s = await go(cP(id, ch, q), `${id}-${ch}`, q);
+        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, mech: s.mech, sw: s.sw, cw: s.cw };
+      };
+      // §31b pixel proof: the centre of the frame must change between intact and exploded
+      const hcdp2 = await g.c.newCDPSession(g.p);
+      const midClip = { x: Math.round(w / 2 - 160), y: Math.round(h / 2 - 160), width: 320, height: 320, scale: 1 };
+      const pxDiff = async (a, b) => g.p.evaluate(async ([a, b]) => {
+        const load = async (s) => {
+          const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
+          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+          const g2 = cv.getContext('2d', { willReadFrequently: true }); g2.drawImage(img, 0, 0);
+          return g2.getImageData(0, 0, cv.width, cv.height).data;
+        };
+        const da = await load(a), db = await load(b);
+        let n = 0, sum = 0;
+        for (let i = 0; i < da.length; i += 4) {
+          const dd = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]);
+          sum += dd; if (dd > 24) n++;
+        }
+        return { changed: n, mean: +(sum / (da.length / 4)).toFixed(2) };
+      }, [a, b]);
+      for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
+        const m = { dial: await snap(id, 1, 0.6), detail: await snap(id, 2, 0.5) };
+        m.ex0 = await snap(id, 3, 0.16);
+        const b0 = (await hcdp2.send('Page.captureScreenshot', { format: 'png', clip: midClip })).data;
+        m.exMid = await snap(id, 3, 0.45);
+        const bMid = (await hcdp2.send('Page.captureScreenshot', { format: 'png', clip: midClip })).data;
+        m.px = await pxDiff(b0, bMid);
+        if ((vp === 'd1440' && id !== 'origin') || (vp === 'p375' && id === 'orbit')) {
+          await g.p.screenshot({ path: path.join(OUT, `${vp}-${id}-3-exploded-full.jpg`), type: 'jpeg', quality: 82 });
+          out.shots.push(`${vp}-${id}-3-exploded-full.jpg`);
+        }
+        m.exEnd = await snap(id, 3, 0.94);
+        // §7a rotor inertia: a later scroll sample must have moved an automatic rotor (hand-wound stays 0)
+        m.later = await snap(id, 1, 0.85);
+        out.models[id] = m;
+      }
+      await g.c.close();
+
+      // §31b macro shots: Studio 360° — dial at rest, then 20 × ArrowRight nudge (15° × 0.6) = π → the back
+      const hi = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2 });
+      const hp = await hi.newPage(); watch(hp);
+      for (const id of (vp === 'd1440' ? ['origin', 'depth', 'orbit', 'split', 'veil'] : ['origin', 'veil'])) {
+        await hp.goto(URL + '/studio?model=' + id, { waitUntil: 'load', timeout: 90000 });
+        await waitGl(hp);
+        await hp.waitForTimeout(1400);
+        const clip = await clipOf(hp, '[data-studio-drag]');
+        if (!clip) continue;
+        const shot = async (file) => {
+          await hp.screenshot({ path: path.join(OUT, file), clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height }, type: 'jpeg', quality: 88 });
+          out.shots.push(file);
+        };
+        await shot(`${vp}-horo-${id}-dial.jpg`);
+        await hp.evaluate(() => document.querySelector('[data-studio-drag]').focus());
+        for (let k = 0; k < 20; k++) await hp.keyboard.press('ArrowRight');
+        await hp.waitForTimeout(140);
+        out.models[id].backYaw = await hp.evaluate(() => {
+          const c = document.querySelector('[data-studio-drag]');
+          return c ? { focused: document.activeElement === c } : null;
+        });
+        await shot(`${vp}-horo-${id}-back.jpg`);
+      }
+      await hi.close();
+
+      emit({ vp, id: 'g20b-horology', section: 'gate', gate: 20.5, ...out });
+      console.log(vp, 'g20b-horology', JSON.stringify({
+        models: Object.keys(out.models).map((k) => `${k}:${out.models[k].dial.watch?.tris}/${out.models[k].dial.watch?.casebackType}/${out.models[k].exMid.watch?.explode?.parts?.length}`),
+        shots: out.shots.length,
       }));
     }
 

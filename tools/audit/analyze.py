@@ -898,6 +898,8 @@ def main():
                 need(fi.get('sw', 1) <= fi.get('cw', 0) + 1, f"finale overflow {fi.get('sw')}>{fi.get('cw')}")
                 need((fi.get('compareOpen') or {}).get('hidden') is False, f"finale Compare did not open {fi.get('compareOpen')}")
                 need(fi.get('compareClosed') is True, f"finale Compare did not close on Esc {fi.get('compareClosed')}")
+                need((fi.get('inactiveOp') or 0) < 0.02,
+                     f"finale probe sampled before ghost chapters faded: {fi.get('inactiveOp')}")
                 # §32.4 Collection Index + HUD CH
                 hud2 = (r.get('hud') or {}).get('orbit2') or {}
                 need(hud2.get('active') == 'orbit-2' and hud2.get('ch') == 'CH 02 / 04',
@@ -970,6 +972,98 @@ def main():
                 else:
                     for sh in ('p375-finale-collection-full.jpg', 'p375-showcase-index-full.jpg'):
                         need(sh in shots, f"g20 screenshot missing: {sh}")
+            elif g == 20.5:
+                # §31b horology: closed casebacks, real calibres, per-model exploded signature
+                vp = r.get('vp')
+                tag = f"g20b {vp}"
+                mods = r.get('models') or {}
+                cal = {
+                    'origin': ('solid', False, 'hand-wound', 'back', 'hand-wound-gilt'),
+                    'depth': ('solid', True, 'automatic', 'back', 'auto-rotor-300m'),
+                    'orbit': ('exhibition', True, 'automatic', 'front', 'moonphase'),
+                    'split': ('exhibition', True, 'automatic', 'front', 'column-wheel'),
+                    'veil': ('exhibition', True, 'automatic', 'front', 'openworked'),
+                }
+                must = {
+                    'origin': ('explode-cover', 'explode-cover-screws', 'explode-gasket'),
+                    'depth': ('explode-cover', 'explode-gasket', 'explode-rotor'),
+                    'orbit': ('explode-moonphase',),
+                    'split': ('explode-columnwheel', 'explode-pushers'),
+                    'veil': ('explode-skeleton', 'explode-balance', 'explode-escapement'),
+                }
+                need(set(mods) == set(cal), f"{tag}: models {sorted(mods)}")
+                sigs, sils = [], []
+                for mid in cal:
+                    cbt, rot, rt, kind, sig = cal[mid]
+                    mm = mods.get(mid) or {}
+                    dw = (mm.get('dial') or {}).get('watch') or {}
+                    need(dw != {}, f"{tag} {mid}: no watch stats")
+                    need(dw.get('model') == mid, f"{tag} {mid}: model {dw.get('model')}")
+                    need(dw.get('caseback') == 'closed', f"{tag} {mid}: caseback not closed at rest {dw.get('caseback')}")
+                    need(dw.get('casebackType') == cbt, f"{tag} {mid}: casebackType {dw.get('casebackType')!r}")
+                    need(dw.get('rotor') is rot, f"{tag} {mid}: rotor {dw.get('rotor')}")
+                    need(dw.get('screws', 0) >= 8, f"{tag} {mid}: screws {dw.get('screws')}")
+                    need(dw.get('gears', 0) >= 6, f"{tag} {mid}: gears {dw.get('gears')}")
+                    need(dw.get('bridges', 0) >= 2, f"{tag} {mid}: bridges {dw.get('bridges')}")
+                    need(dw.get('jewels', 0) >= 10, f"{tag} {mid}: jewels {dw.get('jewels')}")
+                    need(dw.get('tris', 10 ** 9) <= 90000, f"{tag} {mid}: tris {dw.get('tris')}")
+                    lv = dw.get('living') or {}
+                    need(0 < (lv.get('balanceAmp') or 0) <= 1, f"{tag} {mid}: balanceAmp {lv.get('balanceAmp')}")
+                    need(lv.get('screwSlotsAligned') is True, f"{tag} {mid}: screw slots not aligned")
+                    need(lv.get('crystalAR') is True, f"{tag} {mid}: crystalAR {lv.get('crystalAR')}")
+                    need(lv.get('gasket') is True, f"{tag} {mid}: gasket {lv.get('gasket')}")
+                    need(lv.get('rotorType') == rt, f"{tag} {mid}: rotorType {lv.get('rotorType')!r}")
+                    need(lv.get('signature') == sig, f"{tag} {mid}: signature {lv.get('signature')!r}")
+                    sigs.append(lv.get('signature'))
+                    dt = ((mm.get('detail') or {}).get('watch') or {})
+                    need(dt.get('caseback') == 'closed', f"{tag} {mid}: detail caseback {dt.get('caseback')}")
+                    e0 = ((mm.get('ex0') or {}).get('watch') or {}).get('explode') or {}
+                    em = ((mm.get('exMid') or {}).get('watch') or {}).get('explode') or {}
+                    ee = ((mm.get('exEnd') or {}).get('watch') or {}).get('explode') or {}
+                    need((mm.get('ex0') or {}).get('active') == f"{mid}-3", f"{tag} {mid}: ex0 chapter {(mm.get('ex0') or {}).get('active')}")
+                    need(e0.get('active') is False, f"{tag} {mid}: explode(0.10) active {e0.get('active')}")
+                    need(em.get('active') is True and (em.get('q') or 0) > 0.05, f"{tag} {mid}: explode(0.45) {em}")
+                    need(em.get('kind') == kind, f"{tag} {mid}: explode kind {em.get('kind')!r}")
+                    need(em.get('caseback') == ('open' if cbt == 'solid' else 'closed'),
+                         f"{tag} {mid}: caseback during explode {em.get('caseback')!r}")
+                    names = [p.get('name') for p in (em.get('parts') or [])]
+                    for nm in must[mid]:
+                        need(nm in names, f"{tag} {mid}: exploded signature missing {nm} in {names}")
+                    offs = [p.get('offset') or [] for p in (em.get('parts') or [])]
+                    need(all(len(o) == 3 and all(isinstance(v, (int, float)) for v in o) for o in offs),
+                         f"{tag} {mid}: exploded offsets malformed")
+                    need(any(abs(v) > 0.05 for o in offs for v in o), f"{tag} {mid}: exploded parts carry no offset")
+                    need(ee.get('active') is False, f"{tag} {mid}: explode(0.98) active {ee.get('active')}")
+                    need(((mm.get('exEnd') or {}).get('mech') or {}).get('explode') == 0,
+                         f"{tag} {mid}: explode(0.98) mech {((mm.get('exEnd') or {}).get('mech') or {}).get('explode')}")
+                    lat = ((mm.get('later') or {}).get('watch') or {}).get('living') or {}
+                    ra, rb = lv.get('rotorAngle') or 0, lat.get('rotorAngle') or 0
+                    if rot:
+                        need(abs(rb - ra) > 0.01, f"{tag} {mid}: rotor does not turn with scroll {ra}/{rb}")
+                    else:
+                        need(ra == 0 and rb == 0, f"{tag} {mid}: hand-wound rotor {ra}/{rb}")
+                    a0 = ((mm.get('ex0') or {}).get('watch') or {}).get('living') or {}
+                    a1 = ((mm.get('exEnd') or {}).get('watch') or {}).get('living') or {}
+                    need(abs((a1.get('balanceAmp') or 0) - (a0.get('balanceAmp') or 0)) > 0.05,
+                         f"{tag} {mid}: balanceAmp ignores reserve {a0.get('balanceAmp')}/{a1.get('balanceAmp')}")
+                    px = mm.get('px') or {}
+                    need(px.get('changed', 0) >= 40 or px.get('mean', 0) > 1.5, f"{tag} {mid}: centre pixels unchanged on explode {px}")
+                    sil = (mm.get('dial') or {}).get('sil') or {}
+                    need(len(sil.get('bins') or []) == 12 and (sil.get('w') or 0) > 0.2 and (sil.get('h') or 0) > 0.2,
+                         f"{tag} {mid}: silhouette shape {sil}")
+                    sils.append(json.dumps(sil.get('bins')))
+                    need((mm.get('dial') or {}).get('sw', 1) <= (mm.get('dial') or {}).get('cw', 0) + 1,
+                         f"{tag} {mid}: overflow {(mm.get('dial') or {}).get('sw')}/{(mm.get('dial') or {}).get('cw')}")
+                need(len(set(sigs)) == 5, f"{tag}: living.signature not unique {sigs}")
+                need(len(set(sils)) == 5, f"{tag}: silhouette not unique across the five")
+                shots = set(r.get('shots') or [])
+                if vp == 'd1440':
+                    want = [f"d1440-horo-{m}-{s}.jpg" for m in cal for s in ('dial', 'back')]
+                    want += [f"d1440-{m}-3-exploded-full.jpg" for m in ('depth', 'orbit', 'split', 'veil')]
+                else:
+                    want = ['p375-horo-origin-dial.jpg', 'p375-horo-veil-back.jpg', 'p375-orbit-3-exploded-full.jpg']
+                for sh in want:
+                    need(sh in shots, f"g20b screenshot missing: {sh}")
             elif g == 'coda-beat0':
                 # §28b ronde 3: the beat-0 Coda probe runs on EVERY viewport (>=1024px = 4 labels)
                 mob = bool(r.get('mobile'))

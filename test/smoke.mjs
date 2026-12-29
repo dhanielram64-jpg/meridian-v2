@@ -364,3 +364,60 @@ import { SPECS, specEntry } from '../src/config/specs.js';
   }
   console.log('mechAt/specs ok');
 }
+
+// --- §31b horological pass: five calibres, closed casebacks, exploded envelope ---
+import { CAL, EXPLODE_KIND } from '../src/gl/calibres.js';
+import { createOrigin } from '../src/gl/models/origin.js';
+import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/models/variants.js';
+{
+  const B = { origin: createOrigin, depth: createDepth, orbit: createOrbit, split: createSplit, veil: createVeil };
+  const rm = createMaterials({ capabilities: { getMaxAnisotropy: () => 8 } });
+  const st = (ex) => ({ watchSeconds: 0, explode: ex, reserve: 21, strapT: 1, showStrap: true, time: 0, reduced: false, rotorVel: 0 });
+  const sigs = new Set();
+  for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
+    const w = B[id](rm.mats);
+    w.update(st(0));
+    const s0 = w.stats();
+    assert.equal(s0.model, id);
+    assert.equal(s0.caseback, 'closed', `${id} caseback must start closed`);
+    assert.equal(s0.casebackType, CAL(id).caseback);
+    assert.equal(s0.rotor, CAL(id).rotor);
+    assert.ok(s0.screws >= 8, `${id} screws ${s0.screws}`);
+    assert.ok(s0.gears >= 6, `${id} gears ${s0.gears}`);
+    assert.ok(s0.bridges >= 2, `${id} bridges ${s0.bridges}`);
+    assert.ok(s0.jewels >= 10, `${id} jewels ${s0.jewels}`);
+    assert.ok(s0.tris <= 90000, `${id} tris ${s0.tris}`);
+    assert.equal(s0.living.screwSlotsAligned, true);
+    assert.equal(s0.living.gasket, true);
+    assert.equal(s0.living.rotorType, CAL(id).rotor ? 'automatic' : 'hand-wound');
+    assert.equal(s0.living.crystalAR, true);
+    assert.equal(s0.living.signature, CAL(id).signature);
+    assert.equal(s0.explode.active, false);
+    assert.equal(s0.explode.kind, EXPLODE_KIND[id]);
+    sigs.add(JSON.stringify([s0.casebackType, s0.gears, s0.bridges, s0.jewels, s0.living.signature]));
+    // §8b envelope: <0.22 intact, open mid, ≥0.92 reassembled
+    w.update(st(explodeAt(0.1))); const e1 = w.stats().explode;
+    w.update(st(explodeAt(0.45))); const e2 = w.stats().explode;
+    w.update(st(explodeAt(0.98))); const e0 = w.stats().explode;
+    assert.equal(e1.active, false, `${id} explode(0.1) should be intact`);
+    assert.equal(e2.active, true, `${id} explode(0.45) should be open`);
+    assert.ok(e2.q > 0.05 && e2.parts.length >= 4, `${id} parts ${e2.parts.length}`);
+    assert.ok(e2.parts.every((p) => p.offset.every(Number.isFinite)));
+    assert.equal(e0.active, false, `${id} explode(0.98) should be reassembled`);
+    assert.equal(e2.caseback, CAL(id).caseback === 'solid' ? 'open' : 'closed', `${id} caseback at explode`);
+    w.dispose();
+  }
+  assert.equal(sigs.size, 5, 'five distinct calibres');
+  // §7a rotor inertia: scroll kick spins an automatic rotor; hand-wound Origin never gains one
+  const wob = B.depth(rm.mats);
+  wob.update(st(0)); wob.update({ ...st(0), rotorVel: 1.2 }); wob.update(st(0));
+  assert.ok(Math.abs(wob.stats().living.rotorAngle) > 0.01, 'rotor inertia kick');
+  wob.dispose();
+  const woh = B.origin(rm.mats);
+  woh.update({ ...st(0), rotorVel: 1.2 });
+  assert.equal(woh.stats().living.rotorAngle, 0, 'hand-wound has no rotor');
+  woh.dispose();
+  rm.dispose();
+  console.log('horology §31b ok');
+}
+

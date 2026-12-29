@@ -2,6 +2,7 @@
 // to 3D mechanism parameters. No three.js, no DOM: imported by the showcase world and by
 // test/smoke.mjs, so the numbers a gate reads are the numbers the scene renders.
 import { clamp, smoothstep } from '../core/motion.js';
+import { CAL, EXPLODE_KIND } from './calibres.js';
 
 const TAU = Math.PI * 2;
 
@@ -25,6 +26,9 @@ export function mechAt(modelId, ch, q) {
     moonT: 0, camTurns: 0, stars: 0,
     chrono: 0, pushTop: 0, pushBottom: 0,
     skeleton: 0,
+    // §31b: every chapter-3 calibre carries its own exploded signature (§8b).
+    kind: EXPLODE_KIND[modelId] || 'back',
+    signature: CAL(modelId).signature,
   };
   if (modelId === 'origin') {
     // origin-3: living caseback — rotor, gear train and balance follow q; origin-4 calms down.
@@ -44,10 +48,12 @@ export function mechAt(modelId, ch, q) {
     } else if (ch === 3) {
       m.dark = smoothstep(0, 0.6, t);
       m.lume = 0.3 + 1.3 * t;
+      m.explode = explodeAt(t); // §8b depth-3: 300 m cover + rotor lift (dial stays)
     } else m.lume = ch === 1 ? 0.2 : 1.2;
   } else if (modelId === 'orbit') {
     if (ch === 3) {
       // 59-tooth cam steps one tooth at a time; the moon disc and star dome follow q smoothly.
+      m.explode = explodeAt(t); // §8b orbit-3: moonphase module lays out toward the front
       m.camTurns = Math.floor(t * 59) / 59;
       m.moonT = 0.2 + 0.8 * t;
       m.stars = 0.15;
@@ -59,12 +65,13 @@ export function mechAt(modelId, ch, q) {
     else { m.moonT = 1; m.camTurns = 1; m.stars = 0.85; }
   } else if (modelId === 'split') {
     // chronograph sweep + 30-minute register; the pushers never click in the showcase.
-    if (ch === 3) m.chrono = 30 * t;
+    if (ch === 3) { m.chrono = 30 * t; m.explode = explodeAt(t); } // §8b split-3: column wheel from the front
     else if (ch === 4) m.chrono = 30 * (1 - smoothstep(0.55, 0.62, t));
     if (ch === 2) m.pushTop = smoothstep(0, 0.25, t) * (1 - smoothstep(0.45, 0.8, t));
     if (ch === 4) m.pushBottom = smoothstep(0.5, 0.58, t) * (1 - smoothstep(0.75, 0.95, t));
   } else if (modelId === 'veil') {
     if (ch === 3) {
+      m.explode = explodeAt(t); // §8b veil-3: skeleton + escapement lift forward
       m.balanceAmp = 0.25 + 0.6 * t;
       m.balancePhase = 1.5 * t * TAU;
       m.skeleton = smoothstep(0, 0.6, t); // plate eases back so the escapement shows

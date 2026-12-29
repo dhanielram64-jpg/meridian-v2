@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createWatch } from '../watch.js';
-import { makeGear, makeHand } from '../shapes.js';
+import { makeGear, makeHand, makeBridge } from '../shapes.js';
 import { sweep6 } from '../../core/horology.js';
 
 const TAU = Math.PI * 2;
@@ -24,11 +24,25 @@ function wrap(base, id, texs, update) {
       base.update(state);
       update(state);
     },
+    stats: base.stats, // §31b debug surface (watch.*)
+    reg: base.reg,
+    refs: base.refs,
     dispose() {
       base.dispose();
       texs.forEach((t) => t.dispose());
     },
   };
+}
+
+// §8b: front-exploded calibres (Orbit/Split/Veil) keep the calibre seated behind the closed
+// exhibition caseback — only their own module parts lift toward the camera.
+function seatMovement(base) {
+  const { refs } = base;
+  for (const o of [refs.rotorG, refs.plateG, refs.barrelG, refs.palletG, refs.balanceG, refs.click]) {
+    base.reg(o, [0, 0, 0]);
+  }
+  for (const k of Object.keys(refs.gears)) base.reg(refs.gears[k], [0, 0, 0]);
+  for (const g of refs.bridgesG.children) base.reg(g, [0, 0, 0]);
 }
 
 /* ================= 02 DEPTH — diver, numbered bezel, lume, depth gauge ================= */
@@ -46,7 +60,7 @@ export function clipNdc(mat, clip) {
 }
 
 export function createDepth(mats) {
-  const base = createWatch(mats);
+  const base = createWatch(mats, { model: 'depth' });
   const root = base.root;
   const texs = [];
 
@@ -221,6 +235,18 @@ export function createDepth(mats) {
   bubbles.visible = false;
   clipNdc(bubbles.material, waterClip);
   root.add(bubbles);
+  // §8b depth-3: the 300 m back stack slides diagonally behind-right — from the lume chapter's
+  // 3/4 front camera the cover, gasket, rotor and automatic bridges read as a parts tray.
+  const dr = base.refs;
+  base.reg(dr.cbCover, [1.05, -0.55, -1.05], 'explode-cover');
+  base.reg(dr.cbScrews, [1.05, -0.55, -1.28], 'explode-cover-screws');
+  base.reg(dr.cbGasket, [0.7, -0.35, -0.78], 'explode-gasket');
+  base.reg(dr.rotorG, [0.45, 0.3, -0.72], 'explode-rotor');
+  const drB = [[0.42, 0.22, -0.5], [0.5, 0.12, -0.55], [0.56, 0.02, -0.6], [0.6, -0.08, -0.65]];
+  dr.bridgesG.children.forEach((g, i) => base.reg(g, drB[i % 4], 'explode-bridges'));
+  const drG = { barrel: [0.3, 0.3, -0.42], center: [0.38, 0.22, -0.48], third: [0.46, 0.14, -0.54], fourth: [0.52, 0.06, -0.6], escape: [0.58, -0.02, -0.66] };
+  for (const k in drG) if (dr.gears[k]) base.reg(dr.gears[k], drG[k], 'explode-gears');
+
   let lastT = 0;
 
   return wrap(base, 'depth', texs, (st) => {
@@ -252,7 +278,7 @@ export function createDepth(mats) {
 
 /* ================= 03 ORBIT — moonphase aperture, star dome ================= */
 export function createOrbit(mats) {
-  const base = createWatch(mats);
+  const base = createWatch(mats, { model: 'orbit' });
   const root = base.root;
   const texs = [];
 
@@ -366,14 +392,33 @@ export function createOrbit(mats) {
   bigMoon.position.set(2.6, 1.5, -6.4);
   root.add(bigMoon);
 
-  // 59-tooth moonphase cam + lever on the back
+  // 59-tooth moonphase cam + drive wheel + lever on the back
   const cam = new THREE.Mesh(makeGear(59, 0.33, 0.012, 0.008, 0.14), mats.gilt);
   cam.position.set(-0.1, -0.08, -0.345);
+  cam.name = 'moonphase-cam';
   root.add(cam);
+  const moonGear = new THREE.Mesh(makeGear(36, 0.2, 0.01, 0.01, 0.05), mats.brassPlain);
+  moonGear.position.set(0.34, -0.3, -0.26);
+  moonGear.name = 'moonphase-gear';
+  root.add(moonGear);
   const lever = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.045, 0.02), mats.steelPolished);
   lever.position.set(-0.36, -0.3, -0.34);
   lever.rotation.z = 0.55;
+  lever.name = 'moonphase-lever';
   root.add(lever);
+
+  // §31b: the cover is Orbit's dial face — hide the shared enamel dial under it so the
+  // exploded stack reads as dial > moon discs > cam > lever, not a second cream dial.
+  root.traverse((o) => {
+    if (o.isMesh && ['dial', 'dialPrint'].includes(o.name)) o.visible = false;
+  });
+  // §8b orbit-3: moonphase module lays out toward the front (exhibition back stays shut)
+  seatMovement(base);
+  base.reg(cover, [0.8, 0.32, 0.85], 'explode-moonphase-dial');
+  base.reg(moonDisc, [-0.3, 0.1, 0.55], 'explode-moonphase');
+  base.reg(moonGear, [0.1, 0.15, 0.85], 'explode-moonphase');
+  base.reg(cam, [-0.35, 0.15, 0.9], 'explode-moonphase');
+  base.reg(lever, [-0.6, 0.05, 0.8], 'explode-moonphase');
 
   root.userData.orbit = { starClip, bigMoon };
 
@@ -382,6 +427,7 @@ export function createOrbit(mats) {
     moonDisc.rotation.z = -mt * TAU;
     // §32.1 orbit-3: the 59-tooth cam advances in whole-tooth steps (camTurns is quantised)
     cam.rotation.z = -(st.camTurns ?? mt) * TAU;
+    moonGear.rotation.z = (st.camTurns ?? mt) * TAU * (36 / 59); // drives the cam through its teeth
     lever.rotation.z = 0.55 + Math.sin(mt * TAU * 29.5) * 0.05;
     const k = st.stars ?? 0;
     skyMat.opacity = 0.92 * k;
@@ -396,12 +442,13 @@ export function createOrbit(mats) {
 
 /* ================= 04 SPLIT — chronograph, 2 pushers, 2 registers, sweep ================= */
 export function createSplit(mats) {
-  const base = createWatch(mats);
+  const base = createWatch(mats, { model: 'split' });
   const root = base.root;
   const texs = [];
 
   const mkPusher = (ang) => {
     const g = new THREE.Group();
+    g.name = 'pusher';
     g.rotation.z = -ang;
     g.position.set(Math.sin(ang) * 1.03, Math.cos(ang) * 1.03, 0);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.16, 20), mats.steelPolished);
@@ -410,10 +457,58 @@ export function createSplit(mats) {
     cap.position.y = 0.15;
     g.add(stem, cap);
     root.add(g);
-    return cap;
+    return { g, cap, ang };
   };
-  const pushTop = mkPusher(Math.PI / 3);
-  const pushBot = mkPusher(-Math.PI / 3);
+  const pt = mkPusher(Math.PI / 3);
+  const pb = mkPusher(-Math.PI / 3);
+  const pushTop = pt.cap;
+  const pushBot = pb.cap;
+
+  // §31b column wheel: 8 polished-steel columns on a gilt star wheel + chrono bridge + clutch
+  const colG = new THREE.Group();
+  colG.name = 'column-wheel';
+  colG.position.set(0.4, 0.32, -0.31);
+  const colDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.03, 32), mats.gilt);
+  colDisc.rotation.x = Math.PI / 2;
+  colG.add(colDisc);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * TAU;
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 10), mats.steelPolished);
+    col.rotation.x = Math.PI / 2;
+    col.position.set(Math.cos(a) * 0.105, Math.sin(a) * 0.105, 0.02);
+    col.name = 'column';
+    colG.add(col);
+  }
+  const colScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 12), mats.blueSteel);
+  colScrew.rotation.x = Math.PI / 2;
+  colScrew.position.z = 0.03;
+  colScrew.name = 'screw';
+  colG.add(colScrew);
+  root.add(colG);
+  const chronoBridge = new THREE.Mesh(makeBridge(0.56, 0.17), mats.bridge);
+  chronoBridge.position.set(0.36, 0.3, -0.35);
+  chronoBridge.rotation.z = -0.35;
+  chronoBridge.name = 'chrono-bridge';
+  root.add(chronoBridge);
+  const clutchG = new THREE.Group();
+  clutchG.name = 'clutch';
+  clutchG.position.set(-0.24, 0.3, -0.28);
+  const clutchCog = new THREE.Mesh(makeGear(20, 0.11, 0.01, 0.007, 0.035), mats.brassPlain);
+  clutchCog.rotation.x = Math.PI / 2;
+  clutchCog.position.z = -0.0;
+  clutchG.add(clutchCog);
+  const clutchArm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.035, 0.016), mats.steelPolished);
+  clutchArm.position.set(0.13, 0.02, 0.02);
+  clutchArm.rotation.z = 0.35;
+  clutchG.add(clutchArm);
+  root.add(clutchG);
+  // §8b split-3: column wheel, chrono bridge, clutch and both pump pushers rise from the dial
+  seatMovement(base);
+  base.reg(colG, [0.15, -0.1, 1.0], 'explode-columnwheel');
+  base.reg(chronoBridge, [0.05, 0.15, 0.78], 'explode-columnwheel');
+  base.reg(clutchG, [0.3, 0.1, 0.85], 'explode-columnwheel');
+  base.reg(pt.g, [Math.sin(pt.ang) * 0.5, Math.cos(pt.ang) * 0.3, 0.85], 'explode-pushers');
+  base.reg(pb.g, [Math.sin(pb.ang) * 0.5, Math.cos(pb.ang) * 0.3, 0.85], 'explode-pushers');
 
   const subTex = (label) =>
     canvasTex(256, 256, (g) => {
@@ -474,14 +569,17 @@ export function createSplit(mats) {
     sweep.rotation.z = -(sweep6(ch) / 60) * TAU; // §29: 6 beats / s like a 21,600 vph chrono
     h30.rotation.z = -(ch / 1800) * TAU;
     hSec.rotation.z = -(((st.watchSeconds || 0) % 60) / 60) * TAU;
-    pushTop.position.y = 0.15 - 0.07 * (st.pushTop || 0);
+    pushTop.position.y = 0.15 - 0.07 * (st.pushTop || 0); // §7a pump-pusher travel
     pushBot.position.y = 0.15 - 0.07 * (st.pushBottom || 0);
+    // column wheel turns one column per elapsed chrono minute while exploded
+    colG.rotation.z = -((st.chrono || 0) / 60) * (TAU / 8);
+    clutchG.rotation.z = 0.2 * Math.sin((st.chrono || 0) * 0.05);
   });
 }
 
 /* ================= 05 VEIL — open-worked skeleton, balance at 7, chapter ring ================= */
 export function createVeil(mats) {
-  const base = createWatch(mats);
+  const base = createWatch(mats, { model: 'veil' });
   const root = base.root;
   root.traverse((o) => {
     if (o.isMesh && ['dial', 'dialPrint', 'plate'].includes(o.name)) o.visible = false;
@@ -539,11 +637,27 @@ export function createVeil(mats) {
   chapter.position.z = 0.205;
   root.add(chapter);
 
+  // §8b veil-3: watchmaker tray — skeleton plate eases back, bridges, train, escapement and
+  // balance lift forward together, chapter ring floats ahead of them. Exhibition back stays shut.
+  seatMovement(base);
+  base.reg(plate, [0, 0, -0.25], 'explode-skeleton');
+  base.reg(chapter, [0, 0, 0.55], 'explode-skeleton');
+  base.reg(base.refs.gears.escape, [0, -0.1, 0.62], 'explode-escapement');
+  base.reg(base.refs.palletG, [-0.1, 0.05, 0.7], 'explode-escapement');
+  base.reg(base.refs.balanceG, [0.18, 0.26, 1.05], 'explode-balance');
+  base.reg(base.refs.gears.fourth, [0.05, 0.22, 0.5], 'explode-gears');
+  base.reg(base.refs.gears.third, [-0.25, 0.2, 0.55], 'explode-gears');
+  base.reg(base.refs.gears.center, [0.15, -0.2, 0.6], 'explode-gears');
+  base.reg(base.refs.barrelG, [0.3, 0.2, 0.45], 'explode-gears');
+  const bSlides = [[0, 0.45, 0.95], [-0.42, 0.05, 1.0], [0.05, -0.42, 1.05], [-0.3, 0.2, 1.12]];
+  base.refs.bridgesG.children.forEach((g, i) => base.reg(g, bSlides[i % 4], 'explode-bridges'));
+
   // §32.1 veil-3: the open-worked plate eases back and the ring lifts so the escapement shows
   return wrap(base, 'veil', texs, (st) => {
     const sk = st.skeleton || 0;
-    plate.position.z = -0.062 - 0.075 * sk;
-    chapter.position.z = 0.205 + 0.03 * sk;
+    const ex = st.explode || 0;
+    plate.position.z = -0.062 - 0.075 * sk - 0.25 * ex;
+    chapter.position.z = 0.205 + 0.03 * sk + 0.55 * ex;
     plate.rotation.z = 0.06 * sk;
   });
 }

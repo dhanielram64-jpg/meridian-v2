@@ -469,6 +469,11 @@ export function createMaterials(renderer) {
     clearcoat: 1,
     clearcoatRoughness: 0.02,
     depthWrite: false,
+    // §7a crystal AR: MgF2 coating — violet/blue sheen appears at grazing angles only
+    iridescence: 1,
+    iridescenceIOR: 1.38,
+    iridescenceThicknessMinimum: 180,
+    iridescenceThicknessMaximum: 420,
   });
 
   const ruby = new THREE.MeshPhysicalMaterial({
