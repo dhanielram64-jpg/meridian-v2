@@ -599,6 +599,10 @@ for (const [w, h, vp] of VPS) {
           }, 120);
         }), null, { timeout: 9000 }).catch(() => {});
         await g.p.waitForFunction(() => !!document.querySelector('.view--showcase .chapter.is-active'), null, { timeout: 5000 }).catch(() => {});
+        // the scrub can settle in the gap between two chapters: step forward until one is active
+        for (let i = 0; i < 16 && !(await g.p.evaluate(() => !!document.querySelector('.view--showcase .chapter.is-active'))); i++) {
+          await g.p.evaluate(() => window.scrollBy(0, 120)); await g.p.waitForTimeout(150);
+        }
         await g.p.waitForTimeout(400);
         drag = await g.p.evaluate((sy) => ({ y: Math.round(scrollY), delta: Math.round(scrollY) - sy, beat: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null }), startY);
       }
