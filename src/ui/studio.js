@@ -6,7 +6,7 @@ import { clockNow, parseStudioQuery, buildStudioQuery } from '../core/horology.j
 import { prefersReducedMotion } from '../core/motion.js';
 import { createLoupe } from './loupe.js';
 import { initFit } from './fit.js';
-import { specEntry, specText } from '../config/specs.js';
+import { specEntry, specText, STRAP_LENGTHS } from '../config/specs.js';
 
 // V2.17 Studio page controller: tabs, swatches, hotspots, reserve. 3D lives in gl/worlds/studio.js.
 export function initStudio({ getWorld, drawer, scroll, compare }) {
@@ -25,6 +25,9 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   let openSpot = null;
   let raf = 0;
   let active = false;
+  // §33 S1/S3: view + strap length live in the module and in the share query
+  let uiView = 'front';
+  let uiSize = 'm';
 
   /* ---------- §29 live time + Studio chronograph (Split only) ---------- */
   const hms = (sec) => [Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, Math.floor(sec % 60)].map((n) => String(n).padStart(2, '0')).join(':');
@@ -103,9 +106,10 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   const closeLoupe = () => loupe.close();
 
   /* ---------- §29 deep-linkable Studio state ---------- */
+  const query = () => buildStudioQuery(current, variantOf(current), { view: uiView, size: uiSize });
   function syncUrl() {
     if (!active) return;
-    history.replaceState({ key: 'studio' }, '', '/studio?' + buildStudioQuery(current, variantOf(current)));
+    history.replaceState({ key: 'studio' }, '', '/studio?' + query());
   }
   function applyQuery() {
     const q = parseStudioQuery(location.search);
@@ -113,10 +117,14 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     current = q.model;
     setSelected(q.model);
     for (const g in q.variant) setVariantOption(q.model, g, q.variant[g]);
+    uiView = q.view === 'back' ? 'back' : 'front';
+    uiSize = q.size || 'm';
     applyStudioAccent(q.model);
     if (active) {
       renderPanel();
       syncWorld(false);
+      setViewButtons();
+      getWorld()?.setView?.(uiView, { instant: true });
     }
     return true;
   }
@@ -157,11 +165,24 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
           </fieldset>`
         )
         .join('')}
+      <fieldset class="studio-group studio-size">
+        <legend class="mono">Strap length</legend>
+        <div class="studio-opts studio-opts--size">
+          ${Object.entries(STRAP_LENGTHS)
+            .map(
+              ([id, label]) => `<button type="button" class="studio-opt studio-size-opt" data-size="${id}" aria-pressed="${uiSize === id}">
+                <span class="studio-opt-label">${id.toUpperCase()} · ${label}</span>
+              </button>`
+            )
+            .join('')}
+        </div>
+      </fieldset>
       <div class="studio-cta">
         <button type="button" class="btn-primary" data-reserve>Reserve this piece — <span data-reserve-price>${money(price())}</span></button>
         <div class="studio-cta-row">
           <button type="button" class="mono studio-reset" data-reset>Reset to standard</button>
           <button type="button" class="mono studio-copy" data-copy-link>Copy link</button>
+          <button type="button" class="mono studio-copy" data-save-card>Save card</button>
           <button type="button" class="mono studio-copy" data-compare-open aria-haspopup="dialog">Compare</button>
         </div>
         <p class="mono studio-copy-status" data-copy-status aria-live="polite"></p>
@@ -183,7 +204,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     const m = byId(current);
     spotsEl.innerHTML = m.hotspots
       .map(
-        (h) => `<button type="button" class="studio-spot" data-spot="${h.id}" aria-label="${h.label}">
+        (h) => `<button type="button" class="studio-spot" data-spot="${h.id}" aria-label="${h.label}" aria-expanded="false" aria-controls="studio-card">
           <span class="studio-dot" aria-hidden="true"></span>
           <span class="mono studio-spot-label">${h.label}</span>
         </button>`
@@ -207,9 +228,11 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     view.classList.add('is-focus');
     dragEl.classList.add('is-focus');
     getWorld()?.focusSpot?.(id);
+    spotsEl.querySelector(`[data-spot="${id}"]`)?.setAttribute('aria-expanded', 'true');
   }
 
   function hideCard() {
+    if (openSpot) spotsEl.querySelector(`[data-spot="${openSpot}"]`)?.setAttribute('aria-expanded', 'false');
     openSpot = null;
     cardEl.hidden = true;
     delete view.dataset.focus;
@@ -244,8 +267,22 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       setVariantOption(current, o.dataset.group, o.dataset.opt);
       return;
     }
+    const sz = e.target.closest('[data-size]');
+    if (sz) {
+      uiSize = STRAP_LENGTHS[sz.dataset.size] ? sz.dataset.size : 'm';
+      for (const b of panelEl.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed', String(b.dataset.size === uiSize));
+      syncUrl();
+      return;
+    }
     if (e.target.closest('[data-reset]')) {
       resetVariant(current);
+      uiSize = 'm';
+      for (const b of panelEl.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed', String(b.dataset.size === uiSize));
+      setView('front');
+      return;
+    }
+    if (e.target.closest('[data-save-card]')) {
+      saveCard();
       return;
     }
     if (e.target.closest('[data-copy-link]')) {
@@ -254,7 +291,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     }
     if (e.target.closest('[data-dossier]')) {
       const entry = specEntry(current, variantOf(current));
-      const blob = new Blob([specText(entry)], { type: 'text/plain' });
+      const blob = new Blob([specText(entry, uiSize)], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -283,7 +320,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
 
   let copyTok = 0;
   async function copyLink() {
-    const url = location.origin + '/studio?' + buildStudioQuery(current, variantOf(current));
+    const url = location.origin + '/studio?' + query();
     let ok = false;
     try {
       if (navigator.clipboard?.writeText) {
@@ -322,11 +359,112 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     else if (b.dataset.chrono === 'reset') { chrono.running = false; chrono.ms = 0; renderChrono(); }
   });
 
+  /* ---------- §33 S1: front / caseback ---------- */
+  function setViewButtons() {
+    for (const b of view.querySelectorAll('[data-studio-view]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.studioView === uiView));
+    }
+  }
+  function setView(v, { instant = false } = {}) {
+    uiView = v === 'back' ? 'back' : 'front';
+    hideCard();
+    setViewButtons();
+    getWorld()?.setView?.(uiView, { instant });
+    syncUrl();
+  }
+  view.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-studio-view]');
+    if (!b || b.dataset.studioView === uiView) return;
+    setView(b.dataset.studioView);
+  });
+
+  /* ---------- §33 S2: a shareable card, drawn on canvas (no library, no network) ---------- */
+  let statusTok = 0;
+  function cardStatus(text) {
+    const st = panelEl.querySelector('[data-copy-status]');
+    if (!st) return;
+    st.textContent = text;
+    st.dataset.state = 'ok';
+    clearTimeout(statusTok);
+    statusTok = setTimeout(() => {
+      const s2 = panelEl.querySelector('[data-copy-status]');
+      if (s2) { s2.textContent = ''; delete s2.dataset.state; }
+    }, 1600);
+  }
+  function saveCard() {
+    const m = byId(current);
+    const v = variantOf(current);
+    const cv = document.createElement('canvas');
+    cv.width = 1200; cv.height = 1500;
+    const g = cv.getContext('2d');
+    const serif = '"Bodoni Moda", Georgia, serif';
+    const mono = '"IBM Plex Mono", ui-monospace, monospace';
+    g.fillStyle = '#efeae0';
+    g.fillRect(0, 0, 1200, 1500);
+    g.strokeStyle = '#c9c2b4';
+    g.lineWidth = 2;
+    g.strokeRect(48, 48, 1104, 1404);
+    g.textAlign = 'left';
+    g.fillStyle = '#12110e';
+    g.font = `600 76px ${serif}`;
+    g.fillText('MERIDIAN', 96, 168);
+    g.fillStyle = '#6c665a';
+    g.font = `400 24px ${mono}`;
+    g.fillText('HORLOGERIE — MADE TO BE KEPT', 96, 212);
+    g.fillStyle = '#12110e';
+    g.font = `500 64px ${serif}`;
+    g.fillText(`${m.num} — ${m.name}`, 96, 318);
+    const finish = () => {
+      const opts = m.groups.map((gr) => optionOf(m, gr.id, v[gr.id])?.label).filter(Boolean);
+      g.textAlign = 'left';
+      g.fillStyle = '#12110e';
+      g.font = `500 42px ${serif}`;
+      g.fillText(money(price()), 96, 1250);
+      g.fillStyle = '#4a463d';
+      g.font = `400 24px ${mono}`;
+      opts.slice(0, 3).forEach((t, i) => g.fillText(t.toUpperCase(), 96, 1300 + i * 34));
+      g.fillText(`STRAP LENGTH ${STRAP_LENGTHS[uiSize]}`, 96, 1300 + Math.min(3, opts.length) * 34);
+      g.fillStyle = '#6c665a';
+      g.font = `400 22px ${mono}`;
+      g.fillText('A FICTIONAL OBJECT · MERIDIAN.EXAMPLE', 96, 1430);
+      cv.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `meridian-${m.id}-${Object.entries(v).filter(([, x]) => x).map(([, x]) => x).join('-') || 'standard'}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        cardStatus('Card saved');
+      }, 'image/png');
+    };
+    const shot = getWorld()?.snapshot?.(760, false);
+    if (shot) {
+      const img = new Image();
+      img.onload = () => { g.drawImage(img, 220, 370, 760, 760); finish(); };
+      img.onerror = finish;
+      img.src = shot;
+    } else finish();
+  }
+
   spotsEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-spot]');
     if (!b) return;
     if (openSpot === b.dataset.spot) hideCard();
     else showCard(b.dataset.spot);
+  });
+  // §33 S4: arrow keys walk the visible hotspots; Enter/Space opens the card (native button)
+  spotsEl.addEventListener('keydown', (e) => {
+    if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+    const btns = [...spotsEl.querySelectorAll('[data-spot]')].filter((b) => b.style.visibility !== 'hidden');
+    const i = btns.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? btns.length - 1 : (i + (back ? -1 : 1) + btns.length) % btns.length;
+    btns[n].focus();
   });
   document.addEventListener('keydown', (e) => {
     if (active && e.key === 'Escape' && openSpot) hideCard();
@@ -334,26 +472,63 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
 
   /* ---------- 360 rotation: pointer drag + keyboard (V2.17) ---------- */
   let down = false, lx = 0, ly = 0, lastT = 0;
+  // §33 S5: two fingers pinch-zoom (1×–2.5×); a double tap returns to the standard pose at 1×
+  const pts = new Map();
+  let pinch0 = 0, zoom0 = 1, tapT = 0, tapX = 0, tapY = 0;
+  function resetAll() {
+    getWorld()?.resetView?.();
+    uiView = 'front';
+    setViewButtons();
+    syncUrl();
+  }
   dragEl.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) return; // loupe + chrono controls are not a rotate gesture
     if (loupe.isOpen()) return; // §29: the loupe owns the pointer while it is open
     if (openSpot) hideCard();
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { dragEl.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch0 = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      zoom0 = getWorld()?.zoom?.() ?? 1;
+      down = false;
+      dragEl.classList.remove('is-dragging');
+      return;
+    }
+    if (pts.size > 2) return;
+    const now = performance.now();
+    if (e.pointerType === 'touch' && now - tapT < 300 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 24) {
+      tapT = 0;
+      pts.delete(e.pointerId);
+      resetAll();
+      return;
+    }
+    tapT = now; tapX = e.clientX; tapY = e.clientY;
     down = true;
-    lx = e.clientX; ly = e.clientY; lastT = performance.now();
-    dragEl.setPointerCapture(e.pointerId);
+    lx = e.clientX; ly = e.clientY; lastT = now;
     dragEl.classList.add('is-dragging');
   });
   dragEl.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d > 4 && pinch0) getWorld()?.setZoom?.((zoom0 * d) / pinch0);
+      return;
+    }
     if (!down) return;
     const w = getWorld();
     w?.spin?.((e.clientX - lx) * 0.008, (e.clientY - ly) * 0.006);
     lx = e.clientX; ly = e.clientY;
   });
   const up = (e) => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch0 = 0;
+    try { dragEl.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     if (!down) return;
     down = false;
     dragEl.classList.remove('is-dragging');
-    try { dragEl.releasePointerCapture(e.pointerId); } catch { /* already released */ }
   };
   dragEl.addEventListener('pointerup', up);
   dragEl.addEventListener('pointercancel', up);
@@ -371,7 +546,11 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   });
 
   // audit hook: reset the idle turntable to the default pose before full-UI shots
-  window.addEventListener('studio-reset', () => getWorld()?.resetView?.());
+  window.addEventListener('studio-reset', () => {
+    getWorld()?.resetView?.();
+    uiView = 'front';
+    setViewButtons();
+  });
 
   /* ---------- hotspot projection loop (only while the studio is on screen) ---------- */
   let boundWorld = null;
@@ -389,6 +568,13 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     const w = getWorld();
     if (!w?.projectHotspots) return;
     if (w !== boundWorld) syncWorld(false); // world arrived after the route event (lazy load)
+    // §33 S1/S5: the world owns view + zoom, the UI mirrors them (drag / double-tap can change both)
+    const st = w.studioStats?.();
+    if (st) {
+      if (st.view !== uiView) { uiView = st.view; setViewButtons(); }
+      const z = st.zoom.toFixed(2);
+      if (view.dataset.zoom !== z) view.dataset.zoom = z;
+    }
     const list = w.projectHotspots();
     if (loupe.isOpen()) {
       const c = loupe.center();
@@ -446,13 +632,15 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
 
   return {
     enter() {
-      applyQuery(); // a query on entry (deep link, popstate from another route) wins
+      if (!applyQuery()) { uiView = 'front'; uiSize = 'm'; } // a query on entry (deep link, popstate from another route) wins
       active = true;
       current = getSelected();
       applyStudioAccent(current);
       boundWorld = null;
       renderPanel();
+      setViewButtons();
       syncWorld(false);
+      getWorld()?.setView?.(uiView, { instant: true });
       lastTimeSec = -1;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(tick);

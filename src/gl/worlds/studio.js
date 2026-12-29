@@ -159,6 +159,10 @@ export function createWorld(stage) {
   let drawerOpen = false;
   let shift = 0;
   let flyK = 0;
+  // §33 S1/S5: caseback pose, eased half-turn, pinch zoom
+  let viewMode = 'front';
+  let viewAnim = null;
+  let zoom = 1;
 
   /* ---------- §28b hotspot focus: 450–550ms eased camera move to the part ---------- */
   let focusId = null;
@@ -200,6 +204,7 @@ export function createWorld(stage) {
 
   function spin(dx, dy) {
     if (focusId || focusTo > 0) blurSpot();
+    viewAnim = null; viewMode = 'front';
     yaw += dx;
     pitch = clamp(pitch + dy, -0.5, 0.5);
     vy = dx; vp = dy;
@@ -211,7 +216,20 @@ export function createWorld(stage) {
   }
   function resetView() {
     yaw = 0; pitch = 0; vy = 0; vp = 0; idle = 0;
+    viewMode = 'front'; viewAnim = null; zoom = 1;
   }
+  // §33 S1: the caseback is the same watch turned half a turn; hotspot facing already reads the
+  // normal on both sides, so every hotspot keeps working.
+  function setView(v, { instant = false } = {}) {
+    viewMode = v === 'back' ? 'back' : 'front';
+    const target = viewMode === 'back' ? Math.PI : 0;
+    vy = vp = 0; idle = 0;
+    if (focusId || focusTo > 0) blurSpot();
+    if (reduced || instant) { yaw = target; viewAnim = null; }
+    else viewAnim = { from: yaw, to: target, t0: performance.now() };
+  }
+  // §33 S5: pinch zoom 1×..2.5×
+  function setZoom(z) { zoom = clamp(z, 1, 2.5); }
 
   function select(id, { instant = false } = {}) {
     if (!id || id === currentId) return;
@@ -235,19 +253,19 @@ export function createWorld(stage) {
     models[from].root.visible = true;
   }
 
-  function snapshot() {
+  function snapshot(size = 112, cap = true) {
     try {
       renderer.setRenderTarget(null);
       renderer.clear();
       renderer.render(scene, camera);
       const c = document.createElement('canvas');
-      c.width = c.height = 112;
+      c.width = c.height = size;
       const g = c.getContext('2d');
       const src = renderer.domElement;
       const s = Math.min(src.width, src.height);
-      g.drawImage(src, (src.width - s) / 2, (src.height - s) / 2, s, s, 0, 0, 112, 112);
-      const url = c.toDataURL('image/jpeg', 0.62);
-      return url.length <= 20000 ? url : null; // V2.18: thumbnail capped at 20 KB
+      g.drawImage(src, (src.width - s) / 2, (src.height - s) / 2, s, s, 0, 0, size, size);
+      const url = c.toDataURL('image/jpeg', cap ? 0.62 : 0.82);
+      return !cap || url.length <= 20000 ? url : null; // V2.18: thumbnail capped at 20 KB
     } catch {
       return null;
     }
@@ -304,7 +322,7 @@ export function createWorld(stage) {
     const tx = b.tx - (port ? 0 : 0.3) * shift;
     const ty = b.ty + (port ? 0.34 : 0) * shift;
     const f = Math.max(0.18, b.f - (port ? 0.18 : 0.1) * shift);
-    const dist = clamp(1.95 / (TAN * f), 3.6, 42);
+    const dist = clamp(1.95 / (TAN * f), 3.6, 42) / zoom;
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
     const lx = -tx * halfW, ly = -ty * halfH;
@@ -357,6 +375,7 @@ export function createWorld(stage) {
       flyK = 0;
       yaw = 0; pitch = 0;
       vy = vp = 0;
+      viewMode = 'front'; viewAnim = null; zoom = 1;
       focusId = null; focusSpot = null; focusFrom = 0; focusTo = 0; focusK = 0;
     },
     deactivate() {
@@ -375,6 +394,10 @@ export function createWorld(stage) {
     spin,
     nudge,
     resetView,
+    setView,
+    setZoom,
+    zoom: () => zoom,
+    studioStats: () => ({ view: viewMode, zoom, yaw }),
     snapshot,
     projectHotspots,
     setDrawer(open) { drawerOpen = open; idle = 0; },
@@ -404,13 +427,21 @@ export function createWorld(stage) {
         focusK = focusTo;
       }
       if (!reduced) {
-        idle += dt;
-        if (!drawerOpen && !loupeDraw && idle > 4 && !focusId && focusTo === 0) yaw += 0.12 * dt;
-        yaw += vy;
-        pitch = clamp(pitch + vp, -0.5, 0.5);
-        vy *= 0.94; vp *= 0.94;
-        if (Math.abs(vy) < 0.0004) vy = 0;
-        if (Math.abs(vp) < 0.0004) vp = 0;
+        if (viewAnim) {
+          const k = clamp((performance.now() - viewAnim.t0) / 520);
+          yaw = viewAnim.from + (viewAnim.to - viewAnim.from) * easeInOut(k);
+          if (k >= 1) { yaw = viewAnim.to; viewAnim = null; }
+        } else {
+          idle += dt;
+          // §33 S1: the idle turntable only drifts from the front pose, never off the caseback
+          if (!drawerOpen && !loupeDraw && idle > 4 && !focusId && focusTo === 0 && viewMode === 'front') yaw += 0.12 * dt;
+          yaw += vy;
+          pitch = clamp(pitch + vp, -0.5, 0.5);
+          // §33 S5: inertia settles under 1.5 s (0.90^n < 0.0004 after ~55 frames)
+          vy *= 0.9; vp *= 0.9;
+          if (Math.abs(vy) < 0.0004) vy = 0;
+          if (Math.abs(vp) < 0.0004) vp = 0;
+        }
       }
       root.rotation.set(pitch, yaw, 0);
       shift += ((drawerOpen ? 1 : 0) - shift) * Math.min(1, dt * 6);

@@ -13,6 +13,9 @@ export const SPECS = {
   veil: { calibre: 'M-05', jewels: 21, vph: 21600, reserve: 42, water: '30 m', crystal: 'Sapphire, front and back' },
 };
 
+// §33 S3: strap length is a choice, not a price change — it lives on the sheet, the card and the dossier.
+export const STRAP_LENGTHS = { s: '150 mm', m: '160 mm', l: '170 mm' };
+
 // Rows shown in the compare table, in order. `row` reads one model entry.
 export const COMPARE_ROWS = [
   { key: 'price', label: 'Price', row: (e) => '$' + e.price.toLocaleString('en-US') },
@@ -40,7 +43,8 @@ export function specEntry(id, variant) {
 }
 
 // Plain-text spec sheet, also the body of the Dossier download.
-export function specText(entry) {
+export function specText(entry, size) {
   const lines = COMPARE_ROWS.map((r) => `${r.label}: ${r.row(entry)}`);
+  if (STRAP_LENGTHS[size]) lines.push(`Strap length: ${STRAP_LENGTHS[size]}`);
   return [`MERIDIAN ${entry.num} — ${entry.name}`, ...lines, '', 'A fictional watch. No order is placed by downloading this sheet.'].join('\n');
 }

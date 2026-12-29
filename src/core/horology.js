@@ -55,6 +55,9 @@ export function moonPhase(date = new Date()) {
   return (((days / SYNODIC) % 1) + 1) % 1;
 }
 
+// §33 S1/S3: Studio view + strap length are shareable state too.
+export const STUDIO_SIZES = ['s', 'm', 'l'];
+
 // Studio share state: only known models and known option ids survive. `clock` is never emitted.
 export function parseStudioQuery(search = '') {
   const q = new URLSearchParams(search || '');
@@ -65,10 +68,15 @@ export function parseStudioQuery(search = '') {
     const o = q.get(g.id);
     if (o && g.options.some((x) => x.id === o)) variant[g.id] = o;
   }
-  return { model: m.id, variant };
+  const out = { model: m.id, variant };
+  const v = q.get('view');
+  if (v === 'front' || v === 'back') out.view = v;
+  const sz = q.get('size');
+  if (STUDIO_SIZES.includes(sz)) out.size = sz;
+  return out;
 }
 
-export function buildStudioQuery(model, variant = {}) {
+export function buildStudioQuery(model, variant = {}, extra = {}) {
   const m = STUDIO.find((x) => x.id === model);
   if (!m) return '';
   const q = new URLSearchParams({ model: m.id });
@@ -76,6 +84,8 @@ export function buildStudioQuery(model, variant = {}) {
     const o = variant && variant[g.id];
     if (o && g.options.some((x) => x.id === o)) q.set(g.id, o);
   }
+  if (extra.view === 'back') q.set('view', 'back');
+  if (STUDIO_SIZES.includes(extra.size) && extra.size !== 'm') q.set('size', extra.size);
   return q.toString();
 }
 

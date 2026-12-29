@@ -569,6 +569,10 @@
             aria-label="3D watch viewer — drag or use the arrow keys to rotate" data-studio-drag>
             <div class="studio-hud">
               <p class="mono studio-live">LOCAL TIME · <span data-live-time>--:--:--</span> · 6 BEATS/S</p>
+              <div class="studio-views" role="group" aria-label="View">
+                <button type="button" class="mono studio-tool" data-studio-view="front" aria-pressed="true">Front</button>
+                <button type="button" class="mono studio-tool" data-studio-view="back" aria-pressed="false">Caseback</button>
+              </div>
               <button type="button" class="mono studio-tool" data-loupe-toggle aria-pressed="false">Loupe 2.5×</button>
             </div>
             <div class="studio-chrono" data-chrono-controls hidden>
@@ -585,7 +589,7 @@
             <span class="mono loupe-part" data-loupe-part></span>
           </div>
           <div class="studio-hotspots" data-studio-hotspots></div>
-          <div class="studio-card" data-studio-card hidden></div>
+          <div class="studio-card" id="studio-card" data-studio-card hidden></div>
           <p class="studio-fallback">This piece turns in three dimensions. Your browser has 3D switched off — every option below still applies, and the tray still works.</p>
         </div>
       </section>

@@ -543,3 +543,12 @@ html[data-route='studio'] .tray-studio-link { display: none; }
   .tray-panel, .tray-scrim, .tray-fly { transition: none; }
   .studio-viewer { cursor: default; }
 }
+
+/* ---------- §33 Studio craft: front/caseback, strap length, save card ---------- */
+.studio-views { display: flex; gap: 6px; flex: none; }
+.studio-opts--size { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.studio-size-opt { justify-content: center; min-height: 44px; padding: 8px 4px; }
+.studio-size-opt .studio-opt-label { text-align: center; }
+@media (max-width: 899px) {
+  .studio-hud { flex-wrap: wrap; row-gap: 6px; }
+}

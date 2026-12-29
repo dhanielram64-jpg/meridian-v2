@@ -296,7 +296,7 @@ console.log('horology ok');
 import { mechAt, explodeAt } from '../src/gl/mech.js';
 import { MODELS as SHOW_MODELS } from '../src/config/showcase.js';
 import { STUDIO } from '../src/config/models.js';
-import { SPECS, specEntry } from '../src/config/specs.js';
+import { SPECS, specEntry, specText } from '../src/config/specs.js';
 {
   for (const m of SHOW_MODELS) {
     for (let ch = 1; ch <= 4; ch++) {
@@ -459,4 +459,17 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.equal(fw.smudge && fw.edgeWear && fw.scratches && fw.grounding, true, `watch.finish flags ${JSON.stringify(fw)}`);
   rm2.dispose();
   console.log('finish §7b ok');
+}
+
+// --- §33 Studio craft: shareable view/size, strap length on the sheet ---
+{
+  const H = await import('../src/core/horology.js');
+  assert.deepEqual(H.parseStudioQuery('?model=orbit&view=back&size=l'), { model: 'orbit', variant: {}, view: 'back', size: 'l' });
+  assert.deepEqual(H.parseStudioQuery('?model=orbit&view=side&size=xl'), { model: 'orbit', variant: {} });
+  assert.equal(H.buildStudioQuery('orbit', {}, { view: 'back', size: 'l' }), 'model=orbit&view=back&size=l');
+  assert.equal(H.buildStudioQuery('orbit', {}, { size: 'm', view: 'front' }), 'model=orbit');
+  const e = specEntry('origin', null);
+  assert.ok(specText(e, 'l').includes('Strap length: 170 mm'));
+  assert.ok(!specText(e).includes('Strap length'));
+  console.log('studio §33 craft ok');
 }
