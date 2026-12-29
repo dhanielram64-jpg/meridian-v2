@@ -991,7 +991,7 @@ def main():
                     'split': ('explode-columnwheel', 'explode-pushers'),
                     'veil': ('explode-skeleton', 'explode-balance', 'explode-escapement'),
                 }
-                texcap = {'origin': 10, 'depth': 13, 'orbit': 13, 'split': 12, 'veil': 11}
+                texcap = {'origin': 16, 'depth': 19, 'orbit': 19, 'split': 18, 'veil': 17}
                 need(set(mods) == set(cal), f"{tag}: models {sorted(mods)}")
                 sigs, sils = [], []
                 for mid in cal:
@@ -1053,7 +1053,8 @@ def main():
                     fin = dw.get('finish') or {}
                     for k in ('smudge', 'edgeWear', 'scratches', 'grounding'):
                         need(fin.get(k) is True, f"{tag} {mid}: finish.{k} {fin.get(k)}")
-                    need(dw.get('textures', 99) <= texcap[mid], f"{tag} {mid}: textures {dw.get('textures')} over cap {texcap[mid]}")
+                    need(texcap[mid] - 1 <= dw.get('textures', 0) <= texcap[mid],
+                         f"{tag} {mid}: textures {dw.get('textures')} not base+1 (cap {texcap[mid]})")
                     sm = mm.get('smudge') or {}
                     need(0.3 <= (sm.get('mean') or 0) <= 4, f"{tag} {mid}: crystal haze mean abs diff {sm.get('mean')} (want 0.3-4)")
                     gr = mm.get('ground') or {}
