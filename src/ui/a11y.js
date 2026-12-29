@@ -6,7 +6,9 @@ import { createModal } from './modal.js';
 export function initA11y({ router, studio }) {
   const html = document.documentElement;
   const live = document.getElementById('sr-live');
-  const say = (msg) => { if (live) { live.textContent = ''; setTimeout(() => { live.textContent = msg; }, 30); } };
+  // synchronous: the clear-then-timeout pattern lost the announcement while the main thread was busy
+  // (asserted by gate 19 right after the keypress)
+  const say = (msg) => { if (live) live.textContent = msg; };
 
   function pick(id) {
     const m = STUDIO.find((x) => x.id === id);
