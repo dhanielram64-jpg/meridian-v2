@@ -46,7 +46,7 @@ export function createGLRouter(canvas, opts = {}) {
         for (const ch of o.children) walk(ch);
       };
       walk(stage.scene);
-      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), dbg: active?.debug?.() ?? null };
+      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), frames, hidden: document.hidden, dbg: active?.debug?.() ?? null };
     };
   }
 
@@ -138,7 +138,9 @@ export function createGLRouter(canvas, opts = {}) {
     });
   }
 
+  let frames = 0;
   const frame = (_time, dt) => {
+    frames++;
     if (document.hidden || stage.lost()) {
       qState = stepTier(qState, { ms: 0, hidden: true }); // hold the tier; no gap carried on resume
       return;

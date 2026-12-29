@@ -2484,6 +2484,7 @@ for (const [w, h, vp] of VPS) {
         return {
           active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
           q: d.q ?? null, watch: d.watch || null, sil: d.silhouette || null, mech: d.mech || null,
+          fr: s.frames ?? null, hidden: !!s.hidden,
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         };
       });
@@ -2497,14 +2498,24 @@ for (const [w, h, vp] of VPS) {
             s = await dbg();
             const q = s.q;
             const qok = qExp == null || (typeof q === 'number' && Math.abs(q - qExp) < 0.06);
-            if (s.active[0] === expect && qok) return s;
+            if (s.active[0] === expect && qok) {
+              // wait for two real frames past the scroll: SwiftShader draws slowly, so the
+              // canvas still shows the previous state while the DOM has already moved on
+              const f0 = s.fr;
+              for (let k = 0; k < 24 && f0 != null; k++) {
+                await g.p.waitForTimeout(250);
+                s = await dbg();
+                if ((s.fr ?? 0) - f0 >= 2) break;
+              }
+              return s;
+            }
           }
         }
         return s;
       };
       const snap = async (id, ch, q) => {
         const s = await go(cP(id, ch, q), `${id}-${ch}`, q);
-        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, mech: s.mech, sw: s.sw, cw: s.cw };
+        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, mech: s.mech, sw: s.sw, cw: s.cw, fr: s.fr, hidden: s.hidden };
       };
       // §31b pixel proof: the centre of the frame must change between intact and exploded
       const midClip = { x: Math.max(0, Math.round(w / 2 - 160)), y: Math.max(0, Math.round(h / 2 - 160)), width: Math.min(320, w), height: Math.min(320, h), scale: 1 };
@@ -2531,7 +2542,7 @@ for (const [w, h, vp] of VPS) {
         const bMid = await clipShot(g.p, g.cdp, midClip);
         m.px = await pxDiff(b0, bMid);
         if ((vp === 'd1440' && id !== 'origin') || (vp === 'p375' && id === 'orbit')) {
-          await g.p.screenshot({ path: path.join(OUT, `${vp}-${id}-3-exploded-full.jpg`), type: 'jpeg', quality: 82 });
+          await g.p.screenshot({ path: path.join(OUT, `${vp}-${id}-3-exploded-full.jpg`), type: 'jpeg', quality: 82, timeout: 120000 });
           out.shots.push(`${vp}-${id}-3-exploded-full.jpg`);
         }
         m.exEnd = await snap(id, 3, 0.94);
