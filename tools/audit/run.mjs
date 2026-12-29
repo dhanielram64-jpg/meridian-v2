@@ -501,9 +501,7 @@ for (const [w, h, vp] of VPS) {
       for (let i = 0; i < da.length; i += 16) { s += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); n += 3; }
       return +(s / n).toFixed(3);
     }, { a, b });
-    // NB: without captureBeyondViewport:false a clip on a scrolled page resolves against the
-    // document, not the viewport — every g20b shot then captured the static top of the page
-    const clipShot = async (page, cdp, rect, extra = {}) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: rect, ...extra })).data;
+    const clipShot = async (page, cdp, rect) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: rect })).data;
     const centerClip = { x: Math.max(0, Math.round((w - 300) / 2)), y: Math.max(0, Math.round((h - 300) / 2)), width: Math.min(300, w), height: Math.min(300, h), scale: 1 };
     const clipOf = async (page, sel) => page.evaluate((sel) => {
       const e = document.querySelector(sel); if (!e) return null;
@@ -2536,21 +2534,23 @@ for (const [w, h, vp] of VPS) {
         const y1 = Math.min(h, Math.max(...bs.map((x) => x.y + x.h)) + pad);
         return x1 - x0 > 20 && y1 - y0 > 20 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
       };
-      const pxDiff = async (a, b) => g.p.evaluate(async ([a, b]) => {
+      // crop in the page: a CDP `clip` returned the same static pixels twice, so capture the whole
+      // viewport (the path the watch crops already use) and slice the watch box out of it here
+      const pxDiff = async (a, b, r) => g.p.evaluate(async ({ a, b, r }) => {
         const load = async (s) => {
           const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
-          const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
-          const g2 = cv.getContext('2d', { willReadFrequently: true }); g2.drawImage(img, 0, 0);
-          return g2.getImageData(0, 0, cv.width, cv.height).data;
+          const cv = document.createElement('canvas'); cv.width = r.width; cv.height = r.height;
+          const g2 = cv.getContext('2d', { willReadFrequently: true }); g2.drawImage(img, -r.x, -r.y);
+          return { d: g2.getImageData(0, 0, cv.width, cv.height).data, j: cv.toDataURL('image/jpeg', 0.6) };
         };
-        const da = await load(a), db = await load(b);
+        const A = await load(a), B = await load(b);
         let n = 0, sum = 0;
-        for (let i = 0; i < da.length; i += 4) {
-          const dd = Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]);
+        for (let i = 0; i < A.d.length; i += 4) {
+          const dd = Math.abs(A.d[i] - B.d[i]) + Math.abs(A.d[i + 1] - B.d[i + 1]) + Math.abs(A.d[i + 2] - B.d[i + 2]);
           sum += dd; if (dd > 24) n++;
         }
-        return { changed: n, mean: +(sum / (da.length / 4)).toFixed(2) };
-      }, [a, b]);
+        return { changed: n, mean: +(sum / (A.d.length / 4)).toFixed(2), j0: A.j, j1: B.j };
+      }, { a, b, r });
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
         const m = { dial: await snap(id, 1, 0.6), detail: await snap(id, 2, 0.5) };
         m.ex0 = await snap(id, 3, 0.16);
@@ -2558,12 +2558,16 @@ for (const [w, h, vp] of VPS) {
         const clip = unionBox(m.ex0.box, m.exMid.box);
         m.clip = clip;
         if (clip) {
+          const full = async () => (await g.cdp.send('Page.captureScreenshot', { format: 'png' })).data;
           await snap(id, 3, 0.16);
-          const noBeyond = { captureBeyondViewport: false };
-          const b0 = await clipShot(g.p, g.cdp, { ...clip, scale: 1 }, noBeyond);
+          const b0 = await full();
           await snap(id, 3, 0.45);
-          const bMid = await clipShot(g.p, g.cdp, { ...clip, scale: 1 }, noBeyond);
-          m.px = await pxDiff(b0, bMid);
+          const bMid = await full();
+          const { j0, j1, ...px } = await pxDiff(b0, bMid, clip);
+          m.px = px;
+          if (vp === 'd1440' && !(px.changed >= 40 || px.mean > 1.5)) {
+            for (const [k, j] of [['px0', j0], ['pxMid', j1]]) fs.writeFileSync(path.join(OUT, `${vp}-${id}-${k}.jpg`), Buffer.from(j.split(',')[1], 'base64'));
+          }
         }
         if ((vp === 'd1440' && id !== 'origin') || (vp === 'p375' && id === 'orbit')) {
           await g.p.screenshot({ path: path.join(OUT, `${vp}-${id}-3-exploded-full.jpg`), type: 'jpeg', quality: 82, timeout: 120000 });
