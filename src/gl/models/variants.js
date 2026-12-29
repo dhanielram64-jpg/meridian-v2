@@ -380,7 +380,8 @@ export function createOrbit(mats) {
   return wrap(base, 'orbit', texs, (st) => {
     const mt = st.moonT || 0;
     moonDisc.rotation.z = -mt * TAU;
-    cam.rotation.z = -mt * TAU;
+    // §32.1 orbit-3: the 59-tooth cam advances in whole-tooth steps (camTurns is quantised)
+    cam.rotation.z = -(st.camTurns ?? mt) * TAU;
     lever.rotation.z = 0.55 + Math.sin(mt * TAU * 29.5) * 0.05;
     const k = st.stars ?? 0;
     skyMat.opacity = 0.92 * k;
@@ -538,5 +539,11 @@ export function createVeil(mats) {
   chapter.position.z = 0.205;
   root.add(chapter);
 
-  return wrap(base, 'veil', texs, () => {});
+  // §32.1 veil-3: the open-worked plate eases back and the ring lifts so the escapement shows
+  return wrap(base, 'veil', texs, (st) => {
+    const sk = st.skeleton || 0;
+    plate.position.z = -0.062 - 0.075 * sk;
+    chapter.position.z = 0.205 + 0.03 * sk;
+    plate.rotation.z = 0.06 * sk;
+  });
 }

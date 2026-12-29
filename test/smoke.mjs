@@ -291,3 +291,76 @@ console.log('horology ok');
   assert.equal(r.tier, 'medium', 'fast frames must climb one tier after ~6s');
   console.log('specs/fit/quality ok');
 }
+
+// --- §32.1 mechAt: deterministic scrub parameters, quantised where the mechanism says so ---
+import { mechAt, explodeAt } from '../src/gl/mech.js';
+import { MODELS as SHOW_MODELS } from '../src/config/showcase.js';
+import { STUDIO } from '../src/config/models.js';
+import { SPECS, specEntry } from '../src/config/specs.js';
+{
+  for (const m of SHOW_MODELS) {
+    for (let ch = 1; ch <= 4; ch++) {
+      let prev = null;
+      for (let i = 0; i <= 20; i++) {
+        const s = mechAt(m.id, ch, i / 20);
+        assert.equal(s.q, i / 20);
+        for (const [k, v] of Object.entries(s)) {
+          if (typeof v === 'number') assert.ok(Number.isFinite(v), `mechAt ${m.id} ch${ch} ${k} not finite`);
+        }
+        if (prev) {
+          assert.ok(s.train >= prev.train - 1e-9, 'train monotonic');
+          assert.ok(s.bezelClicks >= prev.bezelClicks, 'bezel clicks monotonic');
+          assert.ok(s.camTurns >= prev.camTurns - 1e-9, 'cam steps monotonic');
+          assert.ok(s.lume >= prev.lume - 1e-9, 'lume monotonic');
+        }
+        prev = s;
+      }
+    }
+  }
+  // Depth: exactly 60 clicks over 120°, readout value == clicks × 2
+  const d2 = [0, 0.2, 0.5, 0.8, 1].map((q) => mechAt('depth', 2, q));
+  assert.equal(new Set(d2.map((s) => s.bezelClicks)).size, 5);
+  assert.equal(d2[4].bezelClicks, 60);
+  assert.equal(d2[4].bezelDeg, 120);
+  assert.ok(d2.every((s) => s.bezelClicks <= 60 && s.bezelDeg === s.bezelClicks * 2));
+  assert.ok(mechAt('depth', 3, 0.8).lume > mechAt('depth', 3, 0.1).lume);
+  assert.ok(mechAt('depth', 3, 0.8).dark > 0);
+  // Orbit: cam steps in whole teeth
+  for (let i = 0; i <= 59; i++) {
+    const s = mechAt('orbit', 3, i / 59);
+    assert.ok(Math.abs(s.camTurns * 59 - Math.round(s.camTurns * 59)) < 1e-9, 'cam tooth step');
+  }
+  assert.ok(mechAt('orbit', 3, 0.9).moonT > mechAt('orbit', 3, 0.1).moonT);
+  // Split: chrono sweep and no pusher click (pressed stays in [0,1])
+  assert.ok(Math.abs(mechAt('split', 3, 0.5).chrono - 15) < 1e-9);
+  assert.ok(mechAt('split', 2, 0.3).pushTop > 0 && mechAt('split', 2, 0.3).pushBottom === 0);
+  // Veil: balance amplitude and skeleton opening grow with q
+  assert.ok(mechAt('veil', 3, 0.9).balanceAmp > mechAt('veil', 3, 0.1).balanceAmp);
+  assert.ok(mechAt('veil', 3, 0.9).skeleton > mechAt('veil', 3, 0.1).skeleton);
+  // Origin: rotor/train run, balance calms on origin-4
+  assert.ok(mechAt('origin', 3, 0.8).rotor > mechAt('origin', 3, 0.2).rotor);
+  assert.ok(mechAt('origin', 3, 0.8).train > 0);
+  assert.equal(mechAt('origin', 4, 0.5).train, 0);
+  // §32.3 exploded window: intact <0.22, open at 0.45, peak 0.62, intact ≥0.92
+  assert.equal(explodeAt(0.1), 0);
+  assert.ok(explodeAt(0.45) > 0.4);
+  assert.equal(explodeAt(0.62), 1);
+  assert.equal(explodeAt(0.98), 0);
+  // clamp / NaN guard
+  assert.equal(mechAt('depth', 2, -3).q, 0);
+  assert.equal(mechAt('depth', 2, 9).q, 1);
+  assert.equal(mechAt('origin', 3, NaN).q, 0);
+  // §32.3 callout still anchored to the movement plate
+  const o3 = CALLOUT_ITEMS.showcase.find((c) => c.id === 'origin-3');
+  assert.equal(o3.text, 'CAL. M-01 · 21 JEWELS · 21,600 VPH');
+  assert.equal(o3.anchor, 'plate');
+  // §32.7 specs consistency with config
+  assert.deepEqual(Object.keys(SPECS).sort(), STUDIO.map((m) => m.id).sort());
+  for (const m of STUDIO) {
+    const e = specEntry(m.id, null);
+    assert.equal(e.price, m.price);
+    assert.equal(e.num, m.num);
+    assert.ok(SPECS[m.id].vph > 0 && SPECS[m.id].jewels > 0);
+  }
+  console.log('mechAt/specs ok');
+}

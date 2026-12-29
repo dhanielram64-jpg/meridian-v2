@@ -40,6 +40,20 @@ export function createWatch(mats) {
     return m;
   };
 
+  // §32.1 winding rotor: a gold half-disc on a hub, behind the bridges, spins with q
+  const rotorG = new THREE.Group();
+  rotorG.position.set(0, 0, -0.42);
+  root.add(rotorG);
+  const rotorW = mesh(new THREE.CircleGeometry(0.76, 40, 0.35, Math.PI), gilt);
+  rotorG.add(rotorW);
+  const rotorHub = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 24), steelPolished);
+  rotorHub.rotation.x = Math.PI / 2;
+  rotorG.add(rotorHub);
+  const rotorRing = mesh(new THREE.RingGeometry(0.6, 0.76, 40, 1, 0.35, Math.PI), steelPolished);
+  rotorRing.position.z = 0.004;
+  rotorG.add(rotorRing);
+  reg(rotorG, [0, 0, -0.63]); // lands between caseback (-1.34) and bridges (-0.92) when open
+
   /* ================= CASE ================= */
   const caseG = new THREE.Group();
   root.add(caseG);
@@ -530,7 +544,7 @@ export function createWatch(mats) {
     crownSpin.rotation.x = (reserve / 42) * Math.PI * 6;
 
     // gear train: escape wheel drives the ratios so the train visibly turns with the scroll
-    const s = (watchSeconds / 20) * TAU;
+    const s = (watchSeconds / 20) * TAU + (state.train || 0) * TAU;
     gears.escape.rotation.z = -s;
     gears.fourth.rotation.z = s * (18 / 24);
     gears.third.rotation.z = -s * (18 / 28);
@@ -538,8 +552,11 @@ export function createWatch(mats) {
     gears.barrel.rotation.z = -s * (18 / 40);
     gears.ratchet.rotation.z = -s * (18 / 24);
 
-    // balance: 3 Hz
-    balanceG.rotation.z = reduced ? 0 : Math.sin(TAU * 3 * time) * 0.85;
+    // §32.1 rotor + balance follow the showcase scrub (origin-3 / veil-3)
+    rotorG.rotation.z = state.rotor || 0;
+    balanceG.rotation.z = reduced
+      ? 0
+      : Math.sin(TAU * 3 * time + (state.balancePhase || 0)) * (state.balanceAmp ?? 0.85);
 
     // explosion
     if (state.skipExplode) return;

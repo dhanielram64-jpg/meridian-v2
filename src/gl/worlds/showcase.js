@@ -7,6 +7,7 @@ import { sampleCloud, createDissolve } from '../particles.js';
 import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
+import { mechAt } from '../mech.js';
 
 const TAN = Math.tan((15 * Math.PI) / 180);
 
@@ -99,6 +100,10 @@ export function createWorld(stage) {
   let mode = '';
   let cloudTick = 0;
   let flyK = 0;
+  // §32.2: chapters that get a macro dolly-in and a raking light cue.
+  const DETAIL = new Set(['origin-3', 'depth-2', 'depth-3', 'orbit-3', 'split-3', 'split-4', 'veil-3']);
+  const fwd = new THREE.Vector3();
+  let lastDbg = null;
 
   const models = {};
   const dissolves = {};
@@ -292,30 +297,26 @@ export function createWorld(stage) {
     };
     const c = chapterOf(idx, progress);
     const k = [0, 1, 2, 3].map((i) => ck(idx, i, progress));
+    // §32.1: one pure source for every mechanism; reduced motion freezes a representative pose.
+    const mq = reduced ? (id === 'depth' && c === 3 ? 1 : 0.5) : k[c];
+    const mech = mechAt(id, c + 1, mq);
+    Object.assign(st, {
+      train: mech.train, rotor: mech.rotor,
+      balanceAmp: mech.balanceAmp, balancePhase: mech.balancePhase,
+      bezelDeg: mech.bezelDeg, lume: mech.lume, dark: mech.dark,
+      moonT: mech.moonT, camTurns: mech.camTurns, stars: mech.stars,
+      chrono: mech.chrono, pushTop: mech.pushTop, pushBottom: mech.pushBottom,
+      skeleton: mech.skeleton,
+      explode: reduced ? 0 : mech.explode,
+    });
     if (id === 'origin') {
       st.showStrap = progress > 0.162;
       st.strapT = smoothstep(0.162, 0.206, progress);
-      const [b3a, b3b] = chapterRange(0, 2);
-      if (progress >= b3a - 0.006 && progress <= b3b + 0.004) {
-        const r = clamp((progress - (b3a - 0.006)) / (b3b - b3a + 0.01));
-        st.explode = smoothstep(0, 0.34, r) * (1 - smoothstep(0.72, 1, r));
-      }
     } else if (id === 'depth') {
-      st.bezelDeg = Math.min(60, Math.floor(k[1] * 60)) * 2;
-      st.lume = c === 0 ? 0.2 : c === 1 ? 0.3 : c === 2 ? lerp(0.3, 1.6, k[2]) : 1.2;
-      st.dark = c === 2 ? smoothstep(0, 0.6, k[2]) : c === 3 ? 1 : 0;
       st.waterT = c === 2 ? smoothstep(0.02, 0.8, k[2]) : c === 3 ? 1 : 0;
       st.depthM = c === 3 ? 300 * k[3] : 0;
-    } else if (id === 'orbit') {
-      st.moonT = c === 0 ? 0 : c === 1 ? 0.2 * k[1] : c === 2 ? 0.2 + 0.8 * k[2] : 1;
-      st.stars = c === 0 ? 0.55 : c === 1 ? 0.2 : c === 2 ? 0.15 : 0.85;
-    } else if (id === 'split') {
-      st.chrono = c === 2 ? 30 * k[2] : c === 3 ? 30 * (1 - smoothstep(0.55, 0.62, k[3])) : 0;
-      st.pushTop = c === 1 ? smoothstep(0, 0.25, k[1]) * (1 - smoothstep(0.45, 0.8, k[1])) : 0;
-      st.pushBottom = c === 3 ? smoothstep(0.5, 0.58, k[3]) * (1 - smoothstep(0.75, 0.95, k[3])) : 0;
-    } else if (id === 'veil') {
-      st.explode = c === 3 ? 0.24 * smoothstep(0, 0.3, k[3]) * (1 - smoothstep(0.7, 1, k[3])) : 0;
     }
+    lastDbg = { model: id, ch: c + 1, q: mq, mech };
     return st;
   }
 
@@ -454,6 +455,7 @@ export function createWorld(stage) {
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
     },
     fly(k) { flyK = clamp(k); },
+    debug() { return lastDbg; },
     update(time) {
       if (!active) return;
       buildNext(performance.now());
@@ -475,6 +477,15 @@ export function createWorld(stage) {
         const id = MODELS[idx].id;
         setMode(id);
         applyCamera(modelPose(idx, p, port), aspect);
+        // §32.2 macro dolly-in: 9.5% closer toward the part mid-chapter, back at both ends.
+        if (!reduced && DETAIL.has(`${id}-${chapterOf(idx, p) + 1}`)) {
+          const qm = ck(idx, chapterOf(idx, p), p);
+          const e = smoothstep(0.12, 0.48, qm) * (1 - smoothstep(0.62, 0.9, qm));
+          if (e > 0.001) {
+            camera.getWorldDirection(fwd);
+            camera.position.addScaledVector(fwd, camera.position.length() * 0.095 * e);
+          }
+        }
         const st = buildState(idx, p, time);
         const m = ensureModel(id);
         const r = textRect();
@@ -559,6 +570,15 @@ export function createWorld(stage) {
       rim.intensity = 1.4 * (1 - 0.3 * dark);
       key.position.set(Math.cos(a) * 4.4, 4, Math.sin(a) * 3.2);
       rim.position.set(Math.cos(a + 2) * 5, 1.5 + Math.sin(a) * 0.8, -2.5);
+      if (lastDbg) lastDbg.kind = cls.kind;
+      // §32.2 light cue: raking key + rim sweep across detail chapters, flat at both ends.
+      if (lastDbg?.kind === 'model' && DETAIL.has(`${lastDbg.model}-${lastDbg.ch}`)) {
+        const sw = Math.sin(Math.PI * lastDbg.q) ** 2;
+        key.intensity *= 1 + 0.16 * sw;
+        rim.intensity *= 1 + 0.4 * sw;
+        fill.intensity *= 1 - 0.25 * sw;
+        key.position.x += 2.4 * sw;
+      }
 
       // V2.20 fly-through envelope: swing the camera toward a closer frontal view (and back).
       if (flyK > 0.001) {

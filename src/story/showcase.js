@@ -5,6 +5,7 @@ import { applyTheme, lerpTheme, THEMES } from '../core/theme.js';
 import { clamp, smoothstep } from '../core/motion.js';
 import { setSelected } from '../core/session.js';
 import { createCallouts } from '../ui/callouts.js';
+import { mechAt } from '../gl/mech.js';
 
 const pad3 = (n) => String(Math.round(n)).padStart(3, '0');
 
@@ -162,7 +163,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
         const raw = el.dataset.readout;
         const [a, b] = chapterId ? chapterRange(modelIdx, Number(el.dataset.ch) - 1) : [0, 1];
         const q = clamp((p - a) / (b - a));
-        if (raw === 'BEZEL') text = `BEZEL ${pad3(120 * q)}°`;
+        if (raw === 'BEZEL') text = `BEZEL ${pad3(mechAt(MODELS[modelIdx].id, Number(el.dataset.ch), q).bezelDeg)}°`;
         else if (raw === 'DEPTH') text = `DEPTH ${(300 * q).toFixed(1).padStart(5, '0')} M`;
         else if (raw === 'LUNAR') text = `LUNAR CYCLE ${(29.5 * (1 - q)).toFixed(1).padStart(4, '0')} / 29.5 D`;
         else if (raw === 'CHRONO') {
