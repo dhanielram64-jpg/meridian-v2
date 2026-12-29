@@ -49,7 +49,7 @@ const overlay = initIndexOverlay({
   onCompare: (id) => {
     setSelected(id);
     overlay.close({ restore: false });
-    compare?.open(document.querySelector('[data-open-index]'));
+    compare?.open(document.querySelector('[data-open-index]'), id);
   },
 });
 const router = createRouter({ scroll });

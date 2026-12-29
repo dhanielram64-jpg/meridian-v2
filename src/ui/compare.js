@@ -78,5 +78,8 @@ export function initCompare() {
   };
   subscribe((what) => { if (what === 'variant' && modal.isOpen()) render(); });
   render();
-  return { open: (t) => modal.open(t), close: modal.close };
+  return {
+    open: (t, pick) => { if (pick && byId(pick)?.id === pick) picks = [pick]; modal.open(t); },
+    close: modal.close,
+  };
 }

@@ -306,7 +306,7 @@ export function createWorld(stage) {
     const c = chapterOf(idx, progress);
     const k = [0, 1, 2, 3].map((i) => ck(idx, i, progress));
     // §32.1: one pure source for every mechanism; reduced motion freezes a representative pose.
-    const mq = reduced ? (id === 'depth' && c === 3 ? 1 : 0.5) : k[c];
+    const mq = reduced ? (id === 'depth' && c === 2 ? 1 : 0.5) : k[c];
     const mech = mechAt(id, c + 1, mq);
     Object.assign(st, {
       train: mech.train, rotor: mech.rotor,
