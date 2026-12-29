@@ -501,7 +501,9 @@ for (const [w, h, vp] of VPS) {
       for (let i = 0; i < da.length; i += 16) { s += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); n += 3; }
       return +(s / n).toFixed(3);
     }, { a, b });
-    const clipShot = async (page, cdp, rect) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: rect })).data;
+    // NB: without captureBeyondViewport:false a clip on a scrolled page resolves against the
+    // document, not the viewport — every g20b shot then captured the static top of the page
+    const clipShot = async (page, cdp, rect, extra = {}) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: rect, ...extra })).data;
     const centerClip = { x: Math.max(0, Math.round((w - 300) / 2)), y: Math.max(0, Math.round((h - 300) / 2)), width: Math.min(300, w), height: Math.min(300, h), scale: 1 };
     const clipOf = async (page, sel) => page.evaluate((sel) => {
       const e = document.querySelector(sel); if (!e) return null;
@@ -2301,11 +2303,15 @@ for (const [w, h, vp] of VPS) {
       await g.p.waitForTimeout(900);
       // §31b P2: the finale shot is only clean once every non-active story chapter has faded to 0
       // (scoped to .story — the coda beats also carry `.chapter` but never fade)
-      const fOp = await g.p.waitForFunction(() => {
+      // predicate must return a boolean: returning mx (= 0) made waitForFunction poll to timeout
+      await g.p.waitForFunction(() => {
         const rest = [...document.querySelectorAll('.view--showcase .story .chapter:not(.is-active)')];
-        const mx = rest.reduce((a, c) => Math.max(a, +getComputedStyle(c).opacity || 0), 0);
-        return mx < 0.02 ? mx : false;
-      }, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => 1);
+        return rest.every((c) => (+getComputedStyle(c).opacity || 0) < 0.02);
+      }, null, { timeout: 5000 }).catch(() => {});
+      const fOp = await g.p.evaluate(() => {
+        const rest = [...document.querySelectorAll('.view--showcase .story .chapter:not(.is-active)')];
+        return rest.reduce((a, c) => Math.max(a, +getComputedStyle(c).opacity || 0), 0);
+      });
       await g.p.waitForTimeout(200);
       out.finale = await g.p.evaluate((labels) => {
         const act = [...document.querySelectorAll('.view--showcase .story .chapter.is-active')].map((c) => c.dataset.chapter);
@@ -2553,9 +2559,10 @@ for (const [w, h, vp] of VPS) {
         m.clip = clip;
         if (clip) {
           await snap(id, 3, 0.16);
-          const b0 = await clipShot(g.p, g.cdp, { ...clip, scale: 1 });
+          const noBeyond = { captureBeyondViewport: false };
+          const b0 = await clipShot(g.p, g.cdp, { ...clip, scale: 1 }, noBeyond);
           await snap(id, 3, 0.45);
-          const bMid = await clipShot(g.p, g.cdp, { ...clip, scale: 1 });
+          const bMid = await clipShot(g.p, g.cdp, { ...clip, scale: 1 }, noBeyond);
           m.px = await pxDiff(b0, bMid);
         }
         if ((vp === 'd1440' && id !== 'origin') || (vp === 'p375' && id === 'orbit')) {
