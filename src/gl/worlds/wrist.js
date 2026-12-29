@@ -25,6 +25,8 @@ export function createWorld(stage) {
   const matBag = createMaterials(renderer);
   const mats = matBag.mats;
   const watch = createOrigin(mats);
+  // §28b coda predates the §32.1 rotor; it poses parts by hand, so drop the rotor completely
+  watch.root.getObjectByName('rotor')?.removeFromParent();
   const wrist = createWrist(mats, { reduced });
 
   const g = new THREE.Group();

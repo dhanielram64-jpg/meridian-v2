@@ -42,8 +42,9 @@ export function createWatch(mats) {
 
   // §32.1 winding rotor: a gold half-disc on a hub, behind the bridges, spins with q
   const rotorG = new THREE.Group();
+  rotorG.name = 'rotor';
   rotorG.position.set(0, 0, -0.42);
-  root.add(rotorG);
+  // added to root at the END of createWatch: worlds/wrist.js indexes root children by order
   const rotorW = mesh(new THREE.CircleGeometry(0.76, 40, 0.35, Math.PI), gilt);
   rotorG.add(rotorW);
   const rotorHub = mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 24), steelPolished);
@@ -586,6 +587,8 @@ export function createWatch(mats) {
     if (state.strapHex) { leatherA.set(state.strapHex).multiplyScalar(1.08); leatherB.set(state.strapHex); }
     leather.color.lerpColors(leatherA, leatherB, strapT);
   }
+
+  root.add(rotorG); // stays last so case/caseback/dial/hands/movement/strap order holds
 
   return {
     root,
