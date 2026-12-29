@@ -2228,18 +2228,24 @@ for (const [w, h, vp] of VPS) {
         const [a, b] = chapterRange(i, ch - 1);
         return a + (b - a) * q;
       };
-      const go = async (p, expect) => {
+      // go(): the chapter can already be active while the scroll is still easing, so wait for
+      // the scrub value itself (q) to reach the probe point before sampling.
+      const go = async (p, expect, qExp = null) => {
         let s = null;
-        for (const d of [0, 0, 0.002, -0.002]) {
+        for (const d of [0, 0, 0.004, -0.004, 0.01, -0.01]) {
           await scrollStory(g.p, p + d);
-          await g.p.waitForTimeout(700);
-          s = await dbg();
-          if (s.active.includes(expect)) return s;
+          for (let i = 0; i < 4; i++) {
+            await g.p.waitForTimeout(i === 0 ? 500 : 300);
+            s = await dbg();
+            const q = s.dbg?.q;
+            const qok = qExp == null || (typeof q === 'number' && Math.abs(q - qExp) < 0.06);
+            if (s.active.includes(expect) && qok) return s;
+          }
         }
         return s;
       };
       const mAt = async (id, ch, q) => {
-        const s = await go(cP(id, ch, q), `${id}-${ch}`);
+        const s = await go(cP(id, ch, q), `${id}-${ch}`, q);
         return { active: s.active[0] || null, q: s.dbg?.q ?? null, mech: s.dbg?.mech || null, ambient: s.dbg?.ambient ?? null, readout: s.readout, ch: s.ch, sw: s.sw, cw: s.cw };
       };
 
@@ -2264,7 +2270,7 @@ for (const [w, h, vp] of VPS) {
       // §32.3 exploded origin-3 + callout that stays attached
       const exMid = await go(cP('origin', 3, 0.45), 'origin-3');
       out.explode.mid = { active: exMid.active[0] || null, q: exMid.dbg?.q ?? null, mech: exMid.dbg?.mech || null };
-      out.explode.callout = await g.p.evaluate(() => {
+      const calloutRead = () => g.p.evaluate(() => {
         const el = document.querySelector('#showcase-callouts .callout[data-callout="origin-3"]');
         if (!el) return { exists: false };
         const cs = getComputedStyle(el); const r = el.getBoundingClientRect();
@@ -2274,6 +2280,12 @@ for (const [w, h, vp] of VPS) {
           inVp: r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
         };
       });
+      out.explode.callout = { exists: false };
+      for (let i = 0; i < 12; i++) {
+        out.explode.callout = await calloutRead();
+        if (out.explode.callout.op > 0.5) break;
+        await g.p.waitForTimeout(200);
+      }
       if (vp === 'd1440') {
         await g.p.screenshot({ path: path.join(OUT, `${vp}-origin-3-exploded-full.jpg`), type: 'jpeg', quality: 82 });
         out.shots.push(`${vp}-origin-3-exploded-full.jpg`);
@@ -2302,10 +2314,11 @@ for (const [w, h, vp] of VPS) {
       await g.p.screenshot({ path: path.join(OUT, `${vp}-finale-collection-full.jpg`), type: 'jpeg', quality: 82 });
       out.shots.push(`${vp}-finale-collection-full.jpg`);
       await g.p.locator('[data-finale-compare]:visible').first().click();
-      await g.p.waitForTimeout(500);
+      await g.p.waitForFunction(() => document.getElementById('compare')?.hidden === false, null, { timeout: 2500 }).catch(() => {});
+      await g.p.waitForTimeout(300);
       out.finale.compareOpen = await g.p.evaluate(() => ({ hidden: document.getElementById('compare')?.hidden ?? null, cards: document.querySelectorAll('#compare [data-compare-card]').length }));
       await g.p.keyboard.press('Escape');
-      await g.p.waitForTimeout(400);
+      await g.p.waitForFunction(() => document.getElementById('compare')?.hidden === true, null, { timeout: 2500 }).catch(() => {});
       out.finale.compareClosed = await g.p.evaluate(() => document.getElementById('compare')?.hidden ?? null);
 
       // §32.4 Collection Index (scroll-spy on orbit-2) + HUD CH
@@ -2342,7 +2355,7 @@ for (const [w, h, vp] of VPS) {
       await g.p.screenshot({ path: path.join(OUT, `${vp}-showcase-index-full.jpg`), type: 'jpeg', quality: 82 });
       out.shots.push(`${vp}-showcase-index-full.jpg`);
       await g.p.keyboard.press('Escape');
-      await g.p.waitForTimeout(450);
+      await g.p.waitForFunction(() => document.querySelector('#index-overlay').hidden === true, null, { timeout: 2500 }).catch(() => {});
       out.index.afterEsc = await g.p.evaluate(() => ({ hidden: document.querySelector('#index-overlay').hidden, open: document.documentElement.classList.contains('index-open') }));
       // tick jump: split-3
       await g.p.locator('[data-open-index]:visible').first().click();
@@ -2355,7 +2368,8 @@ for (const [w, h, vp] of VPS) {
       await g.p.locator('[data-open-index]:visible').first().click();
       await g.p.waitForTimeout(450);
       await g.p.locator('[data-index-compare="split"]').click();
-      await g.p.waitForTimeout(550);
+      await g.p.waitForFunction(() => document.getElementById('compare')?.hidden === false && document.querySelector('#index-overlay').hidden === true, null, { timeout: 2500 }).catch(() => {});
+      await g.p.waitForTimeout(150);
       out.index.compare = await g.p.evaluate(() => ({
         cmpOpen: document.getElementById('compare')?.hidden === false,
         indexHidden: document.querySelector('#index-overlay').hidden,
@@ -2368,6 +2382,7 @@ for (const [w, h, vp] of VPS) {
       await g.p.waitForTimeout(450);
       await g.p.locator('[data-index-studio="orbit"]').click();
       await g.p.waitForFunction(() => document.documentElement.dataset.route === 'studio', null, { timeout: 5000 }).catch(() => {});
+      await g.p.waitForFunction(() => document.querySelector('#index-overlay')?.hidden === true, null, { timeout: 2500 }).catch(() => {});
       await g.p.waitForTimeout(600);
       out.index.studio = await g.p.evaluate(() => ({
         route: document.documentElement.dataset.route || null,
