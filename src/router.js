@@ -65,6 +65,7 @@ export function createRouter({ scroll }) {
     const img = mm ? mm.image : `https://meridian.example/${ROUTE_OG[key] || 'og.jpg'}`;
     const url = key === 'lost' ? 'https://meridian.example/' : `https://meridian.example${location.pathname}${location.search}`;
     document.querySelector('meta[property="og:url"]')?.setAttribute('content', url);
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href', url.split('?')[0]);
     document.querySelector('meta[property="og:image"]')?.setAttribute('content', img);
     document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', title);
     document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', desc);

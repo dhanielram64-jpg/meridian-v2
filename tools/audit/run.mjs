@@ -2748,6 +2748,390 @@ for (const [w, h, vp] of VPS) {
     console.log(vp, 'g10-coda-beats', JSON.stringify({ beatsMax: Math.max(...beats.map((b) => b.n)), beats }));
   }
 
+  /* 21 — §33 studio craft: caseback, save card, strap length, hotspot keyboard */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const out = { cb: {}, kb: {}, card: {}, size: {}, shots: [] };
+    const c2 = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, acceptDownloads: true });
+    await c2.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    const p = await c2.newPage(); watch(p);
+    const cdp = await c2.newCDPSession(p);
+    const clipOf = (sel) => p.evaluate((sel) => {
+      const e = document.querySelector(sel); if (!e) return null;
+      const r = e.getBoundingClientRect(); const l = Math.max(0, r.left), t = Math.max(0, r.top), rr = Math.min(innerWidth, r.right), bb = Math.min(innerHeight, r.bottom);
+      if (rr - l < 20 || bb - t < 20) return null;
+      return { x: Math.round(l), y: Math.round(t), width: Math.round(rr - l), height: Math.round(bb - t), scale: 1 };
+    }, sel);
+    const clipShot = async (rect) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: rect })).data;
+    const pdiff = (a, b) => p.evaluate(async ({ a, b }) => {
+      const load = async (s) => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); return i; };
+      const A = await load(a), B = await load(b);
+      const iw = Math.min(A.width, B.width), ih = Math.min(A.height, B.height);
+      const cv = document.createElement('canvas'); cv.width = iw; cv.height = ih;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      g.drawImage(A, 0, 0); const da = g.getImageData(0, 0, iw, ih).data;
+      g.clearRect(0, 0, iw, ih); g.drawImage(B, 0, 0); const db = g.getImageData(0, 0, iw, ih).data;
+      let s = 0, n = 0;
+      for (let i = 0; i < da.length; i += 16) { s += Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]); n += 3; }
+      return +(s / n).toFixed(3);
+    }, { a, b });
+    const openSt = async (path) => {
+      await p.goto(URL + path, { waitUntil: 'load', timeout: 90000 });
+      await waitGl(p);
+      await p.waitForTimeout(1400);
+    };
+    const stState = () => p.evaluate(() => ({
+      view: document.querySelector('.view--studio')?.dataset.studioView || null,
+      back: document.querySelector('[data-studio-view="back"]')?.getAttribute('aria-pressed'),
+      front: document.querySelector('[data-studio-view="front"]')?.getAttribute('aria-pressed'),
+      size: [...document.querySelectorAll('[data-size]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.size),
+      search: location.search,
+      price: document.querySelector('[data-studio-price]')?.textContent.trim() || null,
+      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+    }));
+
+    // S1 — caseback: 44px targets, canvas changes, hotspots still open their card, Esc closes
+    await openSt('/studio?model=origin');
+    const vc = await clipOf('.view--studio .studio-viewer');
+    const f0 = vc ? await clipShot(vc) : null;
+    const bBtn = p.locator('[data-studio-view="back"]');
+    out.cb.btn = await bBtn.evaluate((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), pressed: b.getAttribute('aria-pressed') }; }).catch(() => null);
+    await bBtn.click();
+    await p.waitForTimeout(820);
+    const f1 = vc ? await clipShot(vc) : null;
+    out.cb.diff = f0 && f1 ? await pdiff(f0, f1) : -1;
+    out.cb.state = await stState();
+    const spots = p.locator('[data-studio-hotspots] [data-spot]');
+    out.cb.spots = await spots.count();
+    await spots.first().click({ force: true }).catch(() => {});
+    await p.waitForTimeout(320);
+    out.cb.cardOpen = await p.evaluate(() => ({
+      open: document.querySelector('#studio-card')?.hidden === false,
+      expanded: [...document.querySelectorAll('[data-spot]')].filter((b) => b.getAttribute('aria-expanded') === 'true').length,
+    }));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(220);
+    out.cb.esc = await p.evaluate(() => ({
+      closed: document.querySelector('#studio-card')?.hidden === true,
+      expanded: [...document.querySelectorAll('[data-spot]')].filter((b) => b.getAttribute('aria-expanded') === 'true').length,
+    }));
+    await p.screenshot({ path: path.join(OUT, `${vp}-studio-caseback-full.jpg`), type: 'jpeg', quality: 82 });
+    out.shots.push(`${vp}-studio-caseback-full.jpg`);
+
+    // S4 — hotspot keyboard: Tab-order buttons, arrows move focus, Enter opens, Esc closes
+    await p.evaluate(() => document.querySelector('[data-studio-hotspots] [data-spot]')?.focus());
+    out.kb.f0 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
+    await p.keyboard.press('ArrowRight');
+    await p.waitForTimeout(120);
+    out.kb.f1 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
+    await p.keyboard.press('ArrowLeft');
+    await p.waitForTimeout(120);
+    out.kb.f2 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(280);
+    out.kb.enter = await p.evaluate(() => ({
+      open: document.querySelector('#studio-card')?.hidden === false,
+      expanded: document.activeElement?.getAttribute('aria-expanded') || null,
+      focus: document.activeElement?.dataset?.spot || null,
+    }));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(220);
+    out.kb.esc = await p.evaluate(() => ({
+      closed: document.querySelector('#studio-card')?.hidden === true,
+      expanded: document.activeElement?.getAttribute('aria-expanded') || null,
+      focus: document.activeElement?.dataset?.spot || null,
+    }));
+    out.kb.tabbable = await p.evaluate(() => [...document.querySelectorAll('[data-studio-hotspots] [data-spot]')].every((b) => b.tagName === 'BUTTON' && b.tabIndex >= 0));
+
+    // S1 deep link + Copy link carries view=back and size=l
+    await openSt('/studio?model=origin&view=back&size=l');
+    out.cb.deep = await stState();
+    await p.click('[data-copy-link]');
+    await p.waitForTimeout(320);
+    out.cb.copy = {
+      text: await p.evaluate(() => navigator.clipboard.readText().catch(() => '')),
+      status: (await p.locator('[data-copy-status]').textContent()) || '',
+    };
+
+    // S2 — Save card: a real PNG download, status, no state change
+    const ls0 = await p.evaluate(() => JSON.stringify(localStorage));
+    const dlp = p.waitForEvent('download', { timeout: 25000 });
+    await p.click('[data-save-card]');
+    const dl = await dlp;
+    const cardPath = path.join(OUT, `${vp}-studio-card.png`);
+    await dl.saveAs(cardPath);
+    out.card = {
+      fn: dl.suggestedFilename(), size: fs.statSync(cardPath).size,
+      status: (await p.locator('[data-copy-status]').textContent()) || '',
+      stateSame: await p.evaluate((s0) => JSON.stringify(localStorage) === s0, ls0),
+      search: await p.evaluate(() => location.search),
+    };
+
+    // S3 — strap length: query, spec sheet, price unchanged, Reset back to M
+    await openSt('/studio?model=origin');
+    out.size.base = await stState();
+    await p.click('[data-size="l"]');
+    await p.waitForTimeout(220);
+    out.size.afterL = await stState();
+    const dl2p = p.waitForEvent('download', { timeout: 25000 });
+    await p.click('[data-dossier]');
+    const dl2 = await dl2p;
+    const specPath = path.join(OUT, `${vp}-spec-l.txt`);
+    await dl2.saveAs(specPath);
+    out.size.spec = { fn: dl2.suggestedFilename(), has170: fs.readFileSync(specPath, 'utf8').includes('170 mm') };
+    await p.click('[data-reset]');
+    await p.waitForTimeout(280);
+    out.size.afterReset = await stState();
+    await c2.close();
+    emit({ vp, id: 'g21-studio-craft', section: 'gate', gate: 21, ...out });
+    console.log(vp, 'g21-studio-craft', JSON.stringify({ diff: out.cb.diff, state: out.cb.state, deep: out.cb.deep, copy: out.cb.copy.status, card: out.card, size: [out.size.afterL, out.size.spec, out.size.afterReset], kb: out.kb }));
+  }
+
+  /* 22 — §33 atelier craft: bench rail, ?ch deep link, firing readout, timegrapher trace, CTA */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const out = { rail: {}, ch: {}, fire: {}, trace: {}, cta: {}, overlap: {}, reduced: {}, shots: [] };
+    const mk = async (reduced) => {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: reduced ? 'reduce' : 'no-preference' });
+      const p = await c.newPage(); watch(p);
+      return { c, p };
+    };
+    const at = async (p, path_) => {
+      await p.goto(URL + path_, { waitUntil: 'load', timeout: 90000 });
+      await waitGl(p);
+      await p.waitForTimeout(2100);
+    };
+    const geoOf = (p) => p.evaluate(() => {
+      const s = document.querySelector('[data-atelier-story]');
+      const r = s.getBoundingClientRect();
+      return { h: r.height + r.top + scrollY, vh: innerHeight };
+    });
+    const to = async (p, geo, pt, ms = 900) => {
+      await p.evaluate(({ pt, gh, vh }) => window.scrollTo(0, Math.round(pt * Math.max(0, gh - vh))), { pt, gh: geo.h, vh: geo.vh });
+      await p.waitForTimeout(ms);
+    };
+    const st = (p) => p.evaluate(() => ({
+      active: document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter || null,
+      bench: [...document.querySelectorAll('.bench-rail [data-bench]')].filter((b) => b.classList.contains('is-active')).map((b) => b.dataset.bench),
+      current: [...document.querySelectorAll('.bench-rail [aria-current]')].map((b) => b.dataset.bench),
+      railN: document.querySelectorAll('.bench-rail [data-bench]').length,
+      firing: (document.querySelector('[data-firing]')?.textContent || '').trim() || null,
+      amp: document.querySelector('[data-trace-amp]')?.getAttribute('d') || '',
+      be: document.querySelector('[data-trace-be]')?.getAttribute('d') || '',
+      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+    }));
+    const g = await mk(false);
+    const p = g.p;
+    const geo = (await at(p, '/atelier?ch=4'), await geoOf(p));
+    out.ch.ch4 = await st(p);
+    out.rail = await p.evaluate(() => {
+      const btns = [...document.querySelectorAll('.bench-rail [data-bench]')];
+      const r = document.querySelector('.bench-rail')?.getBoundingClientRect();
+      return {
+        n: btns.length,
+        minH: Math.round(Math.min(...btns.map((b) => b.getBoundingClientRect().height))),
+        minW: Math.round(Math.min(...btns.map((b) => b.getBoundingClientRect().width))),
+        rect: r && r.width > 1 ? { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) } : null,
+        labels: btns.map((b) => b.textContent.replace(/\s+/g, ' ').trim()),
+      };
+    });
+    await p.locator('.bench-rail [data-bench="06"]').click();
+    await p.waitForTimeout(1700);
+    out.ch.click06 = await st(p);
+    await p.keyboard.press('7');
+    await p.waitForTimeout(1700);
+    out.ch.key7 = await st(p);
+    await p.keyboard.press('1');
+    await p.waitForTimeout(1700);
+    out.ch.key1 = await st(p);
+    await at(p, '/atelier?ch=99');
+    out.ch.ch99 = await st(p);
+
+    // A2 — firing readout climbs 1/3 → 3/3 across chapter 03
+    const fires = [];
+    for (let pt = 0.365; pt <= 0.4601; pt += 0.005) {
+      await to(p, geo, +pt.toFixed(4), 320);
+      const s = await st(p);
+      fires.push({ pt: +pt.toFixed(4), f: s.firing, ch: s.active });
+    }
+    out.fire.steps = fires;
+    out.fire.seen = [...new Set(fires.map((x) => x.f).filter(Boolean))];
+
+    // A2 — timegrapher trace changes with scroll, deterministic shape
+    const tr = [];
+    for (let pt = 0.655; pt <= 0.7401; pt += 0.0085) {
+      await to(p, geo, +pt.toFixed(4), 340);
+      const s = await st(p);
+      tr.push({ pt: +pt.toFixed(4), amp: s.amp, be: s.be });
+    }
+    out.trace.steps = tr.map((x) => ({ pt: x.pt, la: x.amp.length, lb: x.be.length, h: x.amp.length > 60 ? x.amp.slice(0, 60) : x.amp }));
+    out.trace.distinctAmp = new Set(tr.map((x) => x.amp)).size;
+    out.trace.distinctBe = new Set(tr.map((x) => x.be)).size;
+    out.trace.minLen = Math.min(...tr.map((x) => Math.min(x.amp.length, x.be.length)));
+    await to(p, geo, 0.70, 1100);
+    await p.screenshot({ path: path.join(OUT, `${vp}-atelier-trace-full.jpg`), type: 'jpeg', quality: 82 });
+    out.shots.push(`${vp}-atelier-trace-full.jpg`);
+
+    // A3 — callouts at chapter 04 clear the rail, the trace panel and the copy
+    await to(p, geo, 0.55, 1100);
+    out.overlap = await p.evaluate(() => {
+      const hit = (a, b) => !!a && !!b && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      const R = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width < 2 || r.height < 2 ? null : r; };
+      const rail = R(document.querySelector('.bench-rail'));
+      const copy = R(document.querySelector('.view--atelier .chapter.is-active .ch-text'));
+      const items = [...document.querySelectorAll('#atelier-callouts .callout')].filter((c) => !c.classList.contains('is-hidden') && getComputedStyle(c).opacity > 0.05).map((c) => ({ t: c.textContent.trim(), r: R(c) }));
+      const tb = R(document.querySelector('.view--atelier .tg-card, .view--atelier [data-trace-amp]')?.closest('figure, div'));
+      return {
+        rail: rail ? { l: Math.round(rail.left), r: Math.round(rail.right) } : null,
+        copy: copy ? { l: Math.round(copy.left), r: Math.round(copy.right) } : null,
+        n: items.length,
+        hitsRail: items.filter((i) => hit(i.r, rail)).map((i) => i.t),
+        hitsCopy: items.filter((i) => hit(i.r, copy)).map((i) => i.t),
+        hitsTrace: items.filter((i) => hit(i.r, tb)).map((i) => i.t),
+      };
+    });
+
+    // A2 — CTA at 06 lands in the Studio with Origin chosen
+    await to(p, geo, 0.82, 1200);
+    const ctaHref = await p.evaluate(() => document.querySelector('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]')?.getAttribute('href') || '');
+    await p.locator('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]').click();
+    await p.waitForFunction(() => document.documentElement.dataset.route === 'studio', { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(1400);
+    out.cta = {
+      href: ctaHref,
+      route: await p.evaluate(() => document.documentElement.dataset.route || null),
+      search: await p.evaluate(() => location.search),
+      model: await p.evaluate(() => document.querySelector('[data-studio-models] [aria-selected="true"], [data-studio-models] [aria-pressed="true"]')?.dataset.model || null),
+    };
+    await g.c.close();
+
+    // reduced motion — the trace is still a valid path and does not move with scroll
+    if (vp === 'd1440') {
+      const r = await mk(true);
+      await at(r.p, '/atelier?ch=5');
+      const rg = await geoOf(r.p);
+      await to(r.p, rg, 0.67, 800);
+      const a0 = await st(r.p);
+      await to(r.p, rg, 0.72, 800);
+      const a1 = await st(r.p);
+      out.reduced = { len: a0.amp.length, same: a0.amp === a1.amp, beLen: a0.be.length, firing: (await to(r.p, rg, 0.41, 700), (await st(r.p)).firing) };
+      await r.c.close();
+    }
+    emit({ vp, id: 'g22-atelier-craft', section: 'gate', gate: 22, ...out });
+    console.log(vp, 'g22-atelier-craft', JSON.stringify({ rail: out.rail.n, ch4: out.ch.ch4, click06: out.ch.click06, key7: out.ch.key7, key1: out.ch.key1, ch99: out.ch.ch99, fire: out.fire.seen, tr: [out.trace.distinctAmp, out.trace.distinctBe, out.trace.minLen], ov: out.overlap, cta: out.cta, red: out.reduced }));
+  }
+
+  /* 23 — §33 maison living, share cards and the lost page */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const out = { stills: [], sys: {}, stats: {}, visits: {}, lost: {}, og: {}, reduced: {}, shots: [] };
+    const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+    await c.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    const p = await c.newPage(); watch(p);
+    const meta = (p_) => p_.evaluate(() => {
+      const g = (s) => document.querySelector(s)?.getAttribute('content') || null;
+      return {
+        og: g('meta[property="og:image"]'), ogW: g('meta[property="og:image:width"]'), ogH: g('meta[property="og:image:height"]'),
+        tw: g('meta[name="twitter:image"]'), card: g('meta[name="twitter:card"]'), url: g('meta[property="og:url"]'),
+        canon: document.querySelector('link[rel="canonical"]')?.getAttribute('href') || null,
+      };
+    });
+    await p.goto(URL + '/maison', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(p);
+    await p.waitForTimeout(900);
+    out.og.maison = await meta(p);
+    out.stills = await p.evaluate(async () => {
+      const figs = [...document.querySelectorAll('.maison-figure')];
+      for (const f of figs) { f.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 260)); }
+      await new Promise((r) => setTimeout(r, 900));
+      return figs.map((f) => {
+        const i = f.querySelector('img');
+        return {
+          src: i?.getAttribute('src') || '', nw: i?.naturalWidth || 0, nh: i?.naturalHeight || 0,
+          alt: i?.getAttribute('alt') || '', lazy: i?.getAttribute('loading') || '',
+          cap: (f.querySelector('figcaption')?.textContent || '').replace(/\s+/g, ' ').trim(),
+          abs: i?.src || '',
+        };
+      });
+    });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    await p.waitForTimeout(400);
+    // M2 — swatch copies its hex, grid toggles, type specimen present
+    await p.locator('[data-maison-swatches] [data-swatch]').first().scrollIntoViewIfNeeded();
+    await p.locator('[data-maison-swatches] [data-swatch]').first().click();
+    await p.waitForTimeout(320);
+    out.sys.swatch = {
+      n: await p.locator('[data-maison-swatches] [data-swatch]').count(),
+      hex: await p.locator('[data-maison-swatches] [data-swatch]').first().getAttribute('data-hex'),
+      status: (await p.locator('[data-maison-status]').textContent()) || '',
+      clip: await p.evaluate(() => navigator.clipboard.readText().catch(() => '')),
+    };
+    const gBtn = p.locator('[data-mark-grid]');
+    out.sys.grid0 = await gBtn.getAttribute('aria-pressed');
+    await gBtn.click();
+    await p.waitForTimeout(200);
+    out.sys.grid1 = { pressed: await gBtn.getAttribute('aria-pressed'), cls: await p.locator('[data-mark]').getAttribute('class') };
+    await gBtn.click();
+    await p.waitForTimeout(200);
+    out.sys.grid2 = { pressed: await gBtn.getAttribute('aria-pressed'), cls: await p.locator('[data-mark]').getAttribute('class') };
+    out.sys.specimen = await p.evaluate(() => [...document.querySelectorAll('.maison-specimen dt')].map((d) => d.textContent.trim()));
+    out.stats = await p.evaluate(() => ({
+      n: document.querySelectorAll('[data-maison-stats] dt').length,
+      rows: [...document.querySelectorAll('[data-maison-stats] dt')].map((d, i) => `${d.textContent.trim()}=${document.querySelectorAll('[data-maison-stats] dd')[i]?.textContent.trim() || ''}`),
+      text: (document.querySelector('[data-maison-stats]')?.textContent || '').replace(/\s+/g, ' ').trim(),
+    }));
+    out.visits = await p.evaluate(() => [...document.querySelectorAll('.maison-visit')].map((v) => ({
+      h: (v.querySelector('h3, h2')?.textContent || '').trim(),
+      links: [...v.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')),
+    })));
+    await p.screenshot({ path: path.join(OUT, `${vp}-maison-living-full.jpg`), type: 'jpeg', quality: 80, fullPage: true });
+    out.shots.push(`${vp}-maison-living-full.jpg`);
+    await p.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 }); await waitGl(p); await p.waitForTimeout(700);
+    out.og.studio = await meta(p);
+    await p.goto(URL + '/atelier', { waitUntil: 'load', timeout: 90000 }); await waitGl(p); await p.waitForTimeout(700);
+    out.og.atelier = await meta(p);
+    await p.goto(URL + '/', { waitUntil: 'load', timeout: 90000 }); await waitGl(p); await p.waitForTimeout(700);
+    out.og.home = await meta(p);
+    await p.goto(URL + '/?model=orbit', { waitUntil: 'load', timeout: 90000 }); await waitGl(p); await p.waitForTimeout(900);
+    out.og.model = await meta(p);
+
+    // Lost page — live local clock, wind button, links back, route still recognised
+    await p.goto(URL + '/this-page-is-not-a-watch', { waitUntil: 'load', timeout: 90000 });
+    await p.waitForTimeout(900);
+    out.lost = await p.evaluate(() => ({
+      route: document.documentElement.dataset.route || null,
+      clock: (document.querySelector('[data-lost-time]')?.textContent || '').trim(),
+      btnH: Math.round(document.querySelector('[data-lost-wind]')?.getBoundingClientRect().height || 0),
+      links: [...document.querySelectorAll('.view--lost a[href]')].map((a) => a.getAttribute('href')),
+      h: (document.querySelector('#lost-title')?.textContent || '').trim(),
+      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+    }));
+    await p.click('[data-lost-wind]');
+    await p.waitForTimeout(1400);
+    out.lost.status = (await p.locator('[data-lost-wind-status]').textContent()) || '';
+    out.lost.clock2 = (await p.locator('[data-lost-time]').textContent()) || '';
+    await p.screenshot({ path: path.join(OUT, `${vp}-lost-full.jpg`), type: 'jpeg', quality: 82 });
+    out.shots.push(`${vp}-lost-full.jpg`);
+    await c.close();
+
+    if (vp === 'd1440') {
+      const rc = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      const rp = await rc.newPage(); watch(rp);
+      await rp.goto(URL + '/nowhere-at-all', { waitUntil: 'load', timeout: 90000 });
+      await rp.waitForTimeout(900);
+      const c0 = await rp.evaluate(() => (document.querySelector('[data-lost-time]')?.textContent || '').trim());
+      await rp.waitForTimeout(1500);
+      const c1 = await rp.evaluate(() => (document.querySelector('[data-lost-time]')?.textContent || '').trim());
+      await rp.click('[data-lost-wind]');
+      await rp.waitForTimeout(400);
+      out.reduced = {
+        clock: c0, frozen: c0 === c1,
+        status: (await rp.locator('[data-lost-wind-status]').textContent()) || '',
+        route: await rp.evaluate(() => document.documentElement.dataset.route || null),
+      };
+      await rc.close();
+    }
+    emit({ vp, id: 'g23-maison-living', section: 'gate', gate: 23, ...out });
+    console.log(vp, 'g23-maison-living', JSON.stringify({ stills: out.stills.map((s) => [s.nw, s.nh, s.lazy]), sys: out.sys, stats: out.stats.n, visits: out.visits, lost: out.lost, og: out.og, red: out.reduced }));
+  }
+
   /* ---------------- fonts + requests ---------------- */
   {
     const page = await ctx.newPage();

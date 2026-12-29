@@ -1134,6 +1134,145 @@ def main():
                     check_coda_leaders(need, s, s.get('dbg') or {}, mob, tag)
                     check_no_orphan_dots(need, tag, s)
                     check_idle_lines_hidden(need, tag, s)
+            elif g == 21:
+                cb, kb, card, size = r.get('cb') or {}, r.get('kb') or {}, r.get('card') or {}, r.get('size') or {}
+                btn = cb.get('btn') or {}
+                need(btn.get('h', 0) >= 44 and btn.get('w', 0) >= 44, f"caseback toggle target {btn}")
+                need(cb.get('diff', 0) >= 1.5, f"caseback canvas unchanged mean diff {cb.get('diff')}")
+                s1 = cb.get('state') or {}
+                need(s1.get('view') == 'back' and s1.get('pressed') == 'true' and s1.get('front') == 'false', f"caseback state {s1}")
+                need(cb.get('spots', 0) >= 1, "no studio hotspots")
+                need((cb.get('cardOpen') or {}).get('open') is True, f"hotspot card did not open on the back view {cb.get('cardOpen')}")
+                need((cb.get('esc') or {}).get('closed') is True and (cb.get('esc') or {}).get('expanded') == 0, f"Esc did not close the hotspot card {cb.get('esc')}")
+                d = cb.get('deep') or {}
+                need(d.get('view') == 'back' and d.get('back') == 'true' and 'view=back' in (d.get('search') or ''), f"?view=back deep link {d}")
+                need(d.get('size') == ['l'] and 'size=l' in (d.get('search') or ''), f"?size=l deep link {d}")
+                cp = cb.get('copy') or {}
+                need('view=back' in (cp.get('text') or '') and 'size=l' in (cp.get('text') or ''), f"Copy link missing view/size: {cp}")
+                need(cp.get('status') == 'Link copied', f"Copy link status {cp.get('status')!r}")
+                need(kb.get('tabbable') is True, "hotspots are not tabbable <button>s")
+                need(kb.get('f0') and kb.get('f1') and kb.get('f0') != kb.get('f1'), f"ArrowRight did not move focus {kb.get('f0')} → {kb.get('f1')}")
+                need(kb.get('f2') == kb.get('f0'), f"ArrowLeft did not come back {kb.get('f2')}")
+                en, es = kb.get('enter') or {}, kb.get('esc') or {}
+                need(en.get('open') is True and en.get('expanded') == 'true', f"Enter did not open the hotspot card {en}")
+                need(es.get('closed') is True and es.get('expanded') == 'false', f"Esc did not close/focus-return {es}")
+                need('studio-caseback-full.jpg' in ' '.join(r.get('shots') or []), "missing caseback screenshot")
+                need((card.get('fn') or '') == 'meridian-origin-steel-silver.png' or ((card.get('fn') or '').startswith('meridian-origin') and (card.get('fn') or '').endswith('.png')), f"card filename {card.get('fn')}")
+                need(card.get('size', 0) > 10240, f"card size {card.get('size')} <= 10 kB")
+                need(card.get('status') == 'Card saved', f"card status {card.get('status')!r}")
+                need(card.get('stateSame') is True, "Save card changed localStorage state")
+                cfp = os.path.join(OUT, f"{r['vp']}-studio-card.png")
+                need(os.path.exists(cfp), "card png not saved")
+                if os.path.exists(cfp):
+                    ci = Image.open(cfp)
+                    need(ci.format == 'PNG' and ci.size == (1200, 1500), f"card not a 1200x1500 PNG: {ci.format} {ci.size}")
+                b, aL, ar = size.get('base') or {}, size.get('afterL') or {}, size.get('afterReset') or {}
+                need(aL.get('size') == ['l'] and 'size=l' in (aL.get('search') or ''), f"strap L state {aL}")
+                need(b.get('price') and b.get('price') == aL.get('price') == ar.get('price'), f"strap length changed price {b.get('price')} → {aL.get('price')} → {ar.get('price')}")
+                need((size.get('spec') or {}).get('has170') is True, f"spec sheet missing 170 mm {size.get('spec')}")
+                need(ar.get('size') == ['m'] and 'size=l' not in (ar.get('search') or '') and ar.get('view') == 'front', f"Reset did not restore M/front {ar}")
+                need(aL.get('sw', 0) <= aL.get('cw', 0) + 1, f"studio overflow {aL.get('sw')} > {aL.get('cw')}")
+            elif g == 22:
+                rail, ch = r.get('rail') or {}, r.get('ch') or {}
+                need(rail.get('n') == 7, f"rail items {rail.get('n')}")
+                need(rail.get('minH', 0) >= 44 and rail.get('minW', 0) >= 44, f"rail target < 44px {rail.get('minW')}x{rail.get('minH')}")
+                labels = ' '.join(rail.get('labels') or []).upper()
+                need('01' in labels and 'FIFTY YEARS' in labels, f"rail labels {rail.get('labels')}")
+                c4 = ch.get('ch4') or {}
+                need(c4.get('active') == '04' and c4.get('bench') == ['04'], f"?ch=4 landed on {c4.get('active')} rail {c4.get('bench')}")
+                need(c4.get('railN') == 7, f"rail count {c4.get('railN')}")
+                need(c4.get('sw', 0) <= c4.get('cw', 0) + 1, f"atelier overflow {c4.get('sw')} > {c4.get('cw')}")
+                c6 = ch.get('click06') or {}
+                need(c6.get('active') == '06' and c6.get('bench') == ['06'], f"rail click 06 → {c6.get('active')} / {c6.get('bench')}")
+                k7 = ch.get('key7') or {}
+                need(k7.get('bench') == ['e'] and (k7.get('active') or '').startswith('e'), f"shortcut 7 → {k7.get('bench')} / {k7.get('active')}")
+                k1 = ch.get('key1') or {}
+                need(k1.get('active') == '01' and k1.get('bench') == ['01'], f"shortcut 1 → {k1.get('active')} / {k1.get('bench')}")
+                c99 = ch.get('ch99') or {}
+                need(c99.get('active') == '01' and c99.get('bench') == ['01'], f"?ch=99 fallback {c99.get('active')} / {c99.get('bench')}")
+                seen = (r.get('fire') or {}).get('seen') or []
+                need(len(seen) == 3 and any('1/3' in x for x in seen) and any('2/3' in x for x in seen) and any('3/3' in x for x in seen),
+                     f"firing readout went {seen}")
+                tr = r.get('trace') or {}
+                need(tr.get('minLen', 0) > 200, f"trace path too short {tr.get('minLen')}")
+                need(tr.get('distinctAmp', 0) >= 2 and tr.get('distinctBe', 0) >= 2, f"trace static amp={tr.get('distinctAmp')} be={tr.get('distinctBe')}")
+                ov = r.get('overlap') or {}
+                need(ov.get('n', 0) >= 1, f"no callout visible at chapter 04")
+                need(not ov.get('hitsRail'), f"callout hits the rail {ov.get('hitsRail')}")
+                need(not ov.get('hitsCopy'), f"callout hits the copy {ov.get('hitsCopy')}")
+                need(not ov.get('hitsTrace'), f"callout hits the trace {ov.get('hitsTrace')}")
+                cta = r.get('cta') or {}
+                need(cta.get('route') == 'studio' and 'model=origin' in (cta.get('search') or '') and cta.get('model') == 'origin',
+                     f"CTA landed on {cta}")
+                need('atelier-trace-full.jpg' in ' '.join(r.get('shots') or []), "missing atelier trace screenshot")
+                if r['vp'] == 'd1440':
+                    red = r.get('reduced') or {}
+                    need(red.get('len', 0) > 200 and red.get('same') is True, f"reduced trace moved/short {red}")
+                    need(re.search(r'[123]/3', red.get('firing') or '') is not None, f"reduced firing readout {red.get('firing')}")
+            elif g == 23:
+                stills = r.get('stills') or []
+                need(len(stills) == 4, f"maison stills {len(stills)}")
+                for s_ in stills:
+                    need(s_.get('nw') == 800 and s_.get('nh') == 800, f"still not decoded {s_.get('src')} {s_.get('nw')}x{s_.get('nh')}")
+                    need(s_.get('src', '').startswith('/maison-'), f"still not self-hosted {s_.get('src')}")
+                    need(len(s_.get('alt') or '') > 12, f"still alt missing for {s_.get('src')}")
+                    need(len(s_.get('cap') or '') > 6, f"still caption missing for {s_.get('src')}")
+                    need(s_.get('lazy') == 'lazy', f"still not lazy {s_.get('lazy')}")
+                sy = r.get('sys') or {}
+                sws = sy.get('swatch') or {}
+                need(sws.get('n') == 6, f"swatches {sws.get('n')}")
+                need((sws.get('status') or '').startswith('Copied'), f"swatch status {sws.get('status')!r}")
+                need((sws.get('hex') or '').startswith('#') and (sws.get('clip') or '').startswith('#'), f"swatch clipboard {sws.get('clip')!r}")
+                g1, g2 = sy.get('grid1') or {}, sy.get('grid2') or {}
+                need(sy.get('grid0') == 'true' and g1.get('pressed') == 'false' and 'is-grid' not in (g1.get('cls') or ''), f"grid toggle off {g1}")
+                need(g2.get('pressed') == 'true' and 'is-grid' in (g2.get('cls') or ''), f"grid toggle on {g2}")
+                need(len(sy.get('specimen') or []) >= 3, f"type specimen rows {sy.get('specimen')}")
+                ns = r.get('stats') or {}
+                need(ns.get('n') == 7, f"numbers rows {ns.get('n')}")
+                ntxt = ns.get('text') or ''
+                for tok in ('127', '41,028', '5', '3'):
+                    need(tok in ntxt, f"numbers block missing {tok}: {ntxt[:120]}")
+                need('0' in ntxt, "numbers block missing a zero row")
+                visits = r.get('visits') or []
+                need(len(visits) == 2, f"visit cards {len(visits)}")
+                need(all('/studio' in ' '.join(v.get('links') or []) and '/atelier' in ' '.join(v.get('links') or []) for v in visits),
+                     f"visit card links {[v.get('links') for v in visits]}")
+                lost = r.get('lost') or {}
+                need(re.match(r'^\d\d:\d\d:\d\d$', lost.get('clock') or '') is not None, f"lost clock {lost.get('clock')!r}")
+                need(lost.get('btnH', 0) >= 44, f"wind button {lost.get('btnH')}px")
+                need('Still ticking' in (lost.get('status') or ''), f"wind status {lost.get('status')!r}")
+                need(not str(lost.get('clock2') or '').startswith('--'), f"lost clock not live {lost.get('clock2')!r}")
+                need(len(lost.get('links') or []) >= 4, f"lost links {lost.get('links')}")
+                need(lost.get('route') == 'lost', f"lost route {lost.get('route')}")
+                need(lost.get('sw', 0) <= lost.get('cw', 0) + 1, f"lost overflow {lost.get('sw')} > {lost.get('cw')}")
+                need('lost-full.jpg' in ' '.join(r.get('shots') or []), "missing lost screenshot")
+                og = r.get('og') or {}
+                want = {'maison': 'og-maison.jpg', 'studio': 'og-studio.jpg', 'atelier': 'og-atelier.jpg', 'home': 'og.jpg', 'model': 'og-orbit.jpg'}
+                for k, f in want.items():
+                    m = og.get(k) or {}
+                    need((m.get('og') or '').endswith('/' + f), f"og:image {k} = {m.get('og')}")
+                    need(m.get('ogW') == '1200' and m.get('ogH') == '630', f"og:image size meta {k} = {m.get('ogW')}x{m.get('ogH')}")
+                    need((m.get('tw') or '').endswith('/' + f), f"twitter:image {k} = {m.get('tw')}")
+                    need(m.get('card') == 'summary_large_image', f"twitter:card {k} = {m.get('card')}")
+                    need('meridian.example' in (m.get('url') or '') and '127.0.0.1' not in (m.get('url') or ''), f"og:url {k} = {m.get('url')}")
+                    need('meridian.example' in (m.get('canon') or '') and '127.0.0.1' not in (m.get('canon') or ''), f"canonical {k} = {m.get('canon')}")
+                need((og.get('maison') or {}).get('canon') == 'https://meridian.example/maison', f"canonical /maison = {(og.get('maison') or {}).get('canon')}")
+                pub = os.environ.get('AUDIT_PUBLIC', 'public')
+                for f in ('og-studio.jpg', 'og-atelier.jpg', 'og-maison.jpg'):
+                    fp = os.path.join(pub, f)
+                    need(os.path.exists(fp), f"missing {f}")
+                    if os.path.exists(fp):
+                        need(os.path.getsize(fp) <= 120 * 1024, f"{f} {os.path.getsize(fp)} bytes > 120 kB")
+                        oi = Image.open(fp)
+                        need(oi.format == 'JPEG' and oi.size == (1200, 630), f"{f} {oi.format} {oi.size}")
+                for f in ('maison-dial.jpg', 'maison-movement.jpg', 'maison-atelier.jpg', 'maison-wrist.jpg'):
+                    fp = os.path.join(pub, f)
+                    need(os.path.exists(fp) and 8000 < os.path.getsize(fp) < 200 * 1024, f"{f} missing or over 200 kB")
+                if r['vp'] == 'd1440':
+                    red = r.get('reduced') or {}
+                    need(red.get('frozen') is True, f"reduced lost clock still ticking {red}")
+                    need('Still ticking' in (red.get('status') or ''), f"reduced wind status {red.get('status')!r}")
+                    need(red.get('route') == 'lost', f"reduced lost route {red.get('route')}")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")
