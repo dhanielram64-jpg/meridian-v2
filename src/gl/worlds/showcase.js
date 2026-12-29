@@ -482,6 +482,25 @@ export function createWorld(stage) {
     return silN ? { pts: silPts } : null;
   }
 
+  // §31b pixel proof: CSS-px screen box of the visible model — the watch is not at viewport
+  // centre on desktop (copy column left), so a fixed centre clip only measured backdrop
+  function modelBox() {
+    const s = calloutSilhouette();
+    if (!s) return null;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = 0; i < s.pts.length; i++) {
+      const v = silV3.copy(s.pts[i]).project(camera);
+      if (v.z < -1 || v.z > 1) continue;
+      if (v.x < x0) x0 = v.x; if (v.x > x1) x1 = v.x;
+      if (v.y < y0) y0 = v.y; if (v.y > y1) y1 = v.y;
+    }
+    if (!(x1 > x0)) return null;
+    const W = window.innerWidth, H = window.innerHeight;
+    const cx = (v) => Math.max(0, Math.min(W, Math.round((v + 1) / 2 * W)));
+    const cy = (v) => Math.max(0, Math.min(H, Math.round((1 - v) / 2 * H)));
+    return { x: cx(x0), y: cy(y1), w: cx(x1) - cx(x0), h: cy(y0) - cy(y1) };
+  }
+
   return {
     getCamera() { return camera; },
     setCalloutTarget(id) { calloutTarget = id; },
@@ -511,7 +530,7 @@ export function createWorld(stage) {
       if (!lastDbg) return null;
       const out = { ...lastDbg, ambient: !reduced && finePointer };
       const r = models[lastDbg.model] || null;
-      if (r) { out.watch = r.m.stats(); out.silhouette = silSig(); }
+      if (r) { out.watch = r.m.stats(); out.silhouette = silSig(); out.box = modelBox(); }
       return out;
     },
     update(time) {

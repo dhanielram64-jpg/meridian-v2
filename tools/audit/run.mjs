@@ -2299,15 +2299,16 @@ for (const [w, h, vp] of VPS) {
       // §32.5 finale lineup + CTA
       await scrollStory(g.p, 0.975);
       await g.p.waitForTimeout(900);
-      // §31b P2: the finale shot is only clean once every non-active chapter has faded to 0
+      // §31b P2: the finale shot is only clean once every non-active story chapter has faded to 0
+      // (scoped to .story — the coda beats also carry `.chapter` but never fade)
       const fOp = await g.p.waitForFunction(() => {
-        const rest = [...document.querySelectorAll('.view--showcase .chapter:not(.is-active)')];
+        const rest = [...document.querySelectorAll('.view--showcase .story .chapter:not(.is-active)')];
         const mx = rest.reduce((a, c) => Math.max(a, +getComputedStyle(c).opacity || 0), 0);
         return mx < 0.02 ? mx : false;
       }, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => 1);
       await g.p.waitForTimeout(200);
       out.finale = await g.p.evaluate((labels) => {
-        const act = [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter);
+        const act = [...document.querySelectorAll('.view--showcase .story .chapter.is-active')].map((c) => c.dataset.chapter);
         const ch = document.querySelector('[data-chapter="finale"]');
         const lab = [...document.querySelectorAll('[data-finale-lineup] li')].map((l) => l.textContent.trim());
         const cmp = document.querySelector('[data-finale-compare]');
@@ -2483,7 +2484,7 @@ for (const [w, h, vp] of VPS) {
         const d = s.dbg || {};
         return {
           active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
-          q: d.q ?? null, watch: d.watch || null, sil: d.silhouette || null, mech: d.mech || null,
+          q: d.q ?? null, watch: d.watch || null, sil: d.silhouette || null, box: d.box || null, mech: d.mech || null,
           fr: s.frames ?? null, hidden: !!s.hidden,
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         };
@@ -2515,10 +2516,20 @@ for (const [w, h, vp] of VPS) {
       };
       const snap = async (id, ch, q) => {
         const s = await go(cP(id, ch, q), `${id}-${ch}`, q);
-        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, mech: s.mech, sw: s.sw, cw: s.cw, fr: s.fr, hidden: s.hidden };
+        return { active: s.active[0] || null, q: s.q, watch: s.watch, sil: s.sil, box: s.box, mech: s.mech, sw: s.sw, cw: s.cw, fr: s.fr, hidden: s.hidden };
       };
-      // §31b pixel proof: the centre of the frame must change between intact and exploded
-      const midClip = { x: Math.max(0, Math.round(w / 2 - 160)), y: Math.max(0, Math.round(h / 2 - 160)), width: Math.min(320, w), height: Math.min(320, h), scale: 1 };
+      // §31b pixel proof: clip to the watch's own screen box (union of intact + exploded), not
+      // the viewport centre — at d1440 the watch sits right of the copy column
+      const unionBox = (a, b) => {
+        const bs = [a, b].filter((x) => x && x.w > 0 && x.h > 0);
+        if (!bs.length) return null;
+        const pad = 16;
+        const x0 = Math.max(0, Math.min(...bs.map((x) => x.x)) - pad);
+        const y0 = Math.max(0, Math.min(...bs.map((x) => x.y)) - pad);
+        const x1 = Math.min(w, Math.max(...bs.map((x) => x.x + x.w)) + pad);
+        const y1 = Math.min(h, Math.max(...bs.map((x) => x.y + x.h)) + pad);
+        return x1 - x0 > 20 && y1 - y0 > 20 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+      };
       const pxDiff = async (a, b) => g.p.evaluate(async ([a, b]) => {
         const load = async (s) => {
           const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
@@ -2537,10 +2548,16 @@ for (const [w, h, vp] of VPS) {
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
         const m = { dial: await snap(id, 1, 0.6), detail: await snap(id, 2, 0.5) };
         m.ex0 = await snap(id, 3, 0.16);
-        const b0 = await clipShot(g.p, g.cdp, midClip);
         m.exMid = await snap(id, 3, 0.45);
-        const bMid = await clipShot(g.p, g.cdp, midClip);
-        m.px = await pxDiff(b0, bMid);
+        const clip = unionBox(m.ex0.box, m.exMid.box);
+        m.clip = clip;
+        if (clip) {
+          await snap(id, 3, 0.16);
+          const b0 = await clipShot(g.p, g.cdp, { ...clip, scale: 1 });
+          await snap(id, 3, 0.45);
+          const bMid = await clipShot(g.p, g.cdp, { ...clip, scale: 1 });
+          m.px = await pxDiff(b0, bMid);
+        }
         if ((vp === 'd1440' && id !== 'origin') || (vp === 'p375' && id === 'orbit')) {
           await g.p.screenshot({ path: path.join(OUT, `${vp}-${id}-3-exploded-full.jpg`), type: 'jpeg', quality: 82, timeout: 120000 });
           out.shots.push(`${vp}-${id}-3-exploded-full.jpg`);

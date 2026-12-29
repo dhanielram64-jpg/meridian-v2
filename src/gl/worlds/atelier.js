@@ -492,6 +492,7 @@ export function createWorld(stage) {
   // §28b callout anchors in final part space; nudge toward the camera so an exposed
   // surface reads as visible while geometry in front still occludes it.
   const plateMesh = watch.root.getObjectByName('plate');
+  const balanceMesh = watch.root.getObjectByName('balance');
   const strapMesh = watch.root.getObjectByName('strapRibbon');
   const anchorV = new THREE.Vector3();
   const camDirV = new THREE.Vector3();
@@ -513,7 +514,7 @@ export function createWorld(stage) {
     const out = {
       '01': anchorAt(0.55, 0.62, 0.10, root),
       '03': anchorAt(-0.34, 0.42, 0.18, root, enamel),
-      '04': anchorAt(0.22, -0.32, -0.28, watch.root, plateMesh),
+      '04': anchorAt(0, 0, 0, balanceMesh, plateMesh),
       '05': anchorAt(-0.42, 0.46, -0.30, watch.root),
       '06': anchorAt(-0.14, -0.92, 0.12, watch.root, strapMesh),
     };
@@ -588,8 +589,9 @@ export function createWorld(stage) {
       /* --- assembly schedule --- */
       let explode = 0;
       if (p >= 0.2 && p < 0.345) explode = 1 - 0.38 * smoothstep(0, 1, (p - 0.2) / 0.145);
-      else if (p >= 0.345 && p < 0.49) explode = 0.62 - 0.17 * smoothstep(0, 1, (p - 0.345) / 0.145);
-      else if (p >= 0.49 && p < 0.62) explode = 0.45 * (1 - smoothstep(0, 1, (p - 0.49) / 0.13));
+      // §31b: a solid caseback only opens with explode, so the calibre chapters (04 calibre,
+      // 05 regulation) hold the back open and close it at the end of 05 ("before the case is closed")
+      else if (p >= 0.345 && p < 0.765) explode = 0.62 * (1 - smoothstep(0, 1, (p - 0.735) / 0.03));
       const strapT = p < 0.775 ? 0 : smoothstep(0, 1, (p - 0.775) / 0.1);
       const watchOn = p >= 0.49;
 
