@@ -2545,11 +2545,14 @@ for (const [w, h, vp] of VPS) {
       };
       // crop in the page: a CDP `clip` returned the same static pixels twice, so capture the whole
       // viewport (the path the watch crops already use) and slice the watch box out of it here
-      const pxDiff = async (page, a, b, r) => page.evaluate(async ({ a, b, r }) => {
+      // ds > 1 box-downsamples both crops first: kills thin moving edges (hands, balance) so a slow
+      // probe like the crystal haze is not drowned by hand-motion noise between two captures
+      const pxDiff = async (page, a, b, r, ds = 1) => page.evaluate(async ({ a, b, r, ds }) => {
         const load = async (s) => {
           const img = new Image(); img.src = 'data:image/png;base64,' + s; await img.decode();
-          const cv = document.createElement('canvas'); cv.width = r.width; cv.height = r.height;
-          const g2 = cv.getContext('2d', { willReadFrequently: true }); g2.drawImage(img, -r.x, -r.y);
+          const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(r.width / ds)); cv.height = Math.max(1, Math.round(r.height / ds));
+          const g2 = cv.getContext('2d', { willReadFrequently: true }); g2.imageSmoothingQuality = 'high';
+          g2.scale(1 / ds, 1 / ds); g2.drawImage(img, -r.x, -r.y);
           return { d: g2.getImageData(0, 0, cv.width, cv.height).data, j: cv.toDataURL('image/jpeg', 0.6) };
         };
         const A = await load(a), B = await load(b);
@@ -2559,7 +2562,7 @@ for (const [w, h, vp] of VPS) {
           sum += dd; if (dd > 24) n++;
         }
         return { changed: n, mean: +(sum / (A.d.length / 4)).toFixed(2), j0: A.j, j1: B.j };
-      }, { a, b, r });
+      }, { a, b, r, ds });
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
         const m = { dial: await snap(id, 1, 0.6), detail: await snap(id, 2, 0.5) };
         m.ex0 = await snap(id, 3, 0.16);
@@ -2669,7 +2672,7 @@ for (const [w, h, vp] of VPS) {
           const sOff = await fullS();
           await hp.evaluate(() => window.__meridianDebug.smudge(true));
           await park();
-          const { j0: _s0, j1: _s1, ...sm } = await pxDiff(hp, sOn, sOff, rc);
+          const { j0: _s0, j1: _s1, ...sm } = await pxDiff(hp, sOn, sOff, rc, 6);
           out.models[id].smudge = sm;
           if (vp === 'd1440' && id === 'origin') {
             fs.writeFileSync(path.join(OUT, 'd1440-smudge-on.png'), Buffer.from(sOn, 'base64'));
