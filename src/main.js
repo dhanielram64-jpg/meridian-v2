@@ -151,6 +151,10 @@ let storyTimer = 0;
 let atelierTimer = 0;
 // §29: popstate inside the same route (query-only change) — deep links re-apply in place.
 window.addEventListener('meridian:url', () => {
+  if (document.body.dataset.view === 'atelier') {
+    atelier.applyQuery();
+    return;
+  }
   if (document.body.dataset.view !== 'showcase') return;
   const q = parseShowcaseQuery(location.search);
   if (q) story.scrollToChapter(q.model, q.ch);
@@ -174,7 +178,7 @@ window.addEventListener('meridian:route', (e) => {
     story.disable();
     coda.disable();
   }
-  if (key === 'atelier') atelierTimer = setTimeout(() => atelier.enable(), 60);
+  if (key === 'atelier') atelierTimer = setTimeout(() => atelier.enable(), 60); // enable() applies ?ch=
   else atelier.disable();
   if (key === 'studio') studio.enter();
   else {

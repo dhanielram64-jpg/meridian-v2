@@ -53,6 +53,42 @@ export function atelierState(p) {
   return { p: q, e, id, epiBlock, years: epiBlock >= 0 ? EPI[epiBlock][3] : '' };
 }
 
+// §33 A1: /atelier?ch=4 → '04'; 7/e → the epilogue; anything else → chapter 01 (never an error).
+export function parseAtelierCh(search = '') {
+  const v = new URLSearchParams(search).get('ch');
+  if (v == null) return null;
+  if (/^[1-6]$/.test(v)) return `0${v}`;
+  if (v === '7' || v === 'e') return 'e';
+  return '01';
+}
+
+// §33 A2: firing stage inside bab 03 (1..3), 0 outside it.
+export function atelierFiring(p) {
+  const q = clamp((p - 0.345) / (0.475 - 0.345));
+  if (p < 0.345 || p > 0.475) return 0;
+  return Math.min(3, 1 + Math.floor(q * 3));
+}
+
+// §33 A2: timegrapher trace — deterministic from scroll progress, no randomness, no animation loop.
+export function tracePath(q, series = 'amp') {
+  const k = clamp(q);
+  const n = 48;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const wob = Math.sin(t * 41 + k * 7) * 0.55 + Math.sin(t * 97 - k * 4) * 0.3 + Math.sin(t * 173 + k * 13) * 0.15;
+    const jitter = series === 'amp' ? 4.2 * (1 - 0.7 * k) : 2.4 * (1 - 0.85 * k);
+    const base = series === 'amp' ? 30 - 14 * k : 10 + 8 * (1 - k);
+    const y = clamp(base + wob * jitter, 1, 39);
+    pts.push(`${(t * 120).toFixed(1)} ${y.toFixed(2)}`);
+  }
+  return `M${pts.join('L')}`;
+}
+
+// §33 A1: where each rail jump lands on the page timeline.
+const JUMP = { hero: 0.02, e: EPI_START + 0.045 };
+for (const [id, a, b] of CHAPTERS) JUMP[id] = (a + b) / 2;
+
 export function createAtelierStory({ scroll, onProgress, getWorld }) {
   const root = document.querySelector('.view--atelier');
   const story = root?.querySelector('[data-atelier-story]');
@@ -72,6 +108,15 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
   let lastReadout = '';
   let lastGhost = null;
   let lastTheme = '';
+  let lastRail = null;
+  let lastFiring = '';
+  let lastTrace = '';
+  const rail = root?.querySelector('.bench-rail');
+  const railBtns = [...(rail?.querySelectorAll('[data-bench]') || [])];
+  const firingEl = root?.querySelector('[data-firing]');
+  const kilnEl = root?.querySelector('[data-kiln-ring]');
+  const traceAmp = root?.querySelector('[data-trace-amp]');
+  const traceBe = root?.querySelector('[data-trace-be]');
 
   function setChapter(id) {
     if (id === lastId) return;
@@ -123,9 +168,74 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     else lerpTheme('atelier', 'fifty', smoothstep(0, 0.4, st.e));
   }
 
+  function setRail(id) {
+    const key = STAGES[id] ? id : id[0] === 'e' ? 'e' : '';
+    if (key === lastRail) return;
+    lastRail = key;
+    for (const b of railBtns) {
+      const on = b.dataset.bench === key;
+      b.classList.toggle('is-active', on);
+      if (on) b.setAttribute('aria-current', 'step');
+      else b.removeAttribute('aria-current');
+    }
+  }
+
+  function setFiring(p, q3) {
+    const n = atelierFiring(p);
+    const text = n ? `FIRING ${n}/3 · 800°C` : '';
+    if (text !== lastFiring) {
+      lastFiring = text;
+      if (firingEl) firingEl.textContent = text || 'FIRING 1/3 · 800°C';
+      if (kilnEl) kilnEl.style.setProperty('--kiln', n ? ((n - 1) / 2).toFixed(3) : '0');
+    }
+    if (kilnEl && n) kilnEl.style.setProperty('--kiln', q3.toFixed(3));
+  }
+
+  function setTrace(q5) {
+    const sig = q5.toFixed(3);
+    if (sig === lastTrace) return;
+    lastTrace = sig;
+    traceAmp?.setAttribute('d', tracePath(q5, 'amp'));
+    traceBe?.setAttribute('d', tracePath(q5, 'be'));
+  }
+
+  function scrollToP(p, immediate = false) {
+    if (!story) return;
+    const top = story.offsetTop + clamp(p) * Math.max(0, story.offsetHeight - window.innerHeight);
+    scroll.scrollTo(top, { immediate });
+  }
+
+  function jump(ch) {
+    const p = JUMP[ch];
+    if (p === undefined) return false;
+    scrollToP(p);
+    return true;
+  }
+
+  function applyQuery() {
+    const ch = parseAtelierCh(location.search);
+    if (!ch || JUMP[ch] === undefined) return false;
+    scrollToP(JUMP[ch], true);
+    return true;
+  }
+
+  function onKey(e) {
+    if (!enabled || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    const t = e.target;
+    if (t?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+    const map = { 1: '01', 2: '02', 3: '03', 4: '04', 5: '05', 6: '06', 7: 'e' };
+    const ch = map[e.key];
+    if (!ch) return;
+    e.preventDefault();
+    jump(ch);
+  }
+
   function update(p) {
     const st = atelierState(p);
     setChapter(st.id);
+    setRail(st.id);
+    setFiring(st.p, clamp((st.p - 0.345) / (0.475 - 0.345)));
+    setTrace(clamp((st.p - 0.635) / (0.765 - 0.635)));
     setCalloutChapter(st.id);
     setHud(st.id, st.p, clamp((st.p - 0.635) / (0.765 - 0.635)));
     setGhost(st.years);
@@ -149,7 +259,13 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     reduced: scroll.reduced,
     safeRects: () => {
       const act = root?.querySelector('.chapter.is-active');
-      return [act?.querySelector('.ch-text'), root?.querySelector('.hud--atelier'), root?.querySelector('.at-readout'), document.querySelector('.site-head')];
+      return [
+        act?.querySelector('.ch-text'),
+        root?.querySelector('.hud--atelier'),
+        root?.querySelector('.at-readout'),
+        root?.querySelector('.bench-rail'),
+        document.querySelector('.site-head'),
+      ];
     },
   });
   function setCalloutChapter(id) {
@@ -157,10 +273,16 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     callouts.setActive(activeIds);
   }
 
+  function onRailClick(e) {
+    const b = e.target.closest('[data-bench]');
+    if (b) jump(b.dataset.bench);
+  }
+
   function enable() {
     if (enabled || !story) return;
     enabled = true;
     lastId = null; lastHud = null; lastReadout = ''; lastGhost = null; lastTheme = '';
+    lastRail = null; lastFiring = ''; lastTrace = '';
     trigger = ScrollTrigger.create({
       trigger: story,
       start: 'top top',
@@ -172,6 +294,9 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     update(clamp(trigger.progress));
     requestAnimationFrame(() => ScrollTrigger.refresh());
     callouts.start();
+    rail?.addEventListener('click', onRailClick);
+    window.addEventListener('keydown', onKey);
+    if (parseAtelierCh(location.search)) requestAnimationFrame(() => applyQuery());
   }
 
   function disable() {
@@ -180,6 +305,8 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     trigger?.kill();
     trigger = null;
     callouts.stop();
+    rail?.removeEventListener('click', onRailClick);
+    window.removeEventListener('keydown', onKey);
     activeIds = new Set();
     html.classList.remove('is-fifty');
   }
@@ -188,6 +315,8 @@ export function createAtelierStory({ scroll, onProgress, getWorld }) {
     enable,
     disable,
     update,
+    jump,
+    applyQuery,
     get progress() { return trigger ? clamp(trigger.progress) : 0; },
   };
 }

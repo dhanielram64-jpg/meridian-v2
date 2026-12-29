@@ -630,6 +630,13 @@
                   <p class="kicker">03 — THE DIAL</p>
                   <h2 class="ch-h">Fired until it stops changing.</h2>
                   <p class="ch-body">Enamel is laid wet on a copper blank and fired three times at eight hundred degrees. It comes out the colour of bone, and it will look the same in fifty years.</p>
+                  <div class="firing">
+                    <svg class="kiln" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                      <circle class="kiln-track" cx="24" cy="24" r="18" />
+                      <circle class="kiln-ring" data-kiln-ring cx="24" cy="24" r="18" pathLength="100" />
+                    </svg>
+                    <p class="mono at-firing" data-firing aria-live="off">FIRING 1/3 · 800°C</p>
+                  </div>
                 </div>
               </article>
               <article class="chapter" data-chapter="04" data-layout="left">
@@ -646,6 +653,14 @@
                   <p class="kicker">05 — REGULATION</p>
                   <h2 class="ch-h">Then we listen.</h2>
                   <p class="ch-body">On the timing machine a movement shows its honesty: rate, amplitude, beat error. We turn the regulator until the numbers settle, then let it run for two weeks before the case is closed.</p>
+                  <div class="timegrapher" data-timegrapher aria-hidden="true">
+                    <svg viewBox="0 0 120 44" preserveAspectRatio="none" focusable="false">
+                      <path class="tg-grid" d="M0 11H120M0 22H120M0 33H120" />
+                      <path class="tg-amp" data-trace-amp d="M0 22H120" />
+                      <path class="tg-be" data-trace-be d="M0 22H120" />
+                    </svg>
+                    <p class="mono tg-cap">TIMEGRAPHER · TRACE</p>
+                  </div>
                 </div>
               </article>
               <article class="chapter" data-chapter="06" data-layout="bottom">
@@ -655,6 +670,7 @@
                   <h2 class="ch-h">Finished by hand, then worn in by you.</h2>
                   <p class="ch-body">One hide, cut so the grain runs the length of the wrist, saddle-stitched with two needles and one thread. The bench is done. The rest is yours.</p>
                   <p class="ch-teaser mono">FIFTY YEARS LATER ↓</p>
+                  <p class="at-links"><a class="arrow-link" href="/studio?model=origin" data-link>Make it yours →</a></p>
                 </div>
               </article>
 
@@ -708,7 +724,7 @@
                   <p class="ch-body">Then hand it on.</p>
                   <p class="at-links">
                     <a class="arrow-link" href="/" data-link>Back to the collection →</a>
-                    <a class="arrow-link" href="/studio" data-link>Make it yours in the studio →</a>
+                    <a class="arrow-link" href="/studio?model=origin" data-link>Make it yours in the studio →</a>
                   </p>
                 </div>
               </article>
@@ -719,6 +735,15 @@
             <p class="mono hud-name" data-at-name></p>
           </aside>
           <p class="mono at-readout" data-at-readout aria-hidden="true"></p>
+          <nav class="bench-rail" aria-label="Atelier chapters">
+            <button type="button" data-bench="01"><span class="br-n mono">01</span><span class="br-t mono">THE SKETCH</span></button>
+            <button type="button" data-bench="02"><span class="br-n mono">02</span><span class="br-t mono">THE CASE</span></button>
+            <button type="button" data-bench="03"><span class="br-n mono">03</span><span class="br-t mono">THE DIAL</span></button>
+            <button type="button" data-bench="04"><span class="br-n mono">04</span><span class="br-t mono">THE CALIBRE</span></button>
+            <button type="button" data-bench="05"><span class="br-n mono">05</span><span class="br-t mono">REGULATION</span></button>
+            <button type="button" data-bench="06"><span class="br-n mono">06</span><span class="br-t mono">THE STRAP</span></button>
+            <button type="button" data-bench="e"><span class="br-n mono">50</span><span class="br-t mono">FIFTY YEARS</span></button>
+          </nav>
           <div class="callout-layer" id="atelier-callouts" aria-hidden="true">
             <svg class="callout-lines" aria-hidden="true" focusable="false"></svg>
             <div class="callout-items">

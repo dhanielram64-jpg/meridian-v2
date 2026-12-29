@@ -136,3 +136,102 @@ html.js .view--atelier .chapter .ch-text { background: var(--field); box-shadow:
 .bp-figure svg { display: block; width: 100%; height: auto; }
 @media (max-width: 1023px), (orientation: portrait) { .bp-figure { max-width: 220px; } }
 
+
+/* ---------- §33 A1: bench rail (6 chapters + Fifty Years) ---------- */
+.bench-rail {
+  position: fixed;
+  right: var(--pad-x);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bench-rail button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-dim);
+  transition: color 180ms var(--ease-out);
+}
+.bench-rail button::after {
+  content: '';
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  width: 10px;
+  height: 1px;
+  background: var(--line);
+  transform: translateY(-50%);
+  transition: width 180ms var(--ease-out), background 180ms;
+}
+.bench-rail button.is-active { color: var(--accent-text); }
+.bench-rail button.is-active::after { width: 22px; background: var(--accent); }
+.bench-rail button:hover { color: var(--fg); }
+.bench-rail .br-n { margin-right: 14px; font-size: 0.62rem; letter-spacing: 0.08em; }
+.bench-rail .br-t {
+  position: absolute;
+  right: 100%;
+  margin-right: 6px;
+  display: none;
+  white-space: nowrap;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}
+.bench-rail button.is-active .br-t { display: block; }
+html.is-ended .bench-rail { opacity: 0; pointer-events: none; }
+
+/* ---------- §33 A2: firing readout + kiln ring (bab 03) ---------- */
+.firing { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.kiln { width: 34px; height: 34px; flex: none; }
+.kiln-track { fill: none; stroke: var(--line); stroke-width: 2; }
+.kiln-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: calc((1 - var(--kiln, 0)) * 100);
+  transform: rotate(-90deg);
+  transform-origin: 24px 24px;
+  transition: stroke-dashoffset 300ms linear;
+}
+.at-firing { margin: 0; font-size: 0.62rem; letter-spacing: 0.12em; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+
+/* ---------- §33 A2: timegrapher trace (bab 05) ---------- */
+.timegrapher { margin-top: 12px; max-width: 320px; }
+.timegrapher svg { display: block; width: 100%; height: 64px; }
+.tg-grid { fill: none; stroke: var(--line); stroke-width: 0.4; }
+.tg-amp { fill: none; stroke: var(--accent); stroke-width: 0.9; vector-effect: non-scaling-stroke; }
+.tg-be { fill: none; stroke: var(--fg-dim); stroke-width: 0.6; vector-effect: non-scaling-stroke; opacity: 0.75; }
+.tg-cap { margin: 4px 0 0; font-size: 0.55rem; letter-spacing: 0.1em; color: var(--fg-dim); }
+
+@media (max-width: 900px), (orientation: portrait) {
+  .bench-rail {
+    top: auto;
+    right: auto;
+    left: 50%;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    flex-direction: row;
+    background: color-mix(in srgb, var(--field) 82%, transparent);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 6px;
+  }
+  .bench-rail button { width: 44px; height: 44px; justify-content: center; }
+  .bench-rail .br-t { display: none; }
+  .bench-rail button::after { right: auto; top: auto; bottom: 4px; left: 50%; transform: translateX(-50%); }
+  .bench-rail .br-n { margin-right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kiln-ring, .bench-rail button, .bench-rail button::after { transition: none; }
+}

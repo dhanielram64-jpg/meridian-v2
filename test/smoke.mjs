@@ -473,3 +473,22 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(!specText(e).includes('Strap length'));
   console.log('studio §33 craft ok');
 }
+
+// --- §33 Atelier rail & trace: pure helpers ---
+{
+  const A = await import('../src/story/atelier.js');
+  assert.equal(A.parseAtelierCh('?ch=4'), '04');
+  assert.equal(A.parseAtelierCh('?ch=7'), 'e');
+  assert.equal(A.parseAtelierCh('?ch=e'), 'e');
+  assert.equal(A.parseAtelierCh('?ch=99'), '01');
+  assert.equal(A.parseAtelierCh(''), null);
+  assert.equal(A.atelierFiring(0.35), 1);
+  assert.equal(A.atelierFiring(0.41), 2);
+  assert.equal(A.atelierFiring(0.47), 3);
+  assert.equal(A.atelierFiring(0.1), 0);
+  const p0 = A.tracePath(0, 'amp');
+  const p1 = A.tracePath(1, 'amp');
+  assert.ok(p0.startsWith('M') && p0.length > 200 && p0 !== p1);
+  assert.notEqual(A.tracePath(0.5, 'be'), A.tracePath(0.9, 'be'));
+  console.log('atelier §33 ok');
+}
