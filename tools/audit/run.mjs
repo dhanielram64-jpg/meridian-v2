@@ -2781,8 +2781,8 @@ for (const [w, h, vp] of VPS) {
     };
     const stState = () => p.evaluate(() => ({
       view: document.querySelector('.view--studio')?.dataset.studioView || null,
-      back: document.querySelector('[data-studio-view="back"]')?.getAttribute('aria-pressed'),
-      front: document.querySelector('[data-studio-view="front"]')?.getAttribute('aria-pressed'),
+      back: document.querySelector('[data-view-btn="back"]')?.getAttribute('aria-pressed'),
+      front: document.querySelector('[data-view-btn="front"]')?.getAttribute('aria-pressed'),
       size: [...document.querySelectorAll('[data-size]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.size),
       search: location.search,
       price: document.querySelector('[data-studio-price]')?.textContent.trim() || null,
@@ -2793,17 +2793,19 @@ for (const [w, h, vp] of VPS) {
     await openSt('/studio?model=origin');
     const vc = await clipOf('.view--studio .studio-viewer');
     const f0 = vc ? await clipShot(vc) : null;
-    const bBtn = p.locator('[data-studio-view="back"]');
+    const bBtn = p.locator('[data-view-btn="back"]');
     out.cb.btn = await bBtn.evaluate((b) => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), pressed: b.getAttribute('aria-pressed') }; }).catch(() => null);
     await bBtn.click();
     await p.waitForTimeout(820);
     const f1 = vc ? await clipShot(vc) : null;
     out.cb.diff = f0 && f1 ? await pdiff(f0, f1) : -1;
     out.cb.state = await stState();
-    const spots = p.locator('[data-studio-hotspots] [data-spot]');
-    out.cb.spots = await spots.count();
-    await spots.first().click({ force: true }).catch(() => {});
-    await p.waitForTimeout(320);
+    const visSpot = () => p.evaluate(() => [...document.querySelectorAll('[data-studio-hotspots] [data-spot]')].find((b) => getComputedStyle(b).visibility === 'visible')?.dataset.spot || null);
+    out.cb.spots = await p.locator('[data-studio-hotspots] [data-spot]').count();
+    const sp0 = await visSpot();
+    out.cb.spot = sp0;
+    if (sp0) await p.locator(`[data-studio-hotspots] [data-spot="${sp0}"]`).click().catch(() => {});
+    await p.waitForTimeout(340);
     out.cb.cardOpen = await p.evaluate(() => ({
       open: document.querySelector('#studio-card')?.hidden === false,
       expanded: [...document.querySelectorAll('[data-spot]')].filter((b) => b.getAttribute('aria-expanded') === 'true').length,
@@ -2818,7 +2820,8 @@ for (const [w, h, vp] of VPS) {
     out.shots.push(`${vp}-studio-caseback-full.jpg`);
 
     // S4 — hotspot keyboard: Tab-order buttons, arrows move focus, Enter opens, Esc closes
-    await p.evaluate(() => document.querySelector('[data-studio-hotspots] [data-spot]')?.focus());
+    const spk = await visSpot();
+    await p.evaluate((id) => document.querySelector(`[data-studio-hotspots] [data-spot="${id}"]`)?.focus(), spk);
     out.kb.f0 = await p.evaluate(() => document.activeElement?.dataset?.spot || null);
     await p.keyboard.press('ArrowRight');
     await p.waitForTimeout(120);
@@ -2992,7 +2995,7 @@ for (const [w, h, vp] of VPS) {
     // A2 — CTA at 06 lands in the Studio with Origin chosen
     await to(p, geo, 0.82, 1200);
     const ctaHref = await p.evaluate(() => document.querySelector('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]')?.getAttribute('href') || '');
-    await p.locator('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]').click();
+    await p.locator('.view--atelier .chapter[data-chapter="06"] a[href^="/studio"]').click({ force: true });
     await p.waitForFunction(() => document.documentElement.dataset.route === 'studio', { timeout: 8000 }).catch(() => {});
     await p.waitForTimeout(1400);
     out.cta = {

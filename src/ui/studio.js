@@ -262,7 +262,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   });
 
   panelEl.addEventListener('click', (e) => {
-    const o = e.target.closest('.studio-opt');
+    const o = e.target.closest('.studio-opt[data-group]');
     if (o) {
       setVariantOption(current, o.dataset.group, o.dataset.opt);
       return;
@@ -362,8 +362,8 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   /* ---------- §33 S1: front / caseback ---------- */
   function setViewButtons() {
     view.dataset.studioView = uiView;
-    for (const b of view.querySelectorAll('[data-studio-view]')) {
-      b.setAttribute('aria-pressed', String(b.dataset.studioView === uiView));
+    for (const b of view.querySelectorAll('[data-view-btn]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.viewBtn === uiView));
     }
   }
   function setView(v, { instant = false } = {}) {
@@ -374,9 +374,9 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     syncUrl();
   }
   view.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-studio-view]');
-    if (!b || b.dataset.studioView === uiView) return;
-    setView(b.dataset.studioView);
+    const b = e.target.closest('[data-view-btn]');
+    if (!b || b.dataset.viewBtn === uiView) return;
+    setView(b.dataset.viewBtn);
   });
 
   /* ---------- §33 S2: a shareable card, drawn on canvas (no library, no network) ---------- */
@@ -571,7 +571,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     tickChrono(now);
     const w = getWorld();
     if (!w?.projectHotspots) return;
-    if (w !== boundWorld) syncWorld(false); // world arrived after the route event (lazy load)
+    if (w !== boundWorld) { syncWorld(false); w.setView?.(uiView, { instant: true }); } // world arrived after the route event (lazy load) — reapply deep-linked view
     // §33 S1/S5: the world owns view + zoom, the UI mirrors them (drag / double-tap can change both)
     const st = w.studioStats?.();
     if (st) {
@@ -626,7 +626,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       if (pe) pe.textContent = money(pr);
       const rp = panelEl.querySelector('[data-reserve-price]');
       if (rp) rp.textContent = money(pr);
-      for (const b of panelEl.querySelectorAll('.studio-opt')) {
+      for (const b of panelEl.querySelectorAll('.studio-opt[data-group]')) {
         b.setAttribute('aria-pressed', String(variantOf(current)[b.dataset.group] === b.dataset.opt));
       }
       getWorld()?.applyVariant?.(current, variantOf(current));
