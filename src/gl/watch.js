@@ -553,6 +553,7 @@ export function createWatch(mats) {
     gears.ratchet.rotation.z = -s * (18 / 24);
 
     // §32.1 rotor + balance follow the showcase scrub (origin-3 / veil-3)
+    rotorG.visible = !state.skipExplode; // coda poses parts by hand (§28b) — keep its geometry as approved
     rotorG.rotation.z = state.rotor || 0;
     balanceG.rotation.z = reduced
       ? 0
