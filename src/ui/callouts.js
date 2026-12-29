@@ -342,10 +342,12 @@ export function createCallouts({
   let silCache = null;
   // getSilhouette() may return a Box3 (8 corners) or { pts: Vector3[] } (tighter hull)
   function silhouette(cam, W, H, now) {
-    if (now - silAt < 200) return silCache;
-    silAt = now;
     const sil = getSilhouette?.();
     const pts = sil?.pts;
+    // only the point hull is cached: a Box3 is 8 projections and must track the sway every
+    // frame, or a label placed against a stale (wider) silhouette clips its edge.
+    if (pts?.length && now - silAt < 200) return silCache;
+    silAt = now;
     const isBox = sil && !pts && Number.isFinite(sil.min?.x) && !sil.isEmpty?.();
     if (!pts?.length && !isBox) { silCache = null; return null; }
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
