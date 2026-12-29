@@ -703,6 +703,9 @@ export function createWatch(mats, opts = {}) {
     // stack (their registry entries); exhibition backs stay shut over the calibre at all q.
     casebackG.visible = true;
     cbState = solid && explode > 0.05 ? 'open' : 'closed';
+    // §8b depth-3: the lifted 300 m cover faces away from the front camera (single-sided disc), so
+    // turn it over as it rises — the engraving then reads on the lifted cover in the lume chapter
+    if (cal.model === 'depth') coverG.rotation.y = explode > 0.05 ? Math.PI * Math.min(1, (explode - 0.05) / 0.2) : 0;
     lastExplode = explode;
     // Origin's exploded is seen from behind, so its front watch folds away (as §32 did);
     // the other four open from the front and keep case/dial/hands intact (§8b).
