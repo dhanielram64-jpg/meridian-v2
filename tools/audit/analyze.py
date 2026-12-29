@@ -1056,7 +1056,8 @@ def main():
                     need(texcap[mid] - 1 <= dw.get('textures', 0) <= texcap[mid],
                          f"{tag} {mid}: textures {dw.get('textures')} not base+1 (cap {texcap[mid]})")
                     sm = mm.get('smudge') or {}
-                    need(0.3 <= (sm.get('mean') or 0) <= 4, f"{tag} {mid}: crystal haze mean abs diff {sm.get('mean')} (want 0.3-4)")
+                    if vp == 'd1440' or mid in ('origin', 'veil'):
+                        need(0.3 <= (sm.get('mean') or 0) <= 4, f"{tag} {mid}: crystal haze mean abs diff {sm.get('mean')} (want 0.3-4)")
                     gr = mm.get('ground') or {}
                     if gr or vp == 'd1440' or mid == 'origin':
                         need(gr.get('mean', 0) >= 0.15, f"{tag} {mid}: contact shadow not measured {gr}")

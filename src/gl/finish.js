@@ -36,7 +36,7 @@ export function smudgeCanvas(seed = 7, size = 512) {
     for (let x = 0; x < n; x++) {
       const a = smudgeAlpha(seed, (x + 0.5) / n, (y + 0.5) / n) / 0.35;
       if (a <= 0.01) continue;
-      const v = Math.round(255 - a * 150);
+      const v = Math.round(255 - a * 110);
       g.fillStyle = `rgb(${v - 4},${v},${v + 6})`;
       g.fillRect(x * cell, y * cell, cell + 1, cell + 1);
     }

@@ -103,7 +103,8 @@ export function createWorld(stage) {
     const g2 = groundCv.getContext('2d');
     const gr = g2.createRadialGradient(64, 64, 6, 64, 64, 64);
     gr.addColorStop(0, 'rgba(8,9,8,1)');
-    gr.addColorStop(0.5, 'rgba(8,9,8,0.66)');
+    gr.addColorStop(0.42, 'rgba(8,9,8,0.72)');
+    gr.addColorStop(0.82, 'rgba(8,9,8,0.1)');
     gr.addColorStop(1, 'rgba(8,9,8,0)');
     g2.fillStyle = gr;
     g2.fillRect(0, 0, 128, 128);
@@ -122,7 +123,7 @@ export function createWorld(stage) {
     ground.position.set(x, y, z);
     ground.quaternion.copy(camera.quaternion);
     ground.translateZ(-1.7);
-    ground.translateY(-0.18);
+    ground.translateY(-0.22);
     ground.scale.set(sx, sy, 1);
     groundOp = op;
     groundMat.opacity = groundOn ? op : 0;
@@ -635,7 +636,7 @@ export function createWorld(stage) {
           }
         }
         if (!r && orb) orb.starClip.value.copy(starClipOff);
-        groundAt(groundShadowOpacity(st.explode), 0, 0, 0, 1);
+        groundAt(groundShadowOpacity(st.explode), 0, 0, 0, 0.45, 0.4); // §7b: hug the case — a wide plane reaches the copy on light themes
         m.m.update(st);
         dark = st.dark || 0;
       } else if (cls.kind === 'turn') {
