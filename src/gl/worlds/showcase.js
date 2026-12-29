@@ -104,6 +104,14 @@ export function createWorld(stage) {
   const DETAIL = new Set(['origin-3', 'depth-2', 'depth-3', 'orbit-3', 'split-3', 'split-4', 'veil-3']);
   const fwd = new THREE.Vector3();
   let lastDbg = null;
+  // §32.6 ambient: pointer parallax source (desktop fine pointer only, never touch/reduced).
+  const finePointer = !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches && !navigator.maxTouchPoints;
+  let ptrX = 0, ptrY = 0, ambX = 0, ambY = 0;
+  const onPtr = (e) => {
+    ptrX = (e.clientX / window.innerWidth) * 2 - 1;
+    ptrY = (e.clientY / window.innerHeight) * 2 - 1;
+  };
+  if (finePointer) window.addEventListener('pointermove', onPtr, { passive: true });
 
   const models = {};
   const dissolves = {};
@@ -316,7 +324,7 @@ export function createWorld(stage) {
       st.waterT = c === 2 ? smoothstep(0.02, 0.8, k[2]) : c === 3 ? 1 : 0;
       st.depthM = c === 3 ? 300 * k[3] : 0;
     }
-    lastDbg = { model: id, ch: c + 1, q: mq, mech };
+    lastDbg = { model: id, ch: c + 1, q: mq, mech: { ...mech, explode: st.explode } };
     return st;
   }
 
@@ -455,7 +463,7 @@ export function createWorld(stage) {
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
     },
     fly(k) { flyK = clamp(k); },
-    debug() { return lastDbg; },
+    debug() { return lastDbg ? { ...lastDbg, ambient: !reduced && finePointer } : null; },
     update(time) {
       if (!active) return;
       buildNext(performance.now());
@@ -593,8 +601,20 @@ export function createWorld(stage) {
         camera.position.set(look.x + Math.sin(az) * h2, look.y + (dy / rad) * r2, look.z + Math.cos(az) * h2);
         camera.lookAt(look);
       }
+
+      // §32.6 ambient micro-drift (±0.5°) + pointer parallax (≤6px), still under reduced motion.
+      if (!reduced && finePointer) {
+        ambX += (ptrX - ambX) * 0.06;
+        ambY += (ptrY - ambY) * 0.06;
+        camera.rotateY(Math.sin(time * 0.18) * 0.0087 + ambX * 0.0087);
+        camera.rotateX(Math.cos(time * 0.14) * 0.006 - ambY * 0.005);
+        const k = Math.min(camera.position.length() * TAN * 0.0133, 0.09); // 6px of a 450px half-height
+        camera.translateX(ambX * k);
+        camera.translateY(-ambY * k);
+      }
     },
     dispose() {
+      if (finePointer) window.removeEventListener('pointermove', onPtr);
       scene.remove(key, rim, fill, hemi);
       for (const id in models) {
         scene.remove(models[id].m.root);

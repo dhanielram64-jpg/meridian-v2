@@ -2,6 +2,22 @@ import { SITE } from './config/site.js';
 import { ROUTE_THEME, THEMES, applyTheme } from './core/theme.js';
 import { indexOfSelected } from './core/session.js';
 import { MODELS } from './config/showcase.js';
+import { byId, money } from './config/models.js';
+import { SPECS } from './config/specs.js';
+
+// §32.6 — per-model share metadata when the Showcase URL names one of the five.
+function modelMeta(key) {
+  if (key !== 'showcase') return null;
+  const id = new URLSearchParams(location.search).get('model');
+  if (!MODELS.some((m) => m.id === id)) return null;
+  const m = byId(id);
+  const s = SPECS[id];
+  return {
+    title: `${m.name} — MERIDIAN`,
+    desc: `${m.name}: calibre ${s.calibre}, ${s.jewels} jewels, ${s.vph.toLocaleString('en-US')} vph, ${s.reserve} h reserve, ${s.water} water resistance. From ${money(m.price)}. One of five mechanical watches by MERIDIAN.`,
+    image: `https://meridian.example/og-${id}.jpg`,
+  };
+}
 
 // History API router for the single shell (V2.16): '/' , '/studio', '/atelier', else 'lost'.
 const EXACT = [
@@ -31,15 +47,23 @@ export function createRouter({ scroll }) {
 
   function setMeta(key) {
     const m = SITE.routes[key];
-    document.title = m.title;
-    document.querySelector('meta[name="description"]')?.setAttribute('content', m.desc);
+    const mm = modelMeta(key);
+    const title = mm ? mm.title : m.title;
+    const desc = mm ? mm.desc : m.desc;
+    document.title = title;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', desc);
     const c = key === 'lost' ? null : THEMES[ROUTE_THEME[key]]?.field;
     if (c) {
       document.querySelector('meta[name="theme-color"]')
         ?.setAttribute('content', '#' + c.map((v) => v.toString(16).padStart(2, '0')).join(''));
     }
-    document.querySelector('meta[property="og:title"]')?.setAttribute('content', m.title);
-    document.querySelector('meta[property="og:description"]')?.setAttribute('content', m.desc);
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', desc);
+    const img = mm ? mm.image : 'https://meridian.example/og.jpg';
+    document.querySelector('meta[property="og:image"]')?.setAttribute('content', img);
+    document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', title);
+    document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', desc);
+    document.querySelector('meta[name="twitter:image"]')?.setAttribute('content', img);
   }
 
   function syncChrome(key) {
