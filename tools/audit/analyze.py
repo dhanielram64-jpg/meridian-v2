@@ -732,6 +732,11 @@ def main():
                 need(pp.get('head') == 'hidden' and pp.get('canvas') == 'hidden' and pp.get('tray') == 'hidden',
                      f"print media still shows chrome {pp}")
                 need(pp.get('sheet') == 'shown', f"dossier sheet hidden in print media {pp}")
+                chr_ = pp.get('chrome') or {}
+                need(all(v == 'hidden' for v in chr_.values()) and len(chr_) >= 9,
+                     f"print media still paints studio chrome: { {k: v for k, v in chr_.items() if v != 'hidden'} }")
+                need(pp.get('sheetTop') is not None and pp.get('sheetTop') < (pp.get('innerH') or 0) and (pp.get('sheetH') or 0) > 0,
+                     f"dossier sheet not on print page 1: top={pp.get('sheetTop')} h={pp.get('sheetH')} vh={pp.get('innerH')}")
                 shots = set(r.get('shots') or [])
                 want = {'d1440-compare-full.jpg', 'd1440-studio-fit-full.jpg', 'd1440-dossier-print.jpg'} if r.get('vp') == 'd1440' else {'p375-compare-full.jpg'}
                 need(want <= shots, f"sell shots missing {sorted(want - shots)}")
@@ -754,6 +759,7 @@ def main():
                 need('BODONI' in col and 'IBM PLEX MONO' in col, f"maison colophon {col[:120]!r}")
                 need(p.get('current') == 'page', f"footer Maison aria-current {p.get('current')!r}")
                 need(p.get('overflow', 1) <= 0, f"maison horizontal overflow {p.get('overflow')}")
+                need(p.get('trayPanel') == 'hidden', f"tray panel paints on /maison: {p.get('trayPanel')!r}")
                 m = r.get('meta') or {}
                 need(m.get('canonical') == 'https://meridian.example/', f"canonical {m.get('canonical')!r}")
                 need(m.get('ogUrl') == 'https://meridian.example/', f"og:url {m.get('ogUrl')!r}")

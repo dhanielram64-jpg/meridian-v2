@@ -370,6 +370,7 @@ html.no-gl .studio-viewer-hint { display: none; }
   transition: transform 420ms var(--ease-out);
   overflow: hidden;
 }
+.tray-panel[hidden] { display: none !important; }
 .tray-root.is-open .tray-panel { transform: none; }
 .tray-handle { display: none; }
 .tray-head {

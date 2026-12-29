@@ -2016,9 +2016,13 @@ for (const [w, h, vp] of VPS) {
       await g.p.waitForTimeout(200);
       out.dossier.paper = await g.p.evaluate(() => {
         const vis = (sel) => { const e = document.querySelector(sel); if (!e) return 'missing'; const s = getComputedStyle(e); return s.display === 'none' || s.visibility === 'hidden' || e.getClientRects().length === 0 ? 'hidden' : 'shown'; };
+        const rect = document.querySelector('[data-dossier-sheet]')?.getBoundingClientRect();
         return {
           head: vis('.site-head'), canvas: vis('canvas'), tray: vis('.tray-root'), side: vis('.studio-side'),
           dossier: vis('#dossier .modal-box'), sheet: vis('[data-dossier-sheet]'),
+          chrome: Object.fromEntries(['.hero--studio', '.studio-hud', '.studio-hotspots', '.studio-viewer-hint', '.loupe', '.studio-fit', '.studio-card', '.studio-chrono', '.route-wipe']
+            .map((s) => [s, vis(s)])),
+          sheetTop: rect ? rect.top : null, sheetH: rect ? rect.height : 0, innerH: window.innerHeight,
         };
       });
       if (vp === 'd1440') {
@@ -2053,6 +2057,7 @@ for (const [w, h, vp] of VPS) {
           colophon: (document.querySelector('.maison-colophon')?.innerText || '').replace(/\s+/g, ' '),
           current: foot?.getAttribute('aria-current') || null,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          trayPanel: (() => { const p = document.querySelector('.tray-panel'); if (!p) return 'missing'; return getComputedStyle(p).display === 'none' || p.getClientRects().length === 0 ? 'hidden' : 'shown'; })(),
         };
       });
       out.meta = await g.p.evaluate(async () => {

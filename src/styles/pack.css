@@ -151,8 +151,12 @@ html.has-modal { overflow: hidden; }
 .maison-block { margin-top: clamp(56px, 9vh, 120px); }
 .maison-h2 { font-size: clamp(30px, 4.6vw, 56px); font-weight: 400; margin: 0 0 12px; }
 .maison-lede { max-width: 52ch; margin: 0 0 28px; opacity: .78; }
-.maison-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1px; background: var(--line, rgba(0,0,0,.14)); border: 1px solid var(--line, rgba(0,0,0,.14)); }
-.maison-card { background: var(--field, #EFEAE0); padding: 22px; display: flex; flex-direction: column; gap: 8px; }
+/* 5 cards: 1/2/3 cols then 5 across on desktop — every row is full, no empty grid cell */
+.maison-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
+.maison-card { background: var(--field, #EFEAE0); border: 1px solid var(--line, rgba(0,0,0,.14)); padding: 22px; display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 640px) { .maison-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 960px) { .maison-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .maison-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } .maison-card { padding: 18px 16px; } }
 .maison-card-num { font-size: 11px; letter-spacing: .14em; margin: 0; opacity: .7; }
 .maison-card-name { font-size: clamp(24px, 2.4vw, 32px); font-weight: 400; margin: 0; }
 .maison-card-name a { color: inherit; text-decoration: none; }
@@ -200,6 +204,8 @@ html.has-modal { overflow: hidden; }
 @media print {
   .site-head, .site-foot, .gl-stage, .stage, .hud, .studio-side, .tray-root, .index-overlay, .modal-scrim,
   .modal-close, .modal-head, .compare-tools, .dossier-print, #showcase-callouts { display: none !important; }
+  /* while the dossier is open, nothing but #dossier reaches paper (starts at page 1 top) */
+  body:has(#dossier:not([hidden])) > *:not(#dossier) { display: none !important; }
   html, body { background: #fff !important; color: #000 !important; }
   .modal { position: static; padding: 0; display: block; }
   .modal-box { width: auto; max-height: none; overflow: visible; border: 0; padding: 0; background: #fff; }
