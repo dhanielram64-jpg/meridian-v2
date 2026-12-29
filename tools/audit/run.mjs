@@ -2207,6 +2207,8 @@ for (const [w, h, vp] of VPS) {
       console.log(vp, 'g19-resilience', JSON.stringify({ tier: out.tier.attr, keys: out.keys.map((k) => k.model), sheet: out.keysSheet, forced: out.forced.mq, zoom: out.zoom200 || null }));
     }
 
+  }
+
     /* 20 — §32 vitrine: mech scrub, exploded, Collection Index, finale lineup, meta, reduced */
     if (NEW && (vp === 'd1440' || vp === 'p375')) {
       const out = { mech: {}, hud: {}, explode: {}, index: {}, finale: {}, meta: {}, reduced: {}, shots: [] };
@@ -2443,7 +2445,6 @@ for (const [w, h, vp] of VPS) {
         reduced: [out.reduced.depth2lo.mech?.bezelClicks, out.reduced.depth2hi.mech?.bezelClicks, out.reduced.origin3.mech?.explode, out.reduced.origin3.ambient],
       }));
     }
-  }
 
   }
 
