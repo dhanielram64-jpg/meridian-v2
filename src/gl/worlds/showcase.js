@@ -418,29 +418,30 @@ export function createWorld(stage) {
     return list;
   }
 
-  // §7a silhouette signature in watch-local space (bbox + 12-bin radial profile): unique per model
-  function silSig(rootObj) {
-    rootObj.updateMatrixWorld(true);
-    const inv = rootObj.matrixWorld.clone().invert();
-    const v = new THREE.Vector3();
-    const bins = new Array(12).fill(0);
-    let w = 0, h = 0, n = 0;
-    rootObj.traverse((o) => {
-      if (!o.isMesh || !o.geometry?.attributes?.position || o.userData?.bg) return;
-      for (let q = o; q && q !== rootObj; q = q.parent) if (!q.visible) return;
-      const pa = o.geometry.attributes.position;
-      const stride = Math.max(1, Math.floor(pa.count / 48));
-      for (let i = 0; i < pa.count; i += stride) {
-        v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
-        if (Math.abs(v.x) > w) w = Math.abs(v.x);
-        if (Math.abs(v.y) > h) h = Math.abs(v.y);
-        const b = Math.min(11, Math.floor(((Math.atan2(v.y, v.x) + Math.PI) / TAU) * 12));
-        const rad = Math.hypot(v.x, v.y);
-        if (rad > bins[b]) bins[b] = rad;
-        n++;
+  // §7a silhouette signature: the rendered frame's own 8×8 luma map, so two models that share a
+  // case casting (only dial/bezel/skeleton differ) still produce a different string.
+  const silCv = document.createElement('canvas');
+  silCv.width = silCv.height = 16;
+  function silSig() {
+    renderer.render(scene, camera);
+    const cv = renderer.domElement;
+    const s = Math.round(Math.min(cv.width, cv.height) * 0.42);
+    const sx = Math.round((cv.width - s) / 2), sy = Math.round((cv.height - s) / 2);
+    const g2 = silCv.getContext('2d', { willReadFrequently: true });
+    g2.drawImage(cv, sx, sy, s, s, 0, 0, 16, 16);
+    const d = g2.getImageData(0, 0, 16, 16).data;
+    const cells = [];
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        let s = 0;
+        for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+          const i = ((y * 2 + dy) * 16 + (x * 2 + dx)) * 4;
+          s += d[i] + d[i + 1] + d[i + 2];
+        }
+        cells.push(Math.round(s / 12 / 16));
       }
-    });
-    return { w: +w.toFixed(2), h: +h.toFixed(2), bins: bins.map((b) => +b.toFixed(2)), n };
+    }
+    return { cells, sig: cells.join('') };
   }
 
   // §28b: screen box of the visible model (+ exploded parts) — labels park outside it
@@ -499,7 +500,7 @@ export function createWorld(stage) {
       if (!lastDbg) return null;
       const out = { ...lastDbg, ambient: !reduced && finePointer };
       const r = models[lastDbg.model] || null;
-      if (r) { out.watch = r.m.stats(); out.silhouette = silSig(r.m.root); }
+      if (r) { out.watch = r.m.stats(); out.silhouette = silSig(); }
       return out;
     },
     update(time) {

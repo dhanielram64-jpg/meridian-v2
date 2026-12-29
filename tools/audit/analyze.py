@@ -1049,9 +1049,9 @@ def main():
                     px = mm.get('px') or {}
                     need(px.get('changed', 0) >= 40 or px.get('mean', 0) > 1.5, f"{tag} {mid}: centre pixels unchanged on explode {px}")
                     sil = (mm.get('dial') or {}).get('sil') or {}
-                    need(len(sil.get('bins') or []) == 12 and (sil.get('w') or 0) > 0.2 and (sil.get('h') or 0) > 0.2,
-                         f"{tag} {mid}: silhouette shape {sil}")
-                    sils.append(json.dumps(sil.get('bins')))
+                    cells = sil.get('cells') or []
+                    need(len(cells) == 64 and max(cells) > min(cells) + 8, f"{tag} {mid}: silhouette map {sil}")
+                    sils.append(sil.get('sig'))
                     need((mm.get('dial') or {}).get('sw', 1) <= (mm.get('dial') or {}).get('cw', 0) + 1,
                          f"{tag} {mid}: overflow {(mm.get('dial') or {}).get('sw')}/{(mm.get('dial') or {}).get('cw')}")
                 need(len(set(sigs)) == 5, f"{tag}: living.signature not unique {sigs}")
