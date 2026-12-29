@@ -492,3 +492,33 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.notEqual(A.tracePath(0.5, 'be'), A.tracePath(0.9, 'be'));
   console.log('atelier §33 ok');
 }
+
+// --- §33 Maison colophon: the numbers match the build, docs say V2, stills/cards in budget ---
+{
+  const fs = await import('node:fs');
+  const { COLOPHON, colophonStats } = await import('../src/config/colophon.js');
+  assert.equal(COLOPHON.meshes, meshes);
+  assert.equal(COLOPHON.tris, Math.round(tris));
+  assert.equal(COLOPHON.calibres, 5);
+  const stats = colophonStats();
+  assert.equal(stats.length, 7);
+  assert.equal(stats[0].n, '127');
+  assert.equal(stats[1].n, '41,028');
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.name, 'meridian-v2');
+  assert.ok(pkg.description.startsWith('MERIDIAN V2'));
+  const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(readme.startsWith('# MERIDIAN V2'));
+  assert.ok(readme.includes('tools/audit/run.mjs'));
+  for (const f of ['maison-dial.jpg', 'maison-movement.jpg', 'maison-atelier.jpg', 'maison-wrist.jpg']) {
+    const sz = fs.statSync(new URL('../public/' + f, import.meta.url)).size;
+    assert.ok(sz > 8000 && sz < 200 * 1024, `${f} budget ${sz}`);
+  }
+  for (const f of ['og-studio.jpg', 'og-atelier.jpg', 'og-maison.jpg']) {
+    const sz = fs.statSync(new URL('../public/' + f, import.meta.url)).size;
+    assert.ok(sz > 20000 && sz <= 120 * 1024, `${f} budget ${sz}`);
+  }
+  const ofl = fs.readdirSync(new URL('../public/fonts/', import.meta.url)).filter((n) => n.startsWith('OFL-'));
+  assert.equal(ofl.length, COLOPHON.fonts);
+  console.log('maison §33 ok', stats.map((s) => s.n).join(' '));
+}

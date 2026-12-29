@@ -1,0 +1,77 @@
+/* §33 M1–M4 — /maison living blocks: stills, the system, the numbers, private viewing */
+.maison-stills-grid { display: grid; grid-template-columns: 1fr; gap: 24px; }
+@media (min-width: 640px) { .maison-stills-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 24px; } }
+@media (min-width: 1200px) { .maison-stills-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; } }
+.maison-figure { margin: 0; }
+.maison-figure img { display: block; width: 100%; height: auto; aspect-ratio: 1 / 1; object-fit: cover; background: var(--field, #EFEAE0); border: 1px solid var(--line, rgba(0,0,0,.12)); }
+.maison-figure figcaption { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--accent, #A9853F); font-size: 13px; line-height: 1.55; opacity: .82; max-width: 40ch; }
+.maison-fig-n { display: block; font-size: 10px; letter-spacing: .16em; opacity: .7; margin-bottom: 6px; }
+
+.maison-sys { display: grid; grid-template-columns: 1fr; gap: 36px; border-top: 1px solid var(--line, rgba(0,0,0,.14)); padding-top: 28px; }
+@media (min-width: 900px) { .maison-sys { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; } }
+.maison-sys-h { font-size: 10px; letter-spacing: .16em; opacity: .62; margin: 0 0 16px; font-weight: 400; }
+.maison-swatches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.maison-swatch { width: 100%; min-height: 64px; display: grid; grid-template-columns: 22px 1fr; align-items: center; column-gap: 10px; padding: 10px 12px; background: none; border: 1px solid var(--line, rgba(0,0,0,.14)); color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.maison-swatch:hover { border-color: var(--accent, #A9853F); }
+.maison-swatch:focus-visible { outline: 2px solid var(--accent, #A9853F); outline-offset: 2px; }
+.swatch-chip { grid-row: span 2; width: 22px; height: 44px; border: 1px solid rgba(0,0,0,.25); }
+.swatch-name { grid-column: 2; font-size: 10px; letter-spacing: .14em; }
+.swatch-hex { grid-column: 2; font-size: 10px; opacity: .6; font-variant-numeric: tabular-nums; }
+.maison-status { min-height: 1.4em; margin: 12px 0 0; font-size: 10px; letter-spacing: .14em; color: var(--accent-text, #8A6A2E); }
+
+.maison-specimen { margin: 0; display: grid; gap: 0; }
+.spec-row { border-top: 1px solid var(--line, rgba(0,0,0,.12)); padding: 12px 0; }
+.spec-row:last-child { border-bottom: 1px solid var(--line, rgba(0,0,0,.12)); }
+.spec-row dt { font-size: 10px; letter-spacing: .14em; opacity: .6; margin: 0 0 6px; }
+.spec-row dd { margin: 0; display: flex; align-items: baseline; gap: 14px; }
+.spec-aa { font-size: 40px; line-height: 1; font-weight: 400; }
+.spec-bodoni { font-family: var(--font-display, serif); }
+.spec-archivo { font-family: var(--font-body, sans-serif); }
+.spec-mono { font-family: var(--font-mono, monospace); font-size: 32px; }
+.spec-use { font-size: 13px; line-height: 1.5; opacity: .78; }
+.maison-scale { margin: 14px 0 0; font-size: 10px; letter-spacing: .12em; opacity: .55; }
+
+.maison-mark { width: min(220px, 70%); aspect-ratio: 1 / 1; }
+.maison-mark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mark-ink circle, .mark-ink path { fill: none; stroke: currentColor; stroke-width: 1.6; }
+.mark-grid { opacity: 0; transition: opacity .2s ease; }
+.mark-grid circle, .mark-grid path { fill: none; stroke: var(--accent, #A9853F); stroke-width: .5; stroke-dasharray: 2 3; }
+.maison-mark.is-grid .mark-grid { opacity: .85; }
+.maison-grid-toggle { min-height: 44px; padding: 0 14px; margin-top: 10px; background: none; border: 1px solid var(--line, rgba(0,0,0,.14)); color: inherit; font-size: 10px; letter-spacing: .14em; cursor: pointer; }
+.maison-grid-toggle[aria-pressed="true"] { border-color: var(--accent, #A9853F); color: var(--accent-text, #8A6A2E); }
+
+.maison-stats { margin: 0; display: grid; grid-template-columns: 1fr; gap: 0; border-top: 1px solid var(--line, rgba(0,0,0,.14)); }
+@media (min-width: 720px) { .maison-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; } }
+.maison-stat { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.14)); }
+.maison-stat-label { font-size: 10px; letter-spacing: .14em; opacity: .62; }
+.maison-stat dd { margin: 0; display: grid; justify-items: end; gap: 2px; text-align: right; }
+.maison-stat-n { font-size: clamp(26px, 3vw, 36px); line-height: 1; font-variant-numeric: tabular-nums; }
+.maison-stat-note { font-size: 11px; opacity: .6; }
+
+.maison-visits-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+@media (min-width: 860px) { .maison-visits-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; } }
+.maison-visit { border: 1px solid var(--line, rgba(0,0,0,.14)); border-top: 1px solid var(--accent, #A9853F); padding: clamp(20px, 3vw, 32px); display: flex; flex-direction: column; gap: 12px; background: var(--panel, transparent); }
+.maison-visit-k { margin: 0; font-size: 10px; letter-spacing: .16em; opacity: .62; }
+.maison-visit h3 { margin: 0; font-size: clamp(24px, 2.6vw, 34px); font-weight: 400; line-height: 1.1; max-width: 22ch; }
+.maison-visit p { margin: 0; max-width: 52ch; opacity: .82; font-size: 15px; line-height: 1.6; }
+.maison-visit-links { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: auto; padding-top: 8px; }
+.maison-visit-links .arrow-link { min-height: 44px; display: inline-flex; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .mark-grid { transition: none; } }
+
+/* §33 404 — the clock, the wind */
+.lost-clock { display: flex; flex-direction: column; align-items: center; gap: 16px; margin: 28px auto 8px; }
+@media (min-width: 640px) { .lost-clock { flex-direction: row; justify-content: center; gap: 28px; align-items: center; } }
+.lost-dial { width: 128px; height: 128px; flex: none; }
+.ld-rim { fill: none; stroke: var(--line, rgba(0,0,0,.2)); stroke-width: 1; }
+.ld-ticks { fill: none; stroke: currentColor; stroke-width: 6; stroke-dasharray: .04 .96; opacity: .55; }
+.ld-h, .ld-m, .ld-s { stroke: currentColor; stroke-linecap: round; }
+.ld-h { stroke-width: 3.2; }
+.ld-m { stroke-width: 2.2; }
+.ld-s { stroke-width: 1; stroke: var(--accent, #A9853F); }
+.ld-hub { fill: var(--accent, #A9853F); }
+.lost-time { font-size: clamp(22px, 3vw, 30px); letter-spacing: .1em; margin: 0; font-variant-numeric: tabular-nums; }
+.lost-clock-side { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.lost-wind { min-height: 44px; padding: 0 18px; background: none; border: 1px solid var(--accent, #A9853F); color: inherit; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; cursor: pointer; }
+.lost-wind:hover { background: var(--accent, #A9853F); color: var(--field, #EFEAE0); }
+.lost-wind:focus-visible { outline: 2px solid var(--accent, #A9853F); outline-offset: 3px; }
+.lost-wind-status { min-height: 1.4em; margin: 0; font-size: 10px; letter-spacing: .14em; opacity: .75; }

@@ -19,6 +19,9 @@ function modelMeta(key) {
   };
 }
 
+// §33 M5 — one share card per route; the home card stays og.jpg.
+const ROUTE_OG = { studio: 'og-studio.jpg', atelier: 'og-atelier.jpg', maison: 'og-maison.jpg' };
+
 // History API router for the single shell (V2.16): '/' , '/studio', '/atelier', else 'lost'.
 const EXACT = [
   { key: 'showcase', re: /^\/$/ },
@@ -59,7 +62,9 @@ export function createRouter({ scroll }) {
     }
     document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
     document.querySelector('meta[property="og:description"]')?.setAttribute('content', desc);
-    const img = mm ? mm.image : 'https://meridian.example/og.jpg';
+    const img = mm ? mm.image : `https://meridian.example/${ROUTE_OG[key] || 'og.jpg'}`;
+    const url = key === 'lost' ? 'https://meridian.example/' : `https://meridian.example${location.pathname}${location.search}`;
+    document.querySelector('meta[property="og:url"]')?.setAttribute('content', url);
     document.querySelector('meta[property="og:image"]')?.setAttribute('content', img);
     document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', title);
     document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', desc);

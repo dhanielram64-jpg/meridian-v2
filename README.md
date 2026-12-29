@@ -1,8 +1,9 @@
-# MERIDIAN 01 — Time, without the noise.
+# MERIDIAN V2 — Time, without the noise.
 
 A scrollytelling 3D site about mechanical watches that do not exist: one single-page shell with
-four views — the Showcase at `/`, the Studio at `/studio`, the Atelier at `/atelier`, and a
-Lost time view for every other path — plus a 404.html copy of that shell for static hosts.
+five views — the Showcase at `/`, the Studio at `/studio`, the Atelier at `/atelier`, the
+Maison at `/maison`, and a Lost time view for every other path — plus a 404.html copy of that
+shell for static hosts.
 
 **MERIDIAN is a fictional brand and all five watches are fictional objects.** Names, dial text,
 calibre designations, copy and design are original demo content. Nothing can be bought, shipped
@@ -31,7 +32,12 @@ hosting needs a `base` change in `vite.config.js`.
   (`meridian.tray.v1`); variants in `meridian.studio.v1`.
 - `/atelier` **The Bench** — six craft chapters that assemble a watch, then **Fifty Years On**,
   an epilogue that ages the same watch fifty years.
-- **Lost time** — every other path: no WebGL, blueprint poster, two ways back in.
+- `/maison` **The Maison** — the house page: the five calibres, four stills from the build, the
+  system (six palette swatches that copy their hex, the type specimen, the monogram grid), a
+  "By the numbers" block read from `src/config/colophon.js`, and two editorial cards (private
+  viewing, service for fifty years). No form, no backend.
+- **Lost time** — every other path: no WebGL, blueprint poster, a live local clock in the
+  reader's own timezone, a `Wind the watch` button, and links back to all four views.
 
 ## Where to edit
 
@@ -59,8 +65,9 @@ hosting needs a `base` change in `vite.config.js`.
 - Every texture is drawn at runtime on a `<canvas>`; the poster and favicon are inline SVG.
 - No post-processing: the studio look comes from PBR materials and a procedural PMREM
   environment built from eight emissive light cards.
-- No WebGL, or JS disabled: the page falls back to the blueprint poster and the full vertical
-  story document.
+- No WebGL, or JS disabled: the page shows the inline blueprint poster and the full vertical
+  story document. Every word of copy is plain markup, so nothing is hidden behind JavaScript —
+  only the 3D scene, the studio controls and the clocks need it.
 - `prefers-reduced-motion` disables smooth scrolling, particles, idle drift, the balance wheel,
   fly-throughs and wipes; scrolling still drives camera, time, layers and ageing. Studio drag
   still works.
@@ -70,5 +77,22 @@ hosting needs a `base` change in `vite.config.js`.
 
 ## Checks
 
-    node test/smoke.mjs              # geometry/material sanity, no browser
+    node test/smoke.mjs              # geometry/material sanity + pure helpers, no browser
     node test/preview.mjs 0.13 0.58  # software-projects the scene to SVG stills in test/out/
+
+The full audit is two steps. `tools/audit/run.mjs` drives the built site in Chromium (Playwright)
+at seven viewports (375 → 1920) and writes screenshots plus `report.json`; `tools/audit/analyze.py`
+reads those pixels back with PIL and asserts every gate (g1–g23). Zero violations is a pass.
+`npm run audit` runs both. CI (`.github/workflows/audit.yml`) runs the same gates sharded per
+viewport on every push that touches `src/`, `public/`, `index.html` or `tools/audit/`, and uploads
+the screenshots as an artifact.
+
+Probe it locally without CI:
+
+    npm run build
+    npm run preview &                 # serves dist/ on http://127.0.0.1:4173
+    npm run audit                     # run.mjs then analyze.py, against :4173
+
+    AUDIT_GATES=base npm run audit    # one shard only (base | base2 | new | all)
+    AUDIT_URL=https://host npm run audit   # point the probe at any deployment
+    AUDIT_OUT=audit-out/myrun AUDIT_GATES=base node tools/audit/run.mjs

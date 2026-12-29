@@ -7,6 +7,7 @@ import './styles/studio.css';
 import './styles/atelier.css';
 import './styles/callouts.css';
 import './styles/pack.css';
+import './styles/maison.css';
 import { createScroll } from './core/scroll.js';
 import { createRouter } from './router.js';
 import { initHeader } from './ui/header.js';
@@ -20,6 +21,7 @@ import { initStudio } from './ui/studio.js';
 import { initCompare } from './ui/compare.js';
 import { initDossier } from './ui/dossier.js';
 import { initMaison } from './ui/maison.js';
+import { initLost } from './ui/lost.js';
 import { initA11y } from './ui/a11y.js';
 import { detectTier } from './core/quality.js';
 import { subscribe, trayCount } from './ui/store.js';
@@ -195,6 +197,7 @@ scroll.ScrollTrigger.create({
   onToggle: (self) => document.documentElement.classList.toggle('is-ended', !!self.isActive),
 });
 initMaison();
+initLost();
 initA11y({ router, studio });
 router.setOverlay(overlay);
 router.start();

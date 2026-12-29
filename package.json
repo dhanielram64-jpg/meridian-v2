@@ -1,7 +1,7 @@
 {
-  "name": "meridian-01",
-  "version": "1.0.0",
-  "description": "MERIDIAN 01 - interactive 3D product scrollytelling page. Vite MPA, Three.js, GSAP ScrollTrigger, Lenis, self-hosted fonts; all geometry and textures generated in code.",
+  "name": "meridian-v2",
+  "version": "2.0.0",
+  "description": "MERIDIAN V2 - interactive 3D product scrollytelling page. Vite MPA, Three.js, GSAP ScrollTrigger, Lenis, self-hosted fonts; all geometry and textures generated in code.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
