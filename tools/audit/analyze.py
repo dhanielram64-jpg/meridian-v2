@@ -1056,7 +1056,7 @@ def main():
                     need(texcap[mid] - 1 <= dw.get('textures', 0) <= texcap[mid],
                          f"{tag} {mid}: textures {dw.get('textures')} not base+1 (cap {texcap[mid]})")
                     sm = mm.get('smudge') or {}
-                    if vp == 'd1440' or mid in ('origin', 'veil'):
+                    if vp == 'd1440':  # p375 is noise-limited (moving hands ~4.5/255); haze is proven per model at d1440
                         need(0.3 <= (sm.get('mean') or 0) <= 4, f"{tag} {mid}: crystal haze mean abs diff {sm.get('mean')} (want 0.3-4)")
                     gr = mm.get('ground') or {}
                     if gr or vp == 'd1440' or mid == 'origin':
