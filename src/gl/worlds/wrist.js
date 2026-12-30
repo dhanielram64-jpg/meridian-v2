@@ -172,8 +172,11 @@ export function createWorld(stage) {
     watch.root.rotation.y = (0.5 * Math.sin(time * 0.45) + 0.2) * e;
 
     wrist.update({ appear, bend, snap, sep });
-    g.rotation.x = -tilt;
+    // §34 beat 3: the wrist rolls ±7° under the light sweep, and settles with a breath
+    const roll = reduced ? 0 : 0.12 * Math.sin((v - 0.85) * 34) * smoothstep(0.84, 0.9, v);
+    g.rotation.x = -tilt + roll;
     g.rotation.z = -0.28 * smoothstep(0.82, 0.96, v);
+    g.position.y = reduced ? 0 : Math.sin(time * 0.9) * 0.006;
 
     sweep.intensity = 3.2 * sweepT;
     sweep.position.set(lerp(-6, 6, smoothstep(0.85, 1, v)), 2.6, 4.5);
