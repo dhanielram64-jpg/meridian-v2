@@ -498,21 +498,28 @@ for (const [w, h, vp] of VPS) {
       const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
       const S = 240;
       const c = document.createElement('canvas'); c.width = S; c.height = S;
-      const g = c.getContext('2d'); g.drawImage(im, 0, 0, S, S);
+      const g = c.getContext('2d');
+      const s0 = Math.min(im.width, im.height); // centre square: no aspect stretch, piece stays in frame
+      g.drawImage(im, (im.width - s0) / 2, (im.height - s0) / 2, s0, s0, 0, 0, S, S);
       const d = g.getImageData(0, 0, S, S).data;
       const out = new Uint8Array(S * S * 3);
       let lume = 0;
       for (let i = 0, j = 0; i < d.length; i += 4, j += 3) {
         out[j] = d[i]; out[j + 1] = d[i + 1]; out[j + 2] = d[i + 2];
-        lume += Math.max(0, d[i + 1] - Math.max(d[i], d[i + 2])); // lume reads as green excess
+        if (d[i + 1] > 140 && d[i + 1] - d[i] > 50 && d[i + 1] - d[i + 2] > 25) lume++; // emissive lume only
       }
       let s = 0; for (let i = 0; i < out.length; i++) s += out[i];
       return { d: Array.from(out), lume, mean: +(s / out.length).toFixed(1) };
     }, b64);
+    // mean diff plus the share of pixels that really moved (a dial swap is a small area of a big crop)
     const diff = (a, b) => {
-      let s = 0;
-      for (let i = 0; i < a.d.length; i++) s += Math.abs(a.d[i] - b.d[i]);
-      return +(s / a.d.length).toFixed(2);
+      let s = 0, hi = 0;
+      for (let i = 0; i < a.d.length; i += 3) {
+        const d0 = Math.abs(a.d[i] - b.d[i]) + Math.abs(a.d[i + 1] - b.d[i + 1]) + Math.abs(a.d[i + 2] - b.d[i + 2]);
+        s += d0;
+        if (d0 > 45) hi++;
+      }
+      return { mean: +(s / a.d.length).toFixed(2), hi: +(100 * hi / (a.d.length / 3)).toFixed(2) };
     };
     const st = () => page.evaluate(() => ({
       mode: document.querySelector('.view--studio')?.dataset.studioMode ?? null,
@@ -538,7 +545,8 @@ for (const [w, h, vp] of VPS) {
       b?.click();
     });
     await page.waitForTimeout(900);
-    const variantDiff = diff(obj, await load(await grab(R)));
+    const dv = diff(obj, await load(await grab(R)));
+    const variantDiff = dv.mean, variantHi = dv.hi;
 
     // drag turns the object
     const cx = R.x + R.width / 2, cy = R.y + R.height / 2;
@@ -547,7 +555,8 @@ for (const [w, h, vp] of VPS) {
     await page.mouse.move(cx + 130, cy + 20, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(650);
-    const dragDiff = diff(obj, await load(await grab(R)));
+    const dd = diff(obj, await load(await grab(R)));
+    const dragDiff = dd.mean, dragHi = dd.hi;
 
     // fit slider widens the wrist proportion
     await page.evaluate(() => {
@@ -570,7 +579,8 @@ for (const [w, h, vp] of VPS) {
     await page.waitForTimeout(1100);
     const wristState = await st();
     const wr = await load(await grab(R));
-    const wristDiff = diff(obj2, wr);
+    const dw = diff(obj2, wr);
+    const wristDiff = dw.mean, wristHi = dw.hi;
     await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-full.jpg`), type: 'jpeg', quality: 82 });
 
     // a variant still repaints the piece on the wrist
@@ -579,7 +589,8 @@ for (const [w, h, vp] of VPS) {
       b?.click();
     });
     await page.waitForTimeout(900);
-    const wristVariantDiff = diff(wr, await load(await grab(R)));
+    const dvw = diff(wr, await load(await grab(R)));
+    const wristVariantDiff = dvw.mean, wristVariantHi = dvw.hi;
 
     // fit slider on the wrist
     await page.evaluate(() => {
@@ -588,7 +599,8 @@ for (const [w, h, vp] of VPS) {
     });
     await page.waitForTimeout(500);
     const fit21 = await load(await grab(R));
-    const fitDiff = diff(wr, fit21);
+    const df = diff(wr, fit21);
+    const fitDiff = df.mean, fitHi = df.hi;
     const fitCat = (await st()).fitCat;
 
     // hotspot opens its card while on the wrist
@@ -622,7 +634,8 @@ for (const [w, h, vp] of VPS) {
     await page.evaluate(() => document.querySelector('[data-light-btn="night"]')?.click());
     await page.waitForTimeout(900);
     const nightShot = await load(await grab(R2));
-    const nightDiff = diff(dayShot, nightShot);
+    const dn = diff(dayShot, nightShot);
+    const nightDiff = dn.mean, nightHi = dn.hi;
     if (vp === 'd1440') await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-night-full.jpg`), type: 'jpeg', quality: 82 });
 
     // caseback leaves the wrist for the object view
@@ -653,14 +666,14 @@ for (const [w, h, vp] of VPS) {
       const g2 = async () => (await cdp2.send('Page.captureScreenshot', { format: 'png', clip: { ...r2, scale: 1 } })).data;
       const a = await load(await g2());
       await p2.waitForTimeout(600);
-      reducedStill = diff(a, await load(await g2()));
+      reducedStill = diff(a, await load(await g2())).mean;
       await p2.close();
     }
 
-    emit({ ...base, section: 'gate', gate: 24, id: 'studio-34', mode: wristState.mode, wristDiff, variantDiff, wristVariantDiff,
-      dragDiff, fitDiff, fitCat, card, loupe, casebackMode: cb.mode, casebackView: cb.view,
+    emit({ ...base, section: 'gate', gate: 24, id: 'studio-34', mode: wristState.mode, wristDiff, wristHi, variantDiff, variantHi, wristVariantDiff, wristVariantHi,
+      dragDiff, dragHi, fitDiff, fitHi, fitCat, card, loupe, casebackMode: cb.mode, casebackView: cb.view,
       deepMode: deep.mode, deepHref: deep.href, resetMode: reset.mode, resetView: reset.view, resetLight: reset.light,
-      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
+      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
     console.log(vp, 'studio-34', JSON.stringify({ wristDiff, variantDiff, dragDiff, fitDiff, nightDiff, lume: [dayShot.lume, nightShot.lume], reducedStill }));
     await page.close();
   }

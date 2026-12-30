@@ -177,7 +177,8 @@ export function createWorld(stage) {
     const roll = reduced ? 0 : 0.13 * Math.sin(clamp((v - 0.85) / 0.075) * Math.PI);
     g.rotation.x = -tilt + roll;
     g.rotation.z = -0.28 * smoothstep(0.82, 0.96, v);
-    g.position.y = reduced ? 0 : Math.sin(time * 0.9) * 0.006;
+    // §34: the assembled wrist lifts clear of the beat-3 copy block as it settles
+    g.position.y = (reduced ? 0 : Math.sin(time * 0.9) * 0.006) + 0.12 * smoothstep(0.9, 0.96, v);
 
     sweep.intensity = 3.2 * sweepT;
     sweep.position.set(lerp(-6, 6, smoothstep(0.85, 1, v)), 2.6, 4.5);

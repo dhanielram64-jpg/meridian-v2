@@ -1276,11 +1276,12 @@ def main():
             elif g == 24:
                 # §34 Studio wrist try-on + light scenes
                 need(r.get('mode') == 'wrist', f"wrist toggle did not switch mode ({r.get('mode')})")
-                need((r.get('wristDiff') or 0) > 4, f"wrist canvas barely changed (diff {r.get('wristDiff')})")
-                need((r.get('variantDiff') or 0) > 1.2, f"variant did not repaint the object ({r.get('variantDiff')})")
-                need((r.get('wristVariantDiff') or 0) > 1.2, f"variant did not repaint the wrist ({r.get('wristVariantDiff')})")
-                need((r.get('dragDiff') or 0) > 1.2, f"drag did not turn the piece ({r.get('dragDiff')})")
-                need((r.get('fitDiff') or 0) > 1.2, f"fit slider did not change the wrist ({r.get('fitDiff')})")
+                need((r.get('wristDiff') or 0) > 2 and (r.get('wristHi') or 0) > 2,
+                     f"wrist canvas barely changed (mean {r.get('wristDiff')} hi {r.get('wristHi')}%)")
+                need((r.get('variantHi') or 0) >= 0.2, f"variant did not repaint the object (hi {r.get('variantHi')}%)")
+                need((r.get('wristVariantHi') or 0) >= 0.2, f"variant did not repaint the wrist (hi {r.get('wristVariantHi')}%)")
+                need((r.get('dragHi') or 0) >= 0.2, f"drag did not turn the piece (hi {r.get('dragHi')}%)")
+                need((r.get('fitHi') or 0) >= 0.2, f"fit slider did not change the wrist (hi {r.get('fitHi')}%)")
                 need(r.get('fitCat') in ('tight', 'balanced', 'ideal', 'loose', 'small', 'large', 'snug'), f"fit category {r.get('fitCat')!r}")
                 need(r.get('card') is True, "hotspot did not open its card on the wrist")
                 need(r.get('loupe') is True, "loupe did not open")
@@ -1290,8 +1291,8 @@ def main():
                      f"?view=wrist did not restore ({r.get('deepMode')} {r.get('deepHref')})")
                 need(r.get('resetMode') == 'object' and r.get('resetView') == 'front' and r.get('resetLight') == 'day',
                      f"reset left {r.get('resetMode')}/{r.get('resetView')}/{r.get('resetLight')}")
-                need((r.get('nightDiff') or 0) > 1.5, f"light scene did not relight the scene ({r.get('nightDiff')})")
-                need((r.get('lightNight') or 0) > 2000 and (r.get('lightNight') or 0) > (r.get('lightDay') or 0) * 1.25,
+                need((r.get('nightHi') or 0) >= 1, f"light scene did not relight the scene (hi {r.get('nightHi')}%)")
+                need((r.get('lightNight') or 0) > 20 and (r.get('lightNight') or 0) > (r.get('lightDay') or 0) * 2,
                      f"night lume {r.get('lightNight')} vs daylight {r.get('lightDay')}")
                 need((r.get('sw') or 0) <= (r.get('cw') or 0) + 1, f"studio overflow {r.get('sw')} > {r.get('cw')}")
                 need(not (r.get('perr') or []), f"studio errors {r.get('perr')}")

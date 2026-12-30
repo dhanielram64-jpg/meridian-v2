@@ -62,17 +62,20 @@ export const STUDIO_SIZES = ['s', 'm', 'l'];
 export function parseStudioQuery(search = '') {
   const q = new URLSearchParams(search || '');
   const m = STUDIO.find((x) => x.id === q.get('model'));
-  if (!m) return null;
   const variant = {};
-  for (const g of m.groups) {
-    const o = q.get(g.id);
-    if (o && g.options.some((x) => x.id === o)) variant[g.id] = o;
+  if (m) {
+    for (const g of m.groups) {
+      const o = q.get(g.id);
+      if (o && g.options.some((x) => x.id === o)) variant[g.id] = o;
+    }
   }
-  const out = { model: m.id, variant };
+  const out = { model: m ? m.id : null, variant };
   const v = q.get('view');
   if (v === 'front' || v === 'back' || v === 'wrist') out.view = v;
   const sz = q.get('size');
   if (STUDIO_SIZES.includes(sz)) out.size = sz;
+  // §34: ?view=wrist alone is a valid deep link — the piece stays whatever is remembered
+  if (!m && !out.view && !out.size) return null;
   return out;
 }
 

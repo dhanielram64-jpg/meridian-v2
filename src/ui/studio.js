@@ -117,13 +117,15 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   function applyQuery() {
     const q = parseStudioQuery(location.search);
     if (!q) return false;
-    current = q.model;
-    setSelected(q.model);
-    for (const g in q.variant) setVariantOption(q.model, g, q.variant[g]);
+    if (q.model) {
+      current = q.model;
+      setSelected(q.model);
+      for (const g in q.variant) setVariantOption(q.model, g, q.variant[g]);
+    }
     uiMode = q.view === 'wrist' ? 'wrist' : 'object';
     uiView = q.view === 'back' ? 'back' : 'front';
     uiSize = q.size || 'm';
-    applyStudioAccent(q.model);
+    applyStudioAccent(q.model || current);
     if (active) {
       renderPanel();
       syncWorld(false);
