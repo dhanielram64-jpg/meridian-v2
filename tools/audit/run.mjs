@@ -3248,7 +3248,9 @@ for (const [w, h, vp] of VPS) {
       };
     });
     await p.locator('.bench-rail [data-bench="06"]').click();
-    await p.waitForTimeout(1700);
+    // §33 ronde 5d: chapter 06 is a full-page Lenis glide — a fixed 1.7s read 05 mid-flight
+    await p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === '06', null, { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(500);
     out.ch.click06 = await st(p);
     await p.keyboard.press('7');
     await p.waitForFunction(() => document.querySelector('.view--atelier .chapter.is-active')?.dataset.chapter === 'e', null, { timeout: 8000 }).catch(() => {});

@@ -722,6 +722,16 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     }
   });
 
+  /* §29 live clock: the rAF loop stops in a background tab, so a 1s timer keeps the readout honest */
+  setInterval(() => {
+    if (!active) return;
+    const sec = Math.floor(clockNow());
+    if (sec !== lastTimeSec) {
+      lastTimeSec = sec;
+      if (timeEl) timeEl.textContent = hms(sec);
+    }
+  }, 250);
+
   return {
     enter() {
       if (!applyQuery()) { uiView = 'front'; uiSize = 'm'; } // a query on entry (deep link, popstate from another route) wins
