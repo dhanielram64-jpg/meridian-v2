@@ -201,9 +201,14 @@ html[data-route='studio'] .site-foot { display: none; }
    labels and copy sat on black wool; the column keeps its own paper, cut at the hairline */
 @media (min-width: 900px) {
   .view--studio[data-studio-mode='wrist'] .studio-side { background: var(--field); }
-  /* §33 ronde 5 (studio-34): in wear mode the enlarged arm fills the top-right corner at desktop
-     widths, so the mode row takes its own paper strip — the piece ends behind it, not through it */
-  .view--studio[data-studio-mode='wrist'] .studio-modes { background: var(--field); padding: 6px; border: 1px solid var(--line); }
+  /* §33 ronde 5 (studio-34): in wear mode the enlarged arm reaches the top-right corner of the
+     frame (its edge sits at y~195 at 1920), so the mode row moves under the HUD on the left and
+     stops wrapping — the piece and the controls no longer share a pixel. */
+  .view--studio[data-studio-mode='wrist'] .studio-modes {
+    top: 138px; left: var(--pad-x); right: auto;
+    display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
+    gap: 6px; max-width: none;
+  }
 }
 .studio-models {
   display: flex;
@@ -505,7 +510,8 @@ html[data-route='studio'] .tray-studio-link { display: none; }
      opening the fit guide shrinks the panel instead of floating a card over the reserve CTA */
   .studio-side {
     position: fixed;
-    left: 0; right: 0; bottom: 0;
+    top: auto; left: 0; right: 0; bottom: 0;
+    width: auto;
     z-index: 14;
     display: flex;
     flex-direction: column;
