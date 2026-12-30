@@ -197,6 +197,7 @@ export function createWorld(stage) {
   function setMode(m0) {
     mode = m0 === 'wrist' ? 'wrist' : 'object';
     wrist.root.visible = mode === 'wrist';
+    if (mode === 'wrist') wrist.update({ appear: 1, bend: 1, snap: 1, sep: 0 });
     applyStrapVis();
     yaw = 0; pitch = 0; vy = 0; vp = 0; idle = 0;
     viewMode = 'front'; viewAnim = null; zoom = 1;
@@ -458,7 +459,7 @@ export function createWorld(stage) {
     mode: () => mode,
     lightMode: () => light,
     zoom: () => zoom,
-    studioStats: () => ({ view: viewMode, zoom, yaw }),
+    studioStats: () => ({ view: viewMode, zoom, yaw, mode }),
     snapshot,
     projectHotspots,
     setDrawer(open) { drawerOpen = open; idle = 0; },
@@ -506,6 +507,7 @@ export function createWorld(stage) {
       }
       // §34 on the wrist: a 3/4 pose that keeps the arm receding, ±35° of drag from there
       root.rotation.set(mode === 'wrist' ? 0.14 + pitch : pitch, mode === 'wrist' ? -0.42 + yaw : yaw, 0);
+      if (mode === 'wrist') wrist.update({ appear: 1, bend: 1, snap: 1, sep: 0 });
       shift += ((drawerOpen ? 1 : 0) - shift) * Math.min(1, dt * 6);
 
       if (dissolve) {
