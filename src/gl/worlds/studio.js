@@ -406,7 +406,7 @@ export function createWorld(stage) {
   // §33 ronde 2 (P1-C/D): world half-extents the frame must hold — the piece with its strap
   // (object) and the cuff + sleeve (wrist); the framing is derived from the band in pixels, so
   // the case lands at ~36% of the viewer width on desktop instead of the old ~26%.
-  const FIT = { object: [1.95, 1.45], wrist: [1.95, 1.45] };
+  const FIT = { object: [1.95, 1.45], wrist: [2.15, 1.50] };
   let band = { tx: 0, ty: 0, d: 12, mode: '' };
   let bandAt = 0;
   function readBand() {
@@ -443,12 +443,12 @@ export function createWorld(stage) {
     const b = readBand();
     const tx = b.tx - (port ? 0 : 0.3) * shift;
     const ty = b.ty + (port ? 0.34 : 0) * shift;
-    const dist = clamp(b.d * (mode === 'wrist' ? 1.9 : 1 - 0.26 * Math.max(0, -Math.cos(yaw))) * (1 + (port ? 0.3 : 0.25) * shift), 3.6, 42) / zoom;
+    const dist = clamp(b.d * (mode === 'wrist' ? 1 : 1 - 0.26 * Math.max(0, -Math.cos(yaw))) * (1 + (port ? 0.3 : 0.25) * shift), 3.6, 42) / zoom;
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
     // in try-on the arm reaches from the hand (left, faded) to the sleeve (right): aim at the
     // middle of that run so the cuff and sleeve mouth stay inside the band
-    const lx = -tx * halfW , ly = -ty * halfH;
+    const lx = -tx * halfW + (mode === 'wrist' ? 0.65 : 0), ly = -ty * halfH;
     // V2.20 fly-through envelope: orbit in / closer and settle back to the framed pose.
     const ang = 0.5 * flyK;
     const d2 = Math.max(3.6, dist * (1 - 0.34 * flyK));
@@ -577,6 +577,8 @@ export function createWorld(stage) {
       // §34 on the wrist: a 3/4 pose that keeps the arm receding, ±35° of drag from there
       root.rotation.set(mode === 'wrist' ? 0.14 + pitch : pitch, mode === 'wrist' ? -0.42 + yaw : yaw, 0);
       if (mode === 'wrist') wrist.update({ appear: 1, bend: 1, snap: 1, sep: 0 });
+      // §34 ronde 2: the contact shadow plane sits under an object; on the wrist it floated free
+      shadow.visible = mode !== 'wrist';
       shift += ((drawerOpen ? 1 : 0) - shift) * Math.min(1, dt * 6);
 
       if (dissolve) {

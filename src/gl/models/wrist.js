@@ -68,7 +68,8 @@ export function createWrist(mats, { reduced = false } = {}) {
   const armIdx = [];
   for (let i = 0; i <= NA; i++) {
     const x = AX0 + (AX1 - AX0) * (i / NA);
-    const taper = x <= 0 ? 0.98 + 0.02 * s01((x - AX0) / -AX0) : 1 + 0.25 * s01(x / AX1);
+    // §34 ronde 2 (P1-D): the forearm stays well inside the cuff/sleeve bore (was 1.25 → poked through)
+    const taper = x <= 0 ? 0.98 + 0.02 * s01((x - AX0) / -AX0) : 1 + 0.10 * s01(x / AX1);
     const ax = Math.abs(x);
     const under = 1 - s01((ax - 0.30) / 0.13); // compressed under the strap band
     const edge = gauss(ax - 0.45, 0.06); // skin pushed up at the strap edges
@@ -131,10 +132,11 @@ export function createWrist(mats, { reduced = false } = {}) {
   ao *= 1.0 - 0.32 * smoothstep(0.70, 0.88, vAxial);
   diffuseColor.rgb *= ao;
   float fadeEnd = 1.0 - smoothstep(-1.32, -0.80, vAxial);
+  float fadeFar = smoothstep(2.25, 2.95, vAxial); // §34 ronde 2: the elbow end dissolves inside the sleeve
   float fres = pow(1.0 - clamp(dot(normalize(vWN), normalize(cameraPosition - vWPos)), 0.0, 1.0), 3.0);
   diffuseColor.rgb += vec3(1.0, 0.9, 0.8) * fres * 0.12;`)
       .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, fadeEnd);`);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, max(fadeEnd, fadeFar));`);
   };
   const arm = new THREE.Mesh(armGeo, armMat);
   arm.name = 'forearm';
@@ -189,38 +191,21 @@ export function createWrist(mats, { reduced = false } = {}) {
   cloth.add(placket);
   // surface point on the cuff for a given theta and x (after the same rotate/scale as the cuff)
   const cuffAt = (x, th, k = 1) => new THREE.Vector3(x, -1.46 * Math.sin(th) * k, ZC + 0.76 * Math.cos(th) * k);
-  const stitchMat = new THREE.MeshStandardMaterial({ color: 0xb9aa8c, roughness: 0.9 });
-  const dash = new THREE.BoxGeometry(0.05, 0.016, 0.012);
-  const dashes = new THREE.InstancedMesh(dash, stitchMat, 22);
-  dashes.name = 'cuff-placket-stitch';
-  {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-    let k = 0;
-    for (const th of [-0.30, 0.30]) {
-      for (let i = 0; i < 11; i++) {
-        const x = 0.92 + i * 0.056;
-        const p = cuffAt(x, th, 1.014);
-        q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -Math.sin(th), Math.cos(th)));
-        m.compose(p, q, new THREE.Vector3(1, 1, 1));
-        dashes.setMatrixAt(k++, m);
-      }
-    }
-    dashes.instanceMatrix.needsUpdate = true;
-  }
-  cloth.add(dashes);
-  const buttonMat = new THREE.MeshStandardMaterial({ color: 0xe4d9c2, roughness: 0.5, metalness: 0.05 });
-  const btnGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.022, 24);
+  // §34 ronde 2 (P1-D): the 22 instanced stitch dashes read as a barcode on the cream cuff — gone.
+  // button + buttonhole now sit on the same placket line, clear of the raised strip (1.012)
+  const buttonMat = new THREE.MeshStandardMaterial({ color: 0xd3c2a2, roughness: 0.55, metalness: 0.05 });
+  const btnGeo = new THREE.CylinderGeometry(0.078, 0.078, 0.024, 24);
   btnGeo.rotateX(Math.PI / 2);
   const button = new THREE.Mesh(btnGeo, buttonMat);
   button.name = 'cuff-button';
-  button.position.copy(cuffAt(1.02, 0.02, 1.02));
-  button.rotation.x = -0.02;
+  button.position.copy(cuffAt(1.06, 0.06, 1.036));
+  button.rotation.x = 0.06;
   cloth.add(button);
   const holeMat = new THREE.MeshStandardMaterial({ color: 0x6f6250, roughness: 0.95 });
   const hole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.03, 0.014), holeMat);
   hole.name = 'cuff-buttonhole';
-  hole.position.copy(cuffAt(1.04, 0.20, 1.02));
-  hole.rotation.z = 0.06;
+  hole.position.copy(cuffAt(1.40, 0.06, 1.023));
+  hole.rotation.set(0.06, 0, 0);
   cloth.add(hole);
 
   /* ---- tailored wool sleeve: charcoal, extends right and fades into the field ---- */
@@ -234,9 +219,10 @@ export function createWrist(mats, { reduced = false } = {}) {
     const t = Math.min(1, Math.max(0, (x - 1.42) / 2.0));
     const env = Math.sin(t * Math.PI);
     const ang = Math.atan2(y / 1.56, z / 0.80);
-    // §34: 3 soft breaks across the arm (gaussian creases on the visible side)
+    // §34: 3 soft breaks across the arm (gaussian folds on the visible side); outward only —
+    // an inward dip let the forearm poke through the wool (the round-1 skin ovals)
     const cr = 0.034 * (gauss(x - 2.02, 0.10) + 0.8 * gauss(x - 2.42, 0.11) + 0.65 * gauss(x - 2.80, 0.12)) * Math.max(0, Math.cos(ang - 0.35));
-    const f = env * (0.07 * Math.sin(ang * 5 + x * 3.1) + 0.045 * Math.sin(ang * 9 - x * 5.3 + 1.3)) - cr;
+    const f = Math.max(-0.03, env * (0.07 * Math.sin(ang * 5 + x * 3.1) + 0.045 * Math.sin(ang * 9 - x * 5.3 + 1.3)) + cr);
     sp.setY(i, y * (1 + f));
     sp.setZ(i, ZC + z * (1 + f));
   }
@@ -480,7 +466,6 @@ export function createWrist(mats, { reduced = false } = {}) {
       innerMat.dispose();
       buttonMat.dispose();
       holeMat.dispose();
-      stitchMat.dispose();
       sleeveMat.dispose();
       hemMat.dispose();
       lining.material.dispose();
