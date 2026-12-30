@@ -202,10 +202,10 @@ html[data-route='studio'] .site-foot { display: none; }
 @media (min-width: 900px) {
   .view--studio[data-studio-mode='wrist'] .studio-side { background: var(--field); }
   /* §33 ronde 5e (studio-34): in wear mode the enlarged arm reaches the top-right corner of the
-     frame, so the mode row moves to the empty gap right of the copy column (x = pad+340) and stops
+     frame, so the mode row moves to the empty gap right of the copy column (x = pad+370) and stops
      wrapping — measured 0% ink there in the wrist shot at 1024/1280/1440/1920. */
   .view--studio[data-studio-mode='wrist'] .studio-modes {
-    top: 138px; left: calc(var(--pad-x) + 340px); right: auto;
+    top: 138px; left: calc(var(--pad-x) + 370px); right: auto;
     display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-start;
     gap: 6px; max-width: none;
   }
