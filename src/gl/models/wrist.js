@@ -219,16 +219,16 @@ export function createWrist(mats, { reduced = false } = {}) {
   cloth.add(hole);
 
   /* ---- tailored wool sleeve: charcoal, extends right and fades into the field ---- */
-  // §34 ronde 4 (P1-D): the sleeve runs past the frame edge instead of dissolving into a
-  // 200px wash across the paper (the old fade started at x 2.62, well inside the shot)
-  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.6, 64, 34, true);
+  // §34 ronde 4 (P1-D): the fade is a short hem, not a 0.74-world wash across the paper. The
+  // sleeve keeps its 2.0 run: a longer one pushed the hem into the Coda copy band at t768.
+  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.0, 64, 34, true);
   sleeveGeo.rotateZ(-Math.PI / 2);
   sleeveGeo.scale(1, 1.56, 0.80);
-  sleeveGeo.translate(2.72, 0, ZC);
+  sleeveGeo.translate(2.42, 0, ZC);
   const sp = sleeveGeo.attributes.position;
   for (let i = 0; i < sp.count; i++) {
     const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i) - ZC;
-    const t = Math.min(1, Math.max(0, (x - 1.42) / 2.6));
+    const t = Math.min(1, Math.max(0, (x - 1.42) / 2.0));
     const env = Math.sin(t * Math.PI);
     const ang = Math.atan2(y / 1.56, z / 0.80);
     // §34: 3 soft breaks across the arm (gaussian folds on the visible side); outward only —
@@ -255,7 +255,7 @@ export function createWrist(mats, { reduced = false } = {}) {
     sh.vertexShader = 'varying float vAxial;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;');
     sh.fragmentShader = 'uniform vec3 uField;\nvarying float vAxial;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(3.80, 3.99, vAxial);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(3.12, 3.36, vAxial);')
       .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, fade);');
   };
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);

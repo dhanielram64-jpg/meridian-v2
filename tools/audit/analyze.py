@@ -527,7 +527,10 @@ def main():
                     return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) if m else -10 ** 9
                 base, v0 = 10 * 3600 + 9 * 60 + 30, hms(txt)
                 need(0 <= v0 - base <= 20, f"live clock did not start from ?clock=10:09:30 (got {txt!r})")
-                need(1 <= hms(live.get('text2')) - v0 <= 3, f"live clock not ticking: {txt!r} -> {live.get('text2')!r}")
+                d = hms(live.get('text2')) - v0
+                el = (live.get('ms') or 0) / 1000
+                need(d >= 1 and abs(d - el) <= 1.5,
+                     f"live clock not ticking: {txt!r} -> {live.get('text2')!r} over {el:.1f}s")
                 line = live.get('line') or ''
                 need('LOCAL TIME' in line and '6 BEATS/S' in line, f"live readout copy {line!r}")
                 need(live.get('sw', 0) <= live.get('cw', 1), f"live readout overflows {live.get('sw')}>{live.get('cw')}")

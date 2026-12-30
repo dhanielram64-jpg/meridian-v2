@@ -390,7 +390,12 @@ export function createWorld(stage) {
   function projectCenter() {
     const m = models[currentId];
     if (!m || !active) return null;
-    const p = hv.set(0, 0, 0.3).applyMatrix4(m.root.matrixWorld).project(camera);
+    // §33 ronde 5 (g14): the loupe opens on a front-face anchor (index ring / subdial), not the
+    // hands pivot — the centre's only detail is the two hands, so the lens read sharp or flat
+    // depending on the minute of the run. Fall back to the dial centre when a model has none.
+    const a = byId(currentId).hotspots.find((h) => h.nrm[2] > 0.5 && h.pos[2] > 0.2);
+    hv.set(...(a ? a.pos : [0, 0, 0.3]));
+    const p = hv.applyMatrix4(m.root.matrixWorld).project(camera);
     if (p.z >= 1) return null;
     return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight };
   }
@@ -425,7 +430,7 @@ export function createWorld(stage) {
   // the case lands at ~36% of the viewer width on desktop instead of the old ~26%.
   // §33 ronde 4 (P1-C): the strap runs to ±1.59 in y, so the old 1.45 let the piece fill the whole
   // viewer box on the phone and touch its edges; 1.70 leaves the 12px the gate asks for
-  const FIT = { object: [1.95, 1.45], wrist: [2.15, 0.9] };
+  const FIT = { object: [2.02, 1.45], wrist: [2.15, 0.9] };
   let band = { tx: 0, ty: 0, d: 12, mode: '' };
   let bandAt = 0;
   function readBand() {
@@ -470,7 +475,7 @@ export function createWorld(stage) {
     const b = readBand();
     const tx = b.tx - (port ? 0 : 0.3) * shift;
     const ty = b.ty + (port ? 0.34 : 0) * shift;
-    const dist = clamp(b.d * (mode === 'wrist' ? 1 : 1 - 0.26 * Math.max(0, -Math.cos(yaw))) * (1 + (port ? 0.3 : 0.25) * shift), 3.6, 42) / zoom;
+    const dist = clamp(b.d * (mode === 'wrist' ? 1 : 1 - 0.16 * Math.max(0, -Math.cos(yaw))) * (1 + (port ? 0.3 : 0.25) * shift), 3.6, 42) / zoom;
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
     // in try-on the arm reaches from the hand (left, faded) to the sleeve (right): aim at the
@@ -572,7 +577,7 @@ export function createWorld(stage) {
       // dropped tier turns the magnified crop into a blurry upscale
       // §33 ronde 3 (g14): at dpr 1 the old 1.5x boost upscaled a 60 px crop ~4x into the lens and
       // the dial centre read as flat guilloche — 2x keeps real markers and hands inside the circle
-      renderer.setPixelRatio(fn ? Math.min(3, dpr * 2) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75) * scale);
+      renderer.setPixelRatio(fn ? Math.min(4, dpr * 2) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75) * scale);
     },
     afterRender() { loupeDraw?.(renderer); },
     update(time, dt) {

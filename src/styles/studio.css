@@ -201,6 +201,9 @@ html[data-route='studio'] .site-foot { display: none; }
    labels and copy sat on black wool; the column keeps its own paper, cut at the hairline */
 @media (min-width: 900px) {
   .view--studio[data-studio-mode='wrist'] .studio-side { background: var(--field); }
+  /* §33 ronde 5 (studio-34): in wear mode the enlarged arm fills the top-right corner at desktop
+     widths, so the mode row takes its own paper strip — the piece ends behind it, not through it */
+  .view--studio[data-studio-mode='wrist'] .studio-modes { background: var(--field); padding: 6px; border: 1px solid var(--line); }
 }
 .studio-models {
   display: flex;
@@ -498,7 +501,19 @@ html[data-route='studio'] .tray-studio-link { display: none; }
   }
   .view--studio .page-title { font-size: clamp(1.7rem, 8vw, 2.6rem); max-width: none; }
   .view--studio .hero .sub { display: none; }
-  .studio-side { display: contents; }
+  /* §33 ronde 4: the sheet is one fixed column — scrollable panel + fit-guide footer bar — so
+     opening the fit guide shrinks the panel instead of floating a card over the reserve CTA */
+  .studio-side {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    z-index: 14;
+    display: flex;
+    flex-direction: column;
+    /* §33 ronde 2: the 104px strip above carries the HUD + mode rows (see .studio-hud) */
+    max-height: calc(42svh - 104px);
+    background: var(--field);
+    border-top: 1px solid var(--line);
+  }
   .studio-models {
     position: fixed;
     left: var(--pad-x);
@@ -529,20 +544,11 @@ html[data-route='studio'] .tray-studio-link { display: none; }
   .studio-chrono { bottom: 8px; left: 12px; }
   .loupe { width: 156px; height: 156px; }
   .studio-panel {
-    position: fixed;
-    left: 0;
-    right: 0;
-    top: auto;
-    bottom: 0;
-    width: auto;
-    /* §33 ronde 2: the 104px strip above carries the HUD + mode rows (see .studio-hud) */
-    max-height: calc(42svh - 104px);
-    /* §33 ronde 4: 74px keeps the last row clear of the ~62px fit-guide footer bar (pack.css) */
-    padding: 14px var(--pad-x) calc(74px + env(safe-area-inset-bottom));
-    background: var(--field);
+    position: static;
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 14px var(--pad-x) 12px;
     border-left: 0;
-    border-top: 1px solid var(--line);
-    z-index: 14;
     gap: 12px;
   }
   .studio-cta { margin-top: 4px; }

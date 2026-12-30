@@ -1636,10 +1636,17 @@ for (const [w, h, vp] of VPS) {
           text: (el?.textContent || '').trim(),
           line: (el?.closest('.studio-live')?.textContent || '').replace(/\s+/g, ' ').trim(),
           sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+          t1: Date.now(),
         };
       });
       await s.p.waitForTimeout(1200);
-      live.text2 = await s.p.evaluate(() => (document.querySelector('[data-live-time]')?.textContent || '').trim());
+      const t2 = await s.p.evaluate(() => ({
+        text: (document.querySelector('[data-live-time]')?.textContent || '').trim(), t: Date.now(),
+      }));
+      live.text2 = t2.text;
+      // the readout follows wall time, so the gap between the two reads is what it must match —
+      // a busy runner can stretch that gap past 3 s
+      live.ms = t2.t - live.t1;
       const readout = () => s.p.evaluate(() => (document.querySelector('[data-chrono-readout]')?.textContent || '').trim());
       const secs = (t) => {
         const m = /^(\d+):(\d+)\.(\d)$/.exec((t || '').trim());

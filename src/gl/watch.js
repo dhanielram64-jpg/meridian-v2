@@ -692,7 +692,9 @@ export function createWatch(mats, opts = {}) {
     // A screw-down back hides the movement: only the lifted cover (explode) shows it.
     if (solid) {
       const cbOpen = explode > 0.05;
-      moveG.visible = cbOpen;
+      // §28b: the wrist world keeps the stack (skipExplode) because the Coda calibre callout
+      // projects its box from these meshes — an invisible group has no screen box
+      moveG.visible = cbOpen || !!state.skipExplode;
       if (cal.rotor) rotorG.visible = cbOpen && !state.skipExplode;
     }
     rotorG.rotation.z = (state.rotor || 0) + rotorAngle;
