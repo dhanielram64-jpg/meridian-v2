@@ -68,8 +68,11 @@ html[data-route='studio'] .site-foot { display: none; }
 /* §34 wear mode + light scene: a second HUD row, clear of the wrapped top row */
 .studio-modes {
   position: absolute;
+  /* §34 ronde 3 (P1-D): the rows sat in the bottom-right corner where the enlarged wrist now
+     runs off the frame — they dock under the live HUD instead, clear of the piece and the copy */
+  top: 56px;
   right: var(--pad-x);
-  bottom: 64px;
+  bottom: auto;
   display: grid;
   grid-auto-rows: min-content;
   justify-items: end;

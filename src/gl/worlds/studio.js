@@ -416,7 +416,7 @@ export function createWorld(stage) {
   // §33 ronde 2 (P1-C/D): world half-extents the frame must hold — the piece with its strap
   // (object) and the cuff + sleeve (wrist); the framing is derived from the band in pixels, so
   // the case lands at ~36% of the viewer width on desktop instead of the old ~26%.
-  const FIT = { object: [1.95, 1.45], wrist: [2.15, 1.50] };
+  const FIT = { object: [1.95, 1.45], wrist: [2.15, 0.9] };
   let band = { tx: 0, ty: 0, d: 12, mode: '' };
   let bandAt = 0;
   function readBand() {
@@ -438,7 +438,11 @@ export function createWorld(stage) {
       if (q.height > 1 && q.top > top + 40 && q.top < bottom) bottom = q.top - 8;
     }
     const h = Math.max(40, bottom - top);
-    const [hx, hy] = FIT[mode] || FIT.object;
+    const [hx, hy0] = FIT[mode] || FIT.object;
+    // §34 ronde 3 (P1-D): desktop lets the arm run past the band (it fades into the paper and the
+    // copy column stays clear), so only the width binds there — the case reads ~36% of the viewer.
+    // On the phone/tablet layout the band IS the viewer box: 1.25 holds the 2.92-world arm inside it.
+    const hy = mode === 'wrist' && window.innerWidth < 900 ? 1.25 : hy0;
     band = {
       tx: ((r.left + r.width / 2) / window.innerWidth) * 2 - 1,
       ty: -((((top + h / 2) / window.innerHeight) * 2) - 1),
@@ -458,7 +462,7 @@ export function createWorld(stage) {
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
     // in try-on the arm reaches from the hand (left, faded) to the sleeve (right): aim at the
     // middle of that run so the cuff and sleeve mouth stay inside the band
-    const lx = -tx * halfW + (mode === 'wrist' ? 0.65 : 0), ly = -ty * halfH;
+    const lx = -tx * halfW - (mode === 'wrist' ? halfW * 0.07 : 0), ly = -ty * halfH;
     // V2.20 fly-through envelope: orbit in / closer and settle back to the framed pose.
     const ang = 0.5 * flyK;
     const d2 = Math.max(3.6, dist * (1 - 0.34 * flyK));
@@ -616,13 +620,13 @@ export function createWorld(stage) {
       // caseback is never behind a ribbon; cos(yaw) flips sign exactly when the case is edge-on
       const backK = Math.max(0, -Math.cos(yaw));
       m.update({
-        watchSeconds: clockNow(),
+        watchSeconds: reduced ? 0 : clockNow(),
         explode: 0, reserve: 42, strapT: 1, showStrap: backK < 0.02, time, reduced,
         strapHex: m.root.userData.strapHex,
         ...(extra ? extra(time) : null),
       });
 
-      const a = time * 0.12;
+      const a = reduced ? 0.9 : time * 0.12; // §34 ronde 3: a drifting key light kept the reduced frame moving
       // the key steps in front of the piece once it is shown from the back: the caseback faces
       // +z after the half-turn, so a light parked at the side leaves it flat
       key.position.set(Math.cos(a) * 4.4 * (1 - 0.6 * backK), 4, Math.sin(a) * 3.2 + 5.4 * backK);
