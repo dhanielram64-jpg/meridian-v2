@@ -565,7 +565,8 @@ html[data-route='studio'] .tray-studio-link { display: none; }
 .studio-size-opt .studio-opt-label { text-align: center; }
 @media (max-width: 899px) {
   .studio-hud { flex-wrap: wrap; row-gap: 6px; }
-  .studio-modes { top: 112px; right: auto; bottom: auto; left: var(--pad-x); justify-items: start; gap: 6px; }
+  /* §34: single row — two rows ran into the chronograph bar at the bottom of a 221px viewer */
+  .studio-modes { top: 112px; right: auto; bottom: auto; left: var(--pad-x); display: flex; flex-wrap: nowrap; gap: 6px; }
   .studio-modes .studio-views { gap: 4px; }
   .studio-modes .studio-tool { padding: 0 6px; font-size: 0.5rem; letter-spacing: 0.06em; }
 }
