@@ -693,6 +693,7 @@ export function createWorld(stage) {
       const boneT = firing ? smoothstep(0, 0.9, q3) : p < 0.345 ? 0 : 1;
       tmpC.lerpColors(AGE.wet, AGE.bone, boneT).lerp(AGE.aged, age);
       mats.enamel.color.copy(tmpC);
+      mats.dialMat.color.copy(tmpC); // §34: the dial disc reads dialMat, so it fires/ages with the enamel
       mats.sapphire.roughness = 0.02 + 0.62 * age;
       mats.sapphire.envMapIntensity = 1.8 - 0.4 * age;
 

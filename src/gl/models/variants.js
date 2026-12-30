@@ -298,6 +298,9 @@ export function createOrbit(mats) {
   );
   cover.position.z = 0.2235;
   root.add(cover);
+  // §34: Orbit's dial is this cover, so Studio's dial variant must tint it directly
+  root.userData.dialMat = cover.material;
+  root.userData.dialHex = 0x0a1330;
 
   // moonphase disc (2 cream moons + stars), rotates behind the aperture
   const moonTex = canvasTex(256, 256, (g) => {

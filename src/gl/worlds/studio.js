@@ -149,8 +149,11 @@ export function createWorld(stage) {
     mats.steelPolished.color.set(caseOpt?.hex && !caseOpt.dark ? 0xd9b46e : STEEL.polish);
 
     const dialOpt = cfg.groups.some((g) => g.id === 'dial') ? optionOf(cfg, 'dial', v?.dial) : null;
+    const dm = ud.dialMat || mats.dialMat; // Orbit's moonphase cover carries its own dial material
+    dm.color.set(ud.dialHex ?? 0xede6d6);
     if (dialOpt?.hex) {
       mats.enamel.color.set(dialOpt.hex);
+      dm.color.set(dialOpt.hex);
       mats.rehautMat.color.set(dialOpt.hex).lerp(new THREE.Color(0xffffff), 0.12);
       mats.dialPrint.color.set(dialOpt.dark ? 0xd9d2c4 : 0xffffff);
     }
