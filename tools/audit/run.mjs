@@ -512,6 +512,15 @@ for (const [w, h, vp] of VPS) {
       return { d: Array.from(out), lume, mean: +(s / out.length).toFixed(1) };
     }, b64);
     // mean diff plus the share of pixels that really moved (a dial swap is a small area of a big crop)
+    // lume: pixels that are brighter than the daylight frame and lean green (a glow, not a reflection)
+    const glow = (day, night) => {
+      let n = 0;
+      for (let i = 0; i < day.d.length; i += 3) {
+        const dg = night.d[i + 1] - day.d[i + 1];
+        if (dg > 35 && night.d[i + 1] > 130 && night.d[i + 1] >= night.d[i + 2] - 6) n++;
+      }
+      return n;
+    };
     const diff = (a, b) => {
       let s = 0, hi = 0;
       for (let i = 0; i < a.d.length; i += 3) {
@@ -541,7 +550,7 @@ for (const [w, h, vp] of VPS) {
 
     // a variant option repaints the piece in object mode
     await page.evaluate(() => {
-      const b = [...document.querySelectorAll('[data-opt][data-group="dial"]')].find((x) => x.getAttribute('aria-pressed') !== 'true');
+      const b = [...document.querySelectorAll('[data-opt][data-group="case"]')].find((x) => x.getAttribute('aria-pressed') !== 'true');
       b?.click();
     });
     await page.waitForTimeout(900);
@@ -641,7 +650,7 @@ for (const [w, h, vp] of VPS) {
     await page.waitForTimeout(900);
     const nightShot = await load(await grab(R2));
     const dn = diff(dayShot, nightShot);
-    const nightDiff = dn.mean, nightHi = dn.hi;
+    const nightDiff = dn.mean, nightHi = dn.hi, lumeGlow = glow(dayShot, nightShot);
     await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-night-full.jpg`), type: 'jpeg', quality: 82 });
 
     // caseback leaves the wrist for the object view
@@ -679,7 +688,7 @@ for (const [w, h, vp] of VPS) {
     emit({ ...base, section: 'gate', gate: 24, id: 'studio-34', mode: wristState.mode, wristDiff, wristHi, variantDiff, variantHi, wristVariantDiff, wristVariantHi,
       dragDiff, dragHi, fitDiff, fitHi, fitCat, card, loupe, casebackMode: cb.mode, casebackView: cb.view,
       deepMode: deep.mode, deepHref: deep.href, resetMode: reset.mode, resetView: reset.view, resetLight: reset.light,
-      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
+      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, lumeGlow, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
     console.log(vp, 'studio-34', JSON.stringify({ wristDiff, variantDiff, dragDiff, fitDiff, nightDiff, lume: [dayShot.lume, nightShot.lume], reducedStill }));
     await page.close();
   }

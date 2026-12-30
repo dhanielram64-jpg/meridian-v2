@@ -117,7 +117,7 @@ export function createWorld(stage) {
   let chronoState = { s: 0, top: 0, bottom: 0 };
   let loupeDraw = null;
   const EXTRA = {
-    depth: () => ({ lume: light === 'night' ? 3.0 : light === 'evening' ? 0.6 : 0.35, depthM: 92 }),
+    depth: () => ({ lume: light === 'night' ? 2.0 : light === 'evening' ? 0.6 : 0.35, depthM: 92 }),
     orbit: () => ({ stars: 1, moonT: moonPhase() }),
     split: () => ({ chrono: chronoState.s, pushTop: chronoState.top, pushBottom: chronoState.bottom }),
   };

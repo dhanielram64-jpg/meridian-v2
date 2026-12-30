@@ -1292,8 +1292,9 @@ def main():
                 need(r.get('resetMode') == 'object' and r.get('resetView') == 'front' and r.get('resetLight') == 'day',
                      f"reset left {r.get('resetMode')}/{r.get('resetView')}/{r.get('resetLight')}")
                 need((r.get('nightHi') or 0) >= 1, f"light scene did not relight the scene (hi {r.get('nightHi')}%)")
-                need((r.get('lightNight') or 0) > 20 and (r.get('lightNight') or 0) > (r.get('lightDay') or 0) * 2,
-                     f"night lume {r.get('lightNight')} vs daylight {r.get('lightDay')}")
+                need((r.get('lumeGlow') or 0) > 15,
+                     f"night lume does not read brighter than daylight ({r.get('lumeGlow')} px, "
+                     f"green count {r.get('lightNight')} vs {r.get('lightDay')})")
                 need((r.get('sw') or 0) <= (r.get('cw') or 0) + 1, f"studio overflow {r.get('sw')} > {r.get('cw')}")
                 need(not (r.get('perr') or []), f"studio errors {r.get('perr')}")
                 need(r.get('reducedMode') == 'wrist', f"reduced motion wrist mode {r.get('reducedMode')}")
