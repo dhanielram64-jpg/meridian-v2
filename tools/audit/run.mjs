@@ -493,7 +493,7 @@ for (const [w, h, vp] of VPS) {
       if (pr && pr.height > 1 && getComputedStyle(document.querySelector('.studio-panel')).position === 'fixed' && pr.top > y + 60) b = Math.min(b, Math.round(pr.top) - 4);
       return { x, y, width: Math.max(40, Math.min(Math.round(r.width), innerWidth - x)), height: Math.max(40, b - y) };
     });
-    const grab = async (r) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })).data;
+    const grab = async (r, scale = 1) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale } })).data;
     const load = (b64) => page.evaluate(async (b64) => {
       const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
       const S = 240;
@@ -521,6 +521,20 @@ for (const [w, h, vp] of VPS) {
       }
       return n;
     };
+    // lume is a handful of small bars: scan the full-resolution frame, not a 240² resample
+    const lumeScan = (b64) => page.evaluate(async (b64) => {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
+      const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+      const d = g.getImageData(0, 0, im.width, im.height).data;
+      let green = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], gg = d[i + 1], b = d[i + 2];
+        if (gg > 140 && gg > r * 1.35 && gg > b * 1.1) green++;
+      }
+      return green;
+    }, b64);
+
     const diff = (a, b) => {
       let s = 0, hi = 0;
       for (let i = 0; i < a.d.length; i += 3) {
@@ -645,12 +659,15 @@ for (const [w, h, vp] of VPS) {
     const R2 = await rect();
     await page.evaluate(() => document.querySelector('[data-light-btn="day"]')?.click());
     await page.waitForTimeout(900);
-    const dayShot = await load(await grab(R2));
+    const dayRaw = await grab(R2, 3);
+    const dayShot = await load(dayRaw);
     await page.evaluate(() => document.querySelector('[data-light-btn="night"]')?.click());
     await page.waitForTimeout(900);
-    const nightShot = await load(await grab(R2));
+    const nightRaw = await grab(R2, 3);
+    const nightShot = await load(nightRaw);
     const dn = diff(dayShot, nightShot);
     const nightDiff = dn.mean, nightHi = dn.hi, lumeGlow = glow(dayShot, nightShot);
+    const lumeNight3 = await lumeScan(nightRaw), lumeDay3 = await lumeScan(dayRaw);
     await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-night-full.jpg`), type: 'jpeg', quality: 82 });
 
     // caseback leaves the wrist for the object view
@@ -688,7 +705,7 @@ for (const [w, h, vp] of VPS) {
     emit({ ...base, section: 'gate', gate: 24, id: 'studio-34', mode: wristState.mode, wristDiff, wristHi, variantDiff, variantHi, wristVariantDiff, wristVariantHi,
       dragDiff, dragHi, fitDiff, fitHi, fitCat, card, loupe, casebackMode: cb.mode, casebackView: cb.view,
       deepMode: deep.mode, deepHref: deep.href, resetMode: reset.mode, resetView: reset.view, resetLight: reset.light,
-      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, lumeGlow, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
+      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, lumeGlow, lumeNight3, lumeDay3, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
     console.log(vp, 'studio-34', JSON.stringify({ wristDiff, variantDiff, dragDiff, fitDiff, nightDiff, lume: [dayShot.lume, nightShot.lume], reducedStill }));
     await page.close();
   }
