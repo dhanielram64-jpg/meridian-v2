@@ -1458,15 +1458,21 @@ for (const [w, h, vp] of VPS) {
         const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
         window.scrollTo(0, Math.round(top + rg * f));
       }, f);
-      await scrollCoda(gc.p, 0.14); // same progress as the d1440/p375-coda-0-full.jpg screenshot
-      await gc.p.waitForFunction(() => {
+      // §33 ronde 5c (g12-callouts flake at p375): beat 0's active window shifts a few percent with
+      // the section height, so sweep the progress until the labels really are on instead of trusting 0.14.
+      const codaB0Pred = () => {
         const labs = [...document.querySelectorAll('#showcase-callouts .callout')].filter((e) => e.dataset.callout.startsWith('coda-'));
         const need = matchMedia('(max-width: 1023px), (orientation: portrait)').matches ? 2 : 4;
         const on = labs.filter((e) => { const c = getComputedStyle(e); return c.visibility !== 'hidden' && +c.opacity > 0.8; }).length;
         const ln = [...document.querySelectorAll('#showcase-callouts .callout-line')]
           .filter((g) => g.dataset.calloutLine.startsWith('coda-') && g.classList.contains('is-active')).length;
         return on >= need && ln >= need;
-      }, null, { timeout: 8000 }).catch(() => {});
+      };
+      for (const f of [0.14, 0.12, 0.16, 0.10, 0.18, 0.08, 0.20, 0.06, 0.0]) {
+        await scrollCoda(gc.p, f); // 0.14 matches the d1440/p375-coda-0-full.jpg screenshot
+        const ok = await gc.p.waitForFunction(codaB0Pred, null, { timeout: 1200 }).then(() => true).catch(() => false);
+        if (ok) break;
+      }
       await gc.p.waitForTimeout(350);
       const coda0 = await calloutState(gc.p, '#showcase-callouts', 'coda-');
       const coda0Safe = await safeRects(gc.p, ['.coda-beat.is-active .ch-text', '.coda-hud', '.coda-cta']);
