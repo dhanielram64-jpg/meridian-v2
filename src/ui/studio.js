@@ -376,8 +376,8 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     view.dataset.studioMode = uiMode;
     for (const b of view.querySelectorAll('[data-view-btn]')) {
       b.setAttribute('aria-pressed', String(b.dataset.viewBtn === uiView));
-      // the caseback is a piece view: on the wrist there is no back to show
-      if (b.dataset.viewBtn === 'back') b.disabled = uiMode === 'wrist';
+      // on the wrist the caseback control still works: it returns to the object view
+      if (b.dataset.viewBtn === 'back') b.setAttribute('aria-description', uiMode === 'wrist' ? 'Leaves the wrist view' : '');
     }
     for (const b of view.querySelectorAll('[data-wear-btn]')) {
       b.setAttribute('aria-pressed', String(b.dataset.wearBtn === uiMode));

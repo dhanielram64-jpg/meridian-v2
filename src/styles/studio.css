@@ -566,5 +566,6 @@ html[data-route='studio'] .tray-studio-link { display: none; }
 @media (max-width: 899px) {
   .studio-hud { flex-wrap: wrap; row-gap: 6px; }
   .studio-modes { top: 112px; gap: 6px; }
-  .studio-modes .studio-tool { padding: 0 9px; font-size: 0.55rem; }
+  .studio-modes .studio-views { gap: 4px; }
+  .studio-modes .studio-tool { padding: 0 6px; font-size: 0.5rem; letter-spacing: 0.06em; }
 }

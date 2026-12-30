@@ -572,6 +572,12 @@ for (const [w, h, vp] of VPS) {
       const r = document.querySelector('[data-fit-range]');
       r.value = '17'; r.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    // the fit guide is a popover on a phone: collapse it again or it covers the canvas
+    await page.evaluate(() => {
+      const t = document.querySelector('[data-fit-toggle]');
+      if (t?.getAttribute('aria-expanded') === 'true') t.click();
+    });
+    await page.waitForTimeout(300);
     await page.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
     await page.waitForTimeout(600);
     const obj2 = await load(await grab(R));
@@ -636,7 +642,7 @@ for (const [w, h, vp] of VPS) {
     const nightShot = await load(await grab(R2));
     const dn = diff(dayShot, nightShot);
     const nightDiff = dn.mean, nightHi = dn.hi;
-    if (vp === 'd1440') await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-night-full.jpg`), type: 'jpeg', quality: 82 });
+    await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-night-full.jpg`), type: 'jpeg', quality: 82 });
 
     // caseback leaves the wrist for the object view
     await page.evaluate(() => document.querySelector('[data-view-btn="back"]')?.click());
