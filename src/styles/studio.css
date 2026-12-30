@@ -510,7 +510,13 @@ html[data-route='studio'] .tray-studio-link { display: none; }
     bottom: 42svh;
   }
   .studio-viewer-hint { display: none; }
-  .studio-hud { top: 8px; }
+  /* §33 ronde 2 (P1-C): the two control rows get a strip of their own between the band and the
+     sheet (they were absolute inside the 225px viewer at top 8 / 112 and sat on the piece).
+     The band keeps its full height; the sheet starts 104px lower and scrolls. */
+  .studio-hud { position: fixed; top: calc(58svh + 8px); left: var(--pad-x); right: var(--pad-x); gap: 6px; flex-wrap: nowrap; }
+  .studio-modes { position: fixed; top: auto; bottom: calc(42svh - 96px); left: var(--pad-x); right: var(--pad-x); }
+  .studio-hud .studio-tool,
+  .studio-modes .studio-tool { min-width: 38px; padding: 0 7px; font-size: 0.52rem; letter-spacing: 0.04em; }
   .studio-live { font-size: 0.54rem; letter-spacing: 0.08em; }
   .studio-chrono { bottom: 8px; left: 12px; }
   .loupe { width: 156px; height: 156px; }
@@ -521,7 +527,8 @@ html[data-route='studio'] .tray-studio-link { display: none; }
     top: auto;
     bottom: 0;
     width: auto;
-    max-height: 42svh;
+    /* §33 ronde 2: the 104px strip above carries the HUD + mode rows (see .studio-hud) */
+    max-height: calc(42svh - 104px);
     padding: 14px var(--pad-x) calc(14px + env(safe-area-inset-bottom));
     background: var(--field);
     border-left: 0;
@@ -564,9 +571,8 @@ html[data-route='studio'] .tray-studio-link { display: none; }
 .studio-size-opt { justify-content: center; min-height: 44px; padding: 8px 4px; }
 .studio-size-opt .studio-opt-label { text-align: center; }
 @media (max-width: 899px) {
-  .studio-hud { flex-wrap: wrap; row-gap: 6px; }
-  /* §34: single row — two rows ran into the chronograph bar at the bottom of a 221px viewer */
-  .studio-modes { top: 112px; right: auto; bottom: auto; left: var(--pad-x); display: flex; flex-wrap: nowrap; gap: 6px; }
+  /* §33 ronde 2 (P1-C): one line per control row — the grid stacked the two rows out of the strip */
+  .studio-modes { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 6px; max-width: none; }
   .studio-modes .studio-views { gap: 4px; }
   .studio-modes .studio-tool { padding: 0 6px; font-size: 0.5rem; letter-spacing: 0.06em; }
 }

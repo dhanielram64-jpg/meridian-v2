@@ -3056,6 +3056,13 @@ for (const [w, h, vp] of VPS) {
       open: document.querySelector('#studio-card')?.hidden === false,
       expanded: [...document.querySelectorAll('[data-spot]')].filter((b) => b.getAttribute('aria-expanded') === 'true').length,
     }));
+    // §33 ronde 2 (P1-A): the open hotspot drives the camera in on the caseback — the close-up
+    await p.waitForTimeout(620);
+    const vc2 = await clipOf('.view--studio .studio-viewer');
+    if (vc2) {
+      fs.writeFileSync(path.join(OUT, `${vp}-studio-caseback-close.jpg`), Buffer.from(await clipShot(vc2), 'base64'));
+      out.shots.push(`${vp}-studio-caseback-close.jpg`);
+    }
     await p.keyboard.press('Escape');
     await p.waitForTimeout(220);
     out.cb.esc = await p.evaluate(() => ({
@@ -3132,6 +3139,36 @@ for (const [w, h, vp] of VPS) {
     await p.click('[data-reset]');
     await p.waitForTimeout(280);
     out.size.afterReset = await stState();
+
+    // S5 — §33 ronde 2 (P1-C): on a phone the two control rows own a strip, the piece keeps its
+    // own band; measure the rendered subject against every control rect
+    if (mobile) {
+      await openSt('/studio?model=origin&view=wrist');
+      await p.waitForTimeout(900);
+      const vw = await clipOf('.view--studio .studio-viewer');
+      const vb = vw ? await clipShot(vw) : null;
+      const bb = vb ? await p.evaluate(async (s) => {
+        const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode();
+        const cv = document.createElement('canvas'); cv.width = i.width; cv.height = i.height;
+        const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(i, 0, 0);
+        const d = g.getImageData(0, 0, i.width, i.height).data;
+        let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1, n = 0;
+        for (let y = 0; y < i.height; y += 2) for (let x = 0; x < i.width; x += 2) {
+          const k = (y * i.width + x) * 4;
+          if (Math.abs(d[k] - 239) + Math.abs(d[k + 1] - 234) + Math.abs(d[k + 2] - 224) > 45) {
+            n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+          }
+        }
+        return n > 40 ? { x0, y0, x1, y1, n, w: i.width, h: i.height } : null;
+      }, vb) : null;
+      out.band = {
+        viewer: vw, bb,
+        rects: await p.evaluate(() => {
+          const R = (s) => { const e = document.querySelector(s); if (!e) return null; const q = e.getBoundingClientRect(); return { x: Math.round(q.left), y: Math.round(q.top), w: Math.round(q.width), h: Math.round(q.height) }; };
+          return { hud: R('.studio-hud'), modes: R('.studio-modes'), panel: R('.studio-panel') };
+        }),
+      };
+    }
     await c2.close();
     emit({ vp, id: 'g21-studio-craft', section: 'gate', gate: 21, ...out });
     console.log(vp, 'g21-studio-craft', JSON.stringify({ diff: out.cb.diff, state: out.cb.state, deep: out.cb.deep, copy: out.cb.copy.status, card: out.card, size: [out.size.afterL, out.size.spec, out.size.afterReset], kb: out.kb }));

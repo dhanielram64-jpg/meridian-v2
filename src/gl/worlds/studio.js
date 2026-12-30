@@ -312,6 +312,51 @@ export function createWorld(stage) {
     applyStrapVis();
   }
 
+  // §33 ronde 2 (P1-B): the card needs the piece on paper, centred and filling the frame. The
+  // live canvas has transparent corners (alpha renderer, no scene.background), so a JPEG of it
+  // came out as a black box with a tiny watch in one corner — paint the field first, and render
+  // a square from a fixed 3/4 rest pose instead of cropping the viewport.
+  function cardShot(size = 860) {
+    try {
+      const m = models[currentId];
+      if (!m) return null;
+      const rot = root.rotation.clone();
+      const pos = camera.position.clone();
+      const strapOn = m.refs?.strapG ? m.refs.strapG.visible : false;
+      if (m.refs?.strapG) m.refs.strapG.visible = true; // the card always shows the piece worn-side out
+      const wristOn = wrist.root.visible;
+      wrist.root.visible = false; // the card is the object, never the try-on rig
+      const shOn = shadow.visible;
+      shadow.visible = true; // grounded on the paper, even when the live scene is the try-on
+      root.rotation.set(-0.1, 0.42, 0); // front three-quarter
+      // the square crop of the viewport only spans min(W,H) pixels, so fit against that, not the
+      // band the live view uses; 2.32 = FIT.object 2.08 / 0.9 so the strap ends keep their air
+      const { width: W, height: H } = renderer.domElement;
+      camera.position.set(0, 0, (2.32 * H) / (TAN * Math.min(W, H)));
+      camera.lookAt(0, 0, 0);
+      renderer.setRenderTarget(null);
+      renderer.clear();
+      renderer.render(scene, camera);
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const g = c.getContext('2d');
+      g.fillStyle = '#efeae0';
+      g.fillRect(0, 0, size, size);
+      const src = renderer.domElement;
+      const s = Math.min(W, H);
+      g.drawImage(src, (W - s) / 2, (H - s) / 2, s, s, 0, 0, size, size);
+      // restore the live pose: the next frame puts camera and rotation back from the drag state
+      if (m.refs?.strapG) m.refs.strapG.visible = strapOn;
+      shadow.visible = shOn;
+      wrist.root.visible = wristOn;
+      root.rotation.copy(rot);
+      camera.position.copy(pos);
+      return c.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
   function snapshot(size = 112, cap = true) {
     try {
       renderer.setRenderTarget(null);
@@ -320,6 +365,9 @@ export function createWorld(stage) {
       const c = document.createElement('canvas');
       c.width = c.height = size;
       const g = c.getContext('2d');
+      // transparent corners encode as black in JPEG — paper first, like the card
+      g.fillStyle = '#efeae0';
+      g.fillRect(0, 0, size, size);
       const src = renderer.domElement;
       const s = Math.min(src.width, src.height);
       g.drawImage(src, (src.width - s) / 2, (src.height - s) / 2, s, s, 0, 0, size, size);
@@ -355,22 +403,37 @@ export function createWorld(stage) {
 
   // camera frames the watch into the empty band left by the DOM layout
   // (measured, not guessed — panel and hero move across breakpoints)
-  let band = { tx: 0, ty: 0, f: 0.6 };
+  // §33 ronde 2 (P1-C/D): world half-extents the frame must hold — the piece with its strap
+  // (object) and the cuff + sleeve (wrist); the framing is derived from the band in pixels, so
+  // the case lands at ~36% of the viewer width on desktop instead of the old ~26%.
+  const FIT = { object: [1.95, 1.45], wrist: [1.95, 1.45] };
+  let band = { tx: 0, ty: 0, d: 12, mode: '' };
   let bandAt = 0;
   function readBand() {
     const now = performance.now();
-    if (now - bandAt < 250) return band;
+    if (now - bandAt < 250 && band.mode === mode) return band;
     bandAt = now;
     const r = document.querySelector('[data-studio-drag]')?.getBoundingClientRect();
     if (!r || r.width < 20 || r.height < 20) return band;
     // the viewer box also carries the page title at its top edge: keep the watch below it
     const hr = document.querySelector('.hero--studio')?.getBoundingClientRect();
     const top = hr && hr.height > 1 ? Math.max(r.top, hr.bottom + 16) : r.top;
-    const h = Math.max(40, r.bottom - top);
+    // §33 ronde 2 (P1-C): controls never sit on the piece — the band stops above any control row
+    // that reaches into it (desktop rows are absolute in the viewer, phone rows are in the strip)
+    let bottom = r.bottom;
+    for (const sel of ['.studio-hud', '.studio-modes']) {
+      const e = document.querySelector(sel);
+      if (!e) continue;
+      const q = e.getBoundingClientRect();
+      if (q.height > 1 && q.top > top + 40 && q.top < bottom) bottom = q.top - 8;
+    }
+    const h = Math.max(40, bottom - top);
+    const [hx, hy] = FIT[mode] || FIT.object;
     band = {
       tx: ((r.left + r.width / 2) / window.innerWidth) * 2 - 1,
       ty: -((((top + h / 2) / window.innerHeight) * 2) - 1),
-      f: (Math.min(r.width, h) / window.innerHeight) * 0.84,
+      d: (window.innerHeight / TAN) * Math.max(hy / (0.9 * h), hx / (0.9 * r.width)),
+      mode,
     };
     return band;
   }
@@ -380,11 +443,12 @@ export function createWorld(stage) {
     const b = readBand();
     const tx = b.tx - (port ? 0 : 0.3) * shift;
     const ty = b.ty + (port ? 0.34 : 0) * shift;
-    const f = Math.max(0.18, b.f - (port ? 0.18 : 0.1) * shift);
-    const dist = clamp(1.95 / (TAN * f), 3.6, 42) / zoom * (mode === 'wrist' ? 1.9 : 1);
+    const dist = clamp(b.d * (mode === 'wrist' ? 1.9 : 1 - 0.26 * Math.max(0, -Math.cos(yaw))) * (1 + (port ? 0.3 : 0.25) * shift), 3.6, 42) / zoom;
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
-    const lx = -tx * halfW, ly = -ty * halfH;
+    // in try-on the arm reaches from the hand (left, faded) to the sleeve (right): aim at the
+    // middle of that run so the cuff and sleeve mouth stay inside the band
+    const lx = -tx * halfW , ly = -ty * halfH;
     // V2.20 fly-through envelope: orbit in / closer and settle back to the framed pose.
     const ang = 0.5 * flyK;
     const d2 = Math.max(3.6, dist * (1 - 0.34 * flyK));
@@ -465,6 +529,7 @@ export function createWorld(stage) {
     zoom: () => zoom,
     studioStats: () => ({ view: viewMode, zoom, yaw, mode }),
     snapshot,
+    cardShot,
     projectHotspots,
     setDrawer(open) { drawerOpen = open; idle = 0; },
     fly(t) { flyK = clamp(t); },
@@ -532,15 +597,20 @@ export function createWorld(stage) {
       applyCamera(aspect);
 
       const extra = EXTRA[currentId];
+      // §33 ronde 2 (P1-A): the strap is folded out of the way as the piece turns over, so the
+      // caseback is never behind a ribbon; cos(yaw) flips sign exactly when the case is edge-on
+      const backK = Math.max(0, -Math.cos(yaw));
       m.update({
         watchSeconds: clockNow(),
-        explode: 0, reserve: 42, strapT: 1, showStrap: true, time, reduced,
+        explode: 0, reserve: 42, strapT: 1, showStrap: backK < 0.02, time, reduced,
         strapHex: m.root.userData.strapHex,
         ...(extra ? extra(time) : null),
       });
 
       const a = time * 0.12;
-      key.position.set(Math.cos(a) * 4.4, 4, Math.sin(a) * 3.2);
+      // the key steps in front of the piece once it is shown from the back: the caseback faces
+      // +z after the half-turn, so a light parked at the side leaves it flat
+      key.position.set(Math.cos(a) * 4.4 * (1 - 0.6 * backK), 4, Math.sin(a) * 3.2 + 5.4 * backK);
       rim.position.set(Math.cos(a + 2) * 5, 1.5 + Math.sin(a) * 0.8, -2.5);
     },
     dispose() {

@@ -460,21 +460,44 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     g.fillStyle = '#12110e';
     g.font = `500 64px ${serif}`;
     g.fillText(`${m.num} — ${m.name}`, 96, 318);
+    // the URL line stays inside the 96..1104 margin whatever the query grows to
+    const fitText = (t, maxW) => {
+      if (g.measureText(t).width <= maxW) return t;
+      let s = t;
+      while (s.length > 8 && g.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+      return `${s}…`;
+    };
     const finish = () => {
-      const opts = m.groups.map((gr) => optionOf(m, gr.id, v[gr.id])?.label).filter(Boolean);
+      const opts = m.groups.map((gr) => optionOf(m, gr.id, v[gr.id])?.label).filter(Boolean).slice(0, 3);
+      // §33 ronde 2 (P1-B): one cursor, one baseline per line. The old fixed y values put
+      // STRAP LENGTH (≈1402) through the disclaimer (1418) and ran the URL off the right edge.
+      let y = 1222;
       g.textAlign = 'left';
       g.fillStyle = '#12110e';
       g.font = `500 42px ${serif}`;
-      g.fillText(money(price()), 96, 1250);
+      g.fillText(money(price()), 96, y);
+      g.textAlign = 'right';
       g.fillStyle = '#4a463d';
       g.font = `400 24px ${mono}`;
-      opts.slice(0, 3).forEach((t, i) => g.fillText(t.toUpperCase(), 96, 1300 + i * 34));
-      g.fillText(`STRAP LENGTH ${STRAP_LENGTHS[uiSize]}`, 96, 1300 + Math.min(3, opts.length) * 34);
+      g.fillText(`STRAP LENGTH ${STRAP_LENGTHS[uiSize]}`, 1104, y);
+      g.textAlign = 'left';
+      opts.forEach((t) => { y += 34; g.fillText(t.toUpperCase(), 96, y); });
+      const yRule = y + 26;
+      g.strokeStyle = '#c9c2b4';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(96, yRule); g.lineTo(1104, yRule); g.stroke();
       g.fillStyle = '#6c665a';
       g.font = `400 22px ${mono}`;
-      g.fillText('MERIDIAN — A FICTIONAL OBJECT', 96, 1418);
+      g.fillText('MERIDIAN — A FICTIONAL OBJECT', 96, yRule + 42);
       g.fillStyle = '#8a8478';
-      g.fillText(('meridian.example/studio?' + query()).slice(0, 62), 96, 1450);
+      // §33 ronde 2 (P1-B): shrink before ellipsis — the full query (model+3 options+view+size)
+      // stays readable, and anything longer still ends inside the 96..1104 margin
+      const urlText = `meridian.example/studio?${query()}`;
+      let uf = 22;
+      for (g.font = `400 ${uf}px ${mono}`; uf > 15 && g.measureText(urlText).width > 1008; ) {
+        uf -= 1; g.font = `400 ${uf}px ${mono}`;
+      }
+      g.fillText(fitText(urlText, 1008), 96, yRule + 76);
       cv.toBlob((blob) => {
         if (!blob) return;
         const url = URL.createObjectURL(blob);
@@ -489,10 +512,18 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
         cardStatus('Card saved');
       }, 'image/png');
     };
-    const shot = getWorld()?.snapshot?.(760, false);
+    // §33 ronde 2 (P1-B): cardShot paints the paper field and frames a front 3/4 square; the
+    // old lane cropped the live viewport (transparent → black, piece in a corner)
+    const shot = getWorld()?.cardShot?.(1200);
     if (shot) {
       const img = new Image();
-      img.onload = () => { g.drawImage(img, 220, 370, 760, 760); finish(); };
+      img.onload = () => {
+        g.drawImage(img, 220, 348, 760, 760);
+        g.strokeStyle = '#d8d2c4';
+        g.lineWidth = 2;
+        g.strokeRect(220, 348, 760, 760);
+        finish();
+      };
       img.onerror = finish;
       img.src = shot;
     } else finish();
@@ -653,7 +684,9 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       b.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
       b.classList.toggle('is-open', openSpot === p.id);
       const lab = b.querySelector('.studio-spot-label');
-      if (lab) lab.hidden = !(openSpot === p.id || document.activeElement === b);
+      // §33 ronde 2 (P1-A): on the caseback the hotspots are dots only — Esc returns focus to the
+      // button, and the focus label printed a pill across the middle of the disc
+      if (lab) lab.hidden = !(openSpot === p.id || (document.activeElement === b && uiView !== 'back'));
     }
     if (openSpot) {
       const p = list.find((x) => x.id === openSpot);

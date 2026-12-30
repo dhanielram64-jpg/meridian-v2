@@ -21,7 +21,7 @@ export const STUDIO = [
     hotspots: [
       { id: 'case', label: 'Case', pos: [1.0, 0.55, 0.1], nrm: [0.7, 0.55, 0.45], text: '316L steel, 42 mm, brushed in one direction.' },
       { id: 'dial', label: 'Dial', pos: [-0.45, 0.5, 0.23], nrm: [0, 0, 1], text: 'Grand feu enamel, fired three times.' },
-      { id: 'calibre', label: 'Calibre M-01', pos: [0, 0, -0.35], nrm: [0, 0, -1], text: '21 jewels, 21,600 vph, 42-hour reserve.' },
+      { id: 'calibre', label: 'Calibre M-01', pos: [0.62, 0.62, -0.35], nrm: [0, 0, -1], text: '21 jewels, 21,600 vph, 42-hour reserve.' },
       { id: 'strap', label: 'Strap', pos: [0, 1.45, -0.4], nrm: [0, 1, 0.2], text: 'Vegetable-tanned leather, saddle-stitched.' },
     ],
   },

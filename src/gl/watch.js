@@ -16,8 +16,9 @@ function engraveCanvas(cal, ring) {
   const g = c.getContext('2d');
   if (!g || !g.fillText) return c;
   const cx = S / 2, cy = S / 2;
-  g.fillStyle = 'rgba(236,240,244,0.95)';
-  g.strokeStyle = 'rgba(236,240,244,0.8)';
+  // §33 ronde 2 (P1-A): the back is lit steel now — laser-etched ink is dark, not white-on-white
+  g.fillStyle = ring ? 'rgba(34,40,48,0.80)' : 'rgba(30,36,44,0.88)';
+  g.strokeStyle = ring ? 'rgba(34,40,48,0.62)' : 'rgba(30,36,44,0.66)';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   const circ = (txt, r, size) => {
     g.font = `600 ${size}px Georgia, serif`;
@@ -207,8 +208,13 @@ export function createWatch(mats, opts = {}) {
   coverG.name = 'caseback-cover';
   casebackG.add(coverG);
   const cbR = solid ? 0.845 : 0.845;
+  // §33 ronde 2 (P1-A): the closed back gets its own brighter brushed disc. The shared steel is
+  // tinted by the case option and, facing the camera, mirrors the dark half of the env to near
+  // black; 0.62 metalness keeps enough diffuse for the key light to rake across the brushing.
+  const cbMat = solid ? steelBrushed.clone() : null;
+  if (cbMat) { cbMat.color.setHex(0xd6d9db); cbMat.metalness = 0.62; cbMat.roughness = 0.36; }
   if (solid) {
-    const disc = mesh(new THREE.CircleGeometry(cbR, 64), steelBrushed);
+    const disc = mesh(new THREE.CircleGeometry(cbR, 64), cbMat);
     disc.rotation.y = Math.PI;
     disc.position.z = -0.1975;
     coverG.add(disc);
@@ -797,6 +803,7 @@ export function createWatch(mats, opts = {}) {
     reg,   // §31b: model variants re-register shared parts for their own exploded signature
     refs: { caseG, casebackG, dialG, handsG, moveG, strapG, rotorG, plateG, trainG, barrelG, palletG, balanceG, bridgesG, gears, click, bezel, rehaut, cbCover: coverG, cbScrews: cbScrews, cbGasket: cbGasket },
     dispose() {
+      cbMat?.dispose();
       root.traverse((o) => {
         if (o.isMesh) {
           if (o.geometry) o.geometry.dispose();

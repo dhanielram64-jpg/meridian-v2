@@ -2,7 +2,7 @@
 """Audit V2 #4 analyzer: reads audit-out/shots.jsonl + watch-only JPEGs, writes report.json,
 prints a per-viewport table and exits 1 on any gate violation."""
 import json, os, re, sys, glob
-from PIL import Image
+from PIL import Image, ImageStat
 
 OUT = os.environ.get('AUDIT_OUT', 'audit-out')
 VG = 0.5          # max overlap %
@@ -1166,6 +1166,31 @@ def main():
                 if os.path.exists(cfp):
                     ci = Image.open(cfp)
                     need(ci.format == 'PNG' and ci.size == (1200, 1500), f"card not a 1200x1500 PNG: {ci.format} {ci.size}")
+                    # §33 ronde 2 (P1-B): paper field, not a black box; URL stays inside the margin
+                    lum = ci.convert('L')
+                    px = list(lum.resize((240, 300)).getdata())
+                    dark = sum(1 for v in px if v < 60) / len(px)
+                    need(ImageStat.Stat(lum).mean[0] > 150 and dark < 0.35,
+                         f"card is dominated by black: mean {ImageStat.Stat(lum).mean[0]:.0f} dark {dark:.2f}")
+                    strip = lum.crop((1110, 1396, 1146, 1446))
+                    ink = sum(1 for v in strip.getdata() if v < 180)
+                    need(ink == 0, f"card URL/ink runs into the right margin ({ink} px)")
+                need('studio-caseback-close.jpg' in ' '.join(r.get('shots') or []), "missing caseback close-up")
+                bd = r.get('band')
+                if bd:
+                    vw, bb, rr = bd.get('viewer') or {}, bd.get('bb'), bd.get('rects') or {}
+                    need(bool(vw) and bool(bb), f"phone band: no viewer/subject {bd}")
+                    if bb and vw:
+                        sub = (vw['x'] + bb['x0'], vw['y'] + bb['y0'], vw['x'] + bb['x1'], vw['y'] + bb['y1'])
+                        need((sub[2] - sub[0]) >= 0.30 * bb['w'],
+                             f"phone subject {sub[2] - sub[0]}px is under 30% of the {bb['w']}px band")
+                        for k, q in rr.items():
+                            if not q:
+                                continue
+                            ox = max(0, min(sub[2], q['x'] + q['w']) - max(sub[0], q['x']))
+                            oy = max(0, min(sub[3], q['y'] + q['h']) - max(sub[1], q['y']))
+                            need(ox * oy <= 0.01 * (sub[2] - sub[0]) * (sub[3] - sub[1]),
+                                 f"phone controls ({k}) cover the piece {ox}x{oy}px")
                 b, aL, ar = size.get('base') or {}, size.get('afterL') or {}, size.get('afterReset') or {}
                 need(aL.get('size') == ['l'] and 'size=l' in (aL.get('search') or ''), f"strap L state {aL}")
                 need(b.get('price') and b.get('price') == aL.get('price') == ar.get('price'), f"strap length changed price {b.get('price')} → {aL.get('price')} → {ar.get('price')}")
