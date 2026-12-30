@@ -234,7 +234,7 @@ html.is-ended .bench-rail { opacity: 0; pointer-events: none; }
   .bench-rail .br-n { margin-right: 0; }
 }
 @media (max-width: 1400px) {
-  .bench-rail .br-t { display: none; }
+  .bench-rail .br-t, .bench-rail button.is-active .br-t { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .kiln-ring, .bench-rail button, .bench-rail button::after { transition: none; }

@@ -215,8 +215,9 @@ export function createWorld(stage) {
     g.updateMatrixWorld(true);
     watch.root.updateMatrixWorld(true);
     const out = {
-      // §33: nudged inward — at the c=0.19 sway phase the right-column leader reached 340.7px at d1920
-      'coda-case': anchorAt(0.66, 0.52, 0.05, caseG, caseG),
+      // §33: moved out toward the case edge (y 0.52→0.45 keeps the dot inside the case box) — at the
+      // c=0.19 sway phase the right-column leader sat at 340.7px at d1920 with 0.72.
+      'coda-case': anchorAt(0.80, 0.45, 0.05, caseG, caseG),
       // §30: nudged left of centre so the left-column leader stays ~15px below the 340px cap in
       // the worst sway phase (it sat at 335.8px with -0.46).
       'coda-dial': anchorAt(-0.55, 0.38, 0.22, dialG, dialG),
