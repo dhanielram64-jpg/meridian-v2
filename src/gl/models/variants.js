@@ -117,7 +117,8 @@ export function createDepth(mats) {
 
   // lume bars on the indices + hands (emissive driven by `lume`)
   const lumeMat = new THREE.MeshStandardMaterial({
-    color: 0xd6ffe9, emissive: 0x2bdc8c, emissiveIntensity: 0.2, roughness: 0.5, // §34: lime lume keeps its hue when it clips
+    color: 0xd6ffe9, emissive: 0x2bdc8c, emissiveIntensity: 0.2, roughness: 0.5,
+    toneMapped: false, // §34: self-luminous — ACES washed the green to pale mint (g/r 1.33) at night
   });
   const idxGeo = new THREE.BoxGeometry(0.046, 0.14, 0.012);
   for (let h = 0; h < 12; h++) {
