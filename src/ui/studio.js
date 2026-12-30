@@ -98,6 +98,8 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     // §30 ronde 2: mean of the projected part hotspots = the watch on screen (the lens opened at
     // the middle of the viewer box, which is empty page next to the watch)
     getFocus: () => {
+      const c = getWorld()?.projectCenter?.();
+      if (c && isFinite(c.x) && isFinite(c.y)) return c;
       const sp = (getWorld()?.projectHotspots?.() || []).filter((s) => isFinite(s.x) && isFinite(s.y));
       if (!sp.length) return null;
       const vis = sp.filter((s) => s.visible);

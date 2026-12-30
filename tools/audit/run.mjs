@@ -60,7 +60,7 @@ const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.gh
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
-const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.studio-hud,.studio-chrono,.loupe,.callout-layer,.callout-layer *{visibility:hidden !important}';
+const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.studio-hud,.studio-modes,.studio-chrono,.loupe,.callout-layer,.callout-layer *{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
   ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })

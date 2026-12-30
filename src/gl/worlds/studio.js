@@ -381,6 +381,16 @@ export function createWorld(stage) {
   const hv = new THREE.Vector3();
   const hn = new THREE.Vector3();
   const hc = new THREE.Vector3();
+  // §33 ronde 3 (g14): the lens opens on the watch head itself — the hands pivot and the
+  // markers give the 2.5x circle real edges; the hotspot mean landed on flat guilloché
+  function projectCenter() {
+    const m = models[currentId];
+    if (!m || !active) return null;
+    const p = hv.set(0, 0, 0.3).applyMatrix4(m.root.matrixWorld).project(camera);
+    if (p.z >= 1) return null;
+    return { x: (p.x * 0.5 + 0.5) * window.innerWidth, y: (-p.y * 0.5 + 0.5) * window.innerHeight };
+  }
+
   function projectHotspots() {
     const m = models[currentId];
     if (!m || !active) return [];
@@ -531,6 +541,7 @@ export function createWorld(stage) {
     snapshot,
     cardShot,
     projectHotspots,
+    projectCenter,
     setDrawer(open) { drawerOpen = open; idle = 0; },
     fly(t) { flyK = clamp(t); },
     setChrono(state) { chronoState = state; },
@@ -542,7 +553,9 @@ export function createWorld(stage) {
       const scale = { high: 1, medium: 0.5, low: 0.25 }[document.documentElement.dataset.quality] || 1;
       // the loupe is a momentary 2.5× inspection: it ignores the adaptive tier, otherwise a
       // dropped tier turns the magnified crop into a blurry upscale
-      renderer.setPixelRatio(fn ? Math.min(3, dpr * 1.5) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75) * scale);
+      // §33 ronde 3 (g14): at dpr 1 the old 1.5x boost upscaled a 60 px crop ~4x into the lens and
+      // the dial centre read as flat guilloche — 2x keeps real markers and hands inside the circle
+      renderer.setPixelRatio(fn ? Math.min(3, dpr * 2) : Math.min(dpr, window.innerWidth < 768 ? 1.25 : 1.75) * scale);
     },
     afterRender() { loupeDraw?.(renderer); },
     update(time, dt) {
