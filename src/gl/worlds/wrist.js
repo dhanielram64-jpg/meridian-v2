@@ -173,7 +173,8 @@ export function createWorld(stage) {
 
     wrist.update({ appear, bend, snap, sep });
     // §34 beat 3: the wrist rolls ±7° under the light sweep, and settles with a breath
-    const roll = reduced ? 0 : 0.12 * Math.sin((v - 0.85) * 34) * smoothstep(0.84, 0.9, v);
+    // one roll out and back inside the sweep window, level again by the beat's end pose
+    const roll = reduced ? 0 : 0.13 * Math.sin(clamp((v - 0.85) / 0.075) * Math.PI);
     g.rotation.x = -tilt + roll;
     g.rotation.z = -0.28 * smoothstep(0.82, 0.96, v);
     g.position.y = reduced ? 0 : Math.sin(time * 0.9) * 0.006;

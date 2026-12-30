@@ -485,20 +485,26 @@ for (const [w, h, vp] of VPS) {
 
     const rect = async () => page.evaluate(() => {
       const r = document.querySelector('[data-studio-drag]').getBoundingClientRect();
-      const x = Math.max(0, Math.round(r.left)), y = Math.max(0, Math.round(r.top));
-      return { x, y, width: Math.max(40, Math.min(Math.round(r.width), innerWidth - x)), height: Math.max(40, Math.min(Math.round(r.height), innerHeight - y)) };
+      const hr = document.querySelector('.hero--studio')?.getBoundingClientRect();
+      const pr = document.querySelector('.studio-panel')?.getBoundingClientRect();
+      const x = Math.max(0, Math.round(r.left));
+      const y = Math.max(0, Math.round(hr && hr.height > 1 ? Math.max(r.top, hr.bottom + 8) : r.top));
+      let b = Math.min(innerHeight, Math.round(r.bottom));
+      if (pr && pr.height > 1 && getComputedStyle(document.querySelector('.studio-panel')).position === 'fixed' && pr.top > y + 60) b = Math.min(b, Math.round(pr.top) - 4);
+      return { x, y, width: Math.max(40, Math.min(Math.round(r.width), innerWidth - x)), height: Math.max(40, b - y) };
     });
     const grab = async (r) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })).data;
     const load = (b64) => page.evaluate(async (b64) => {
       const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
-      const c = document.createElement('canvas'); c.width = 160; c.height = 160;
-      const g = c.getContext('2d'); g.drawImage(im, 0, 0, 160, 160);
-      const d = g.getImageData(0, 0, 160, 160).data;
-      const out = new Uint8Array(160 * 160 * 3);
+      const S = 240;
+      const c = document.createElement('canvas'); c.width = S; c.height = S;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0, S, S);
+      const d = g.getImageData(0, 0, S, S).data;
+      const out = new Uint8Array(S * S * 3);
       let lume = 0;
       for (let i = 0, j = 0; i < d.length; i += 4, j += 3) {
         out[j] = d[i]; out[j + 1] = d[i + 1]; out[j + 2] = d[i + 2];
-        if (d[i + 1] > 150 && d[i + 1] - d[i] > 60) lume++;
+        lume += Math.max(0, d[i + 1] - Math.max(d[i], d[i + 2])); // lume reads as green excess
       }
       let s = 0; for (let i = 0; i < out.length; i++) s += out[i];
       return { d: Array.from(out), lume, mean: +(s / out.length).toFixed(1) };
@@ -527,7 +533,10 @@ for (const [w, h, vp] of VPS) {
     const obj = await load(await grab(R));
 
     // a variant option repaints the piece in object mode
-    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-opt]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); b?.click(); });
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[data-opt][data-group="dial"]')].find((x) => x.getAttribute('aria-pressed') !== 'true');
+      b?.click();
+    });
     await page.waitForTimeout(900);
     const variantDiff = diff(obj, await load(await grab(R)));
 
@@ -549,7 +558,11 @@ for (const [w, h, vp] of VPS) {
     });
     await page.waitForTimeout(300);
 
-    // wrist try-on
+    // wrist try-on (fit back to the standard 17 cm so the slider test has room)
+    await page.evaluate(() => {
+      const r = document.querySelector('[data-fit-range]');
+      r.value = '17'; r.dispatchEvent(new Event('input', { bubbles: true }));
+    });
     await page.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
     await page.waitForTimeout(600);
     const obj2 = await load(await grab(R));
@@ -561,7 +574,10 @@ for (const [w, h, vp] of VPS) {
     await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-full.jpg`), type: 'jpeg', quality: 82 });
 
     // a variant still repaints the piece on the wrist
-    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-opt]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); b?.click(); });
+    await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[data-opt][data-group="dial"]')].find((x) => x.getAttribute('aria-pressed') !== 'true');
+      b?.click();
+    });
     await page.waitForTimeout(900);
     const wristVariantDiff = diff(wr, await load(await grab(R)));
 

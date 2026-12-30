@@ -282,7 +282,11 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     if (e.target.closest('[data-reset]')) {
       resetVariant(current);
       uiSize = 'm';
+      uiMode = 'object';
+      uiLight = 'day';
       for (const b of panelEl.querySelectorAll('[data-size]')) b.setAttribute('aria-pressed', String(b.dataset.size === uiSize));
+      getWorld()?.setMode?.('object');
+      getWorld()?.setLight?.('day');
       setView('front');
       return;
     }
@@ -618,7 +622,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     tickChrono(now);
     const w = getWorld();
     if (!w?.projectHotspots) return;
-    if (w !== boundWorld) { syncWorld(false); w.setView?.(uiView, { instant: true }); } // world arrived after the route event (lazy load) — reapply deep-linked view
+    if (w !== boundWorld) { syncWorld(false); w.setMode?.(uiMode); w.setLight?.(uiLight); w.setFit?.(fit.cm()); w.setView?.(uiView, { instant: true }); } // world arrived after the route event (lazy load) — reapply deep-linked view
     // §33 S1/S5: the world owns view + zoom, the UI mirrors them (drag / double-tap can change both)
     const st = w.studioStats?.();
     if (st) {

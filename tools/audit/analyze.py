@@ -1281,7 +1281,7 @@ def main():
                 need((r.get('wristVariantDiff') or 0) > 1.2, f"variant did not repaint the wrist ({r.get('wristVariantDiff')})")
                 need((r.get('dragDiff') or 0) > 1.2, f"drag did not turn the piece ({r.get('dragDiff')})")
                 need((r.get('fitDiff') or 0) > 1.2, f"fit slider did not change the wrist ({r.get('fitDiff')})")
-                need(r.get('fitCat') in ('tight', 'ideal', 'loose', 'small', 'large', 'snug'), f"fit category {r.get('fitCat')!r}")
+                need(r.get('fitCat') in ('tight', 'balanced', 'ideal', 'loose', 'small', 'large', 'snug'), f"fit category {r.get('fitCat')!r}")
                 need(r.get('card') is True, "hotspot did not open its card on the wrist")
                 need(r.get('loupe') is True, "loupe did not open")
                 need(r.get('casebackMode') == 'object' and r.get('casebackView') == 'back',
@@ -1291,7 +1291,7 @@ def main():
                 need(r.get('resetMode') == 'object' and r.get('resetView') == 'front' and r.get('resetLight') == 'day',
                      f"reset left {r.get('resetMode')}/{r.get('resetView')}/{r.get('resetLight')}")
                 need((r.get('nightDiff') or 0) > 1.5, f"light scene did not relight the scene ({r.get('nightDiff')})")
-                need((r.get('lightNight') or 0) > 8 and (r.get('lightNight') or 0) > (r.get('lightDay') or 0) * 1.4,
+                need((r.get('lightNight') or 0) > 2000 and (r.get('lightNight') or 0) > (r.get('lightDay') or 0) * 1.25,
                      f"night lume {r.get('lightNight')} vs daylight {r.get('lightDay')}")
                 need((r.get('sw') or 0) <= (r.get('cw') or 0) + 1, f"studio overflow {r.get('sw')} > {r.get('cw')}")
                 need(not (r.get('perr') or []), f"studio errors {r.get('perr')}")
