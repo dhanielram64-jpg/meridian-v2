@@ -761,9 +761,9 @@ def main():
                 need(p.get('overflow', 1) <= 0, f"maison horizontal overflow {p.get('overflow')}")
                 need(p.get('trayPanel') == 'hidden', f"tray panel paints on /maison: {p.get('trayPanel')!r}")
                 m = r.get('meta') or {}
-                need(m.get('canonical') == 'https://meridian.example/', f"canonical {m.get('canonical')!r}")
-                need(m.get('ogUrl') == 'https://meridian.example/', f"og:url {m.get('ogUrl')!r}")
-                need((m.get('ogImage') or '').endswith('/og.jpg'), f"og:image {m.get('ogImage')!r}")
+                need(m.get('canonical') == 'https://meridian.example/maison', f"canonical {m.get('canonical')!r}")
+                need(m.get('ogUrl') == 'https://meridian.example/maison', f"og:url {m.get('ogUrl')!r}")
+                need((m.get('ogImage') or '').endswith('/og-maison.jpg'), f"og:image {m.get('ogImage')!r}")
                 need(m.get('ogType') == 'website', f"og:type {m.get('ogType')!r}")
                 need(m.get('twitter') == 'summary_large_image', f"twitter:card {m.get('twitter')!r}")
                 need(m.get('manifestHref') == '/site.webmanifest' and m.get('touchHref') == '/apple-touch-icon.png',

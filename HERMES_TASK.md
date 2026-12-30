@@ -1406,3 +1406,2274 @@ Karena GPU lokal crash pada sesi berat, Director **belum bisa** memverifikasi: r
 
 ### Langkah Terakhir (Wajib) — preview lokal
 - Nyalakan Vite lokal (`npm run dev -- --host 127.0.0.1 --port 3000`, cek `curl -sI http://127.0.0.1:3000/` = 200) + tunnel `cloudflared tunnel --url http://127.0.0.1:3000 > /tmp/cf-tunnel.log 2>&1 &` (atau path tmp Termux), tunggu URL `https://*.trycloudflare.com`, laporkan ke user. Self-check MCP Playwright **tidak wajib** selama Browserless kuota habis — gerbang utama ada di artifact Actions.
+
+---
+
+## §20 Audit V2 #4 — VERDICT: **GAGAL** (2026-12-26) — angka lulus, tapi 3 P1 visual ditemukan Director dari artifact
+
+**Artefak diverifikasi:** run `51902137421` (HEAD `20ce981`, success), artifact `audit-v4` = `~/meridian/audit-out/` (report.json, shots.jsonl 329 baris, 366 file). Recompute independen Director (field = `bg` terhitung, bukan median): 308 titik terukur → overlap 0.0%, minC min 13.67, 0 error, 0 eksternal, 0 overflow, rail 22 px, studio tap 0. **Angka teks memang lulus** — tapi harness belum mengukur bidang berikut, dan pengecekan visual full-UI (7 vp × 7 shot) menemukan:
+
+### P1-A — Studio: jam 3D menutupi panel kontrol (l1024, l1280, d1440)
+- Bukti `audit-out/<vp>-studio-full.jpg` + bbox `<vp>-studio-watch.jpg` vs rect `.studio-side`:
+  - **l1024**: watch bbox (474,90)–(968,610); `.studio-side` x 655–983 → **63% area jam** di atas panel (tab model 04/05, label CASE/DIAL/STRAP, swatch STEEL/BONE/HONEY, harga tertimpa).
+  - **l1280**: bbox (604,124)–(1074,632); side x 889–1229 → **39%** (tab, STEEL/BONE/HONEY, harga `$2,850` tertimpa).
+  - **d1440**: bbox (654,124)–(1204,718); side x 1042–1382 → **29%** (tab 01–05, CASE/DIAL/STRAP, MIDNIGHT/HONEY tertimpa strap).
+  - d1920 bersih (bbox 836–1490 di kiri panel 1517+).
+- **Target:** bbox jam di `<vp>-studio-watch.jpg` tidak boleh menyentuh rect `.studio-side`/`.studio-panel` (overlap = 0 px, margin ≥ 16 px) di **l1024, l1280, d1440** (dan tetap bersih di d1920).
+
+### P1-B — Studio: jam terpotong panel di mobile/tablet (p375, p412, t768)
+- Bukti: watch bbox di watch-only melewati tepi atas panel: **p375** panel top 471 vs bbox y 382–576 → **54% jam di belakang panel**; **p412** panel top 531 vs 436–670 → **59%**; **t768** panel top 615 vs 490–772 → **56%**. Di full shot hanya separuh atas jam yang terlihat (produk utama tidak utuh).
+- **Target:** bbox jam **utuh di dalam rect `.studio-viewer`** (di atas panel) dengan margin ≥ 12 px di p375, p412, t768.
+
+### P1-C — Coda akhir: lineup Showcase muncul lagi di belakang CTA
+- Bukti `audit-out/<vp>-coda-cta-full.jpg` (scroll paling akhir `.coda`): 5 jam lineup Finale Showcase tampil kembali; di **d1440 & d1920** jam menimpa link `VISIT THE BENCH →` dan `REPLAY FROM THE TOP ↑` (teks CTA di atas jam); di **t768/p375/p412** lineup hantu tampak di antara body dan CTA. Beat 3 (coda-3) sendiri bersih.
+- **Target:** pada posisi CTA (akhir `.coda`), tidak ada jam/lineup Showcase yang tampak di belakang teks/CTA; field solid; CTA dapat dibaca penuh.
+
+### P2-A — Atelier: objek 3D menimpa HUD kiri-atas di p375/p412
+- Bukti `audit-out/p375-at-02-full.jpg` & `p412-at-02-full.jpg`: billet menutupi teks HUD `ATELIER — 02 / 06` / `THE CASE`; bbox objek di watch-only masuk zona HUD kiri-atas: p375 at-02 bbox (56,72)–(238,139), p412 at-02 (56,80)–(251,139), at-03 juga (p375 62,78–259,139). (at-05 = bidang meja, bukan objek — abaikan.)
+- **Target:** objek 3D tidak masuk rect `.hud--atelier` di p375/p412 untuk semua bab 01–06 + epilogue (atau beri HUD bidang solid yang menutupi objek). Overlap = 0 px di area teks HUD.
+
+### P2-B — Studio mobile: tab model terpotong tanpa petunjuk gulir
+- p375: tab ke-4 (`04 SPLIT`) terpotong, `05 VEIL` tidak terlihat; p412 serupa. Kontainer memang scrollable (`overflow-x`), tapi tanpa affordance. **Target:** wrap 3+2 atau tampilkan fade/chevron di tepi kanan; semua 5 tab dapat diakses tanpa menebak.
+
+### P3 (boleh polish nanti)
+- Atelier: "plate" field solid di belakang copy (commit `fb1e4b3`) menyisakan seam tipis terlihat di d1440 at-02/at-e5 (area teks sedikit lebih terang dari sekitarnya). Haluskan gradasi/tepi.
+
+### Wajib: tambah 3 pengecekan ke harness `tools/audit` sebelum re-run
+1. **Studio:** `analyze.py` hitung bbox non-field dari `<vp>-studio-watch.jpg`; bandingkan dengan rect `side`/`panel`/`viewer` yang sudah tersimpan di baris `studio` `shots.jsonl`. Gagal bila bbox ∩ `panel` > 0, atau (p375/p412/t768) bbox keluar dari rect `viewer`.
+2. **Coda CTA:** `run.mjs` ambil `<vp>-coda-cta-watch.jpg` (UI di-hide) + simpan `ctaRect`; `analyze.py` hitung overlap non-field di dalam `ctaRect` (ambang 0.5%) dan gagal bila > 0.
+3. **Atelier HUD:** simpan rect `.hud--atelier` per titik; `analyze.py` cek non-field di dalam rect HUD pada watch-only shot (khusus p375/p412) → gagal bila > 0.5%.
+
+### Urutan kerja Hermes
+1. Tambah 3 cek harness di atas → push → jalankan workflow → pastikan run **merah** dan mereproduksi P1-A/B/C + P2-A (bukti cek valid).
+2. Perbaiki P1-A, P1-B, P1-C, P2-A, P2-B → push → workflow harus **hijau**.
+3. Perbarui PROGRESS.md (angka + path screenshot full-UI yang relevan). Director akan verifikasi ulang artifact (termasuk recompute independen + inspeksi visual full shot) untuk verdict V2 #5.
+
+---
+
+## §21 Audit V2 #5 — perbaikan §20 TERVERIFIKASI, tapi run MERAH karena 3 false-positive harness (2026-12-26)
+
+**Run:** `51913683427` (HEAD `24b2baf`) → **failure**, 5 violations: `l1280 orbit-4` (ov 16.31%, minC 2.13), `d1920 split-3` (ov 9.69%, minC 2.59), `d1920 at-e3` (ov 6.83%). Artifact `audit-out-v5/` sudah diinspeksi Director.
+
+**Kesimpulan: ketiga violation itu artefak pengukuran, bukan cacat situs.** Bukti:
+- `l1280-orbit-4-watch.jpg` & `d1920-split-3-watch.jpg`: **teks UI masih terlihat di watch-only shot** (CSS hide tidak ter-render sebelum capture) → piksel teks dihitung sebagai "overlap" terhadap field. Watch sendiri tidak menyentuh rect teks (orbit-4: watch x≥690, rect x≤447; split-3: watch x≤1035, rect x≥1089).
+- `d1920-at-e3-watch.jpg`: **plate `.ch-text` (background + box-shadow) masih tampak** di shot watch-only; area bawah rect = bidang meja → 6.83% "overlap". Watch di kanan (x≥940), rect kiri (285–723) → tidak ada tabrakan nyata.
+
+**Perbaikan §20 sudah benar (diverifikasi visual dari `audit-out-v5`):**
+- P1-A/B Studio: jam utuh di dalam band viewer semua vp — bbox watch-only: p375 (104,282–268,438), p412 (96,290–314,488), t768 (250,300–516,542), l1024 (170,390–474,708), l1280 (302,464–574,746), d1440 (352,502–674,836), d1920 (528,552–964,998); 0 px menyentuh `.studio-side`; tab 3+2 wrap di mobile.
+- P1-C Coda CTA: `ctaOverlapPct = 0.0` di 7 vp; full shot d1920/p375 bersih (wrist world, tanpa lineup).
+- P2-A HUD Atelier: `hudOverlapPct` 0 di semua titik p375/p412; full shot p375 at-02 HUD terbaca.
+
+### Wajib diperbaiki di harness `tools/audit` (hanya ini yang menahan verdict)
+1. **`run.mjs` — hide deterministik:** setelah set `#__aud` CSS, jangan andalkan `waitForTimeout(220)` saja. Tunggu sampai style benar-benar berlaku & ter-render:
+   - verifikasi `getComputedStyle` target hide = `hidden` (mis. `.story .chapter` di showcase, `.view--atelier .chapter` di atelier, `.site-head`), kalau belum → tunggu `requestAnimationFrame` ×2 lalu cek lagi, retry maks 5×; catat `hideOk` di baris `shots.jsonl`.
+   - baru capture; kalau `hideOk` false → reload halaman lalu ulang titik itu (maks 1×).
+2. **`HIDE_AT`:** sembunyikan **seluruh `.view--atelier .chapter`** (atau tambahkan `.view--atelier .chapter .ch-text { background: transparent !important; box-shadow: none !important; }`) sehingga plate + halo tidak ikut terfoto. Pastikan `.at-readout`, `.at-labels`, `.hud--atelier`, `.at-ghost` juga hidden.
+3. **Verifikasi capture:** di `analyze.py`, tolak baris dengan `hideOk === false` (atau tandai violation "hide failed" agar tidak lolos diam-diam).
+4. **Opsional tapi disarankan (anti-flake):** untuk titik showcase/atelier yang gagal overlap, ulangi capture 1× setelah settle 400 ms sebelum menyatakan violation; laporkan `retry` di baris.
+
+**Urutan:** perbaiki harness → push → workflow harus **hijau** dengan 0 violation → lapor di PROGRESS.md. Director lalu verdict V2 #5 final dari artifact baru (recompute independen + cek visual).
+
+---
+
+## §22 Audit V2 #6 — run `51917987813` (HEAD `226d143`) MERAH karena 2 hal di harness (2026-12-26)
+
+**Verdict sementara: situs TETAP BENAR; harness masih salah ukur Atelier + 1 flake scroll.** Bukti dari artifact `audit-out-v6/` + inspeksi lokal Director:
+
+1. **Atelier 37 violation = false positive akibat `HIDE_AT` menyembunyikan seluruh `.view--atelier .chapter`.**
+   - Plate `.ch-text` (background `var(--field)` solid + box-shadow halo) adalah **latar nyata di belakang teks** pada UI asli — opaque. Director cek lokal (Chromium + WebGL, d1920 e3): seluruh piksel di dalam rect = (240,236,224) seragam → overlap nyata 0.
+   - Saat plate ikut disembunyikan (v6), yang terukur justru **scenery di belakang plate** (bayangan bench/meja, grid) → p375 at-01 74.8%, at-02 70.0%, dst. Bukan yang dilihat user.
+   - **Fix:** kembalikan `HIDE_AT` ke perilaku v5 (commit `24b2baf`): hide `.ch-text > *`, `.ch-num`, `.ch-text::before`, `.kicker::after`, `.hud--atelier`, `.at-readout`, `.at-labels`, `.at-ghost`, `.ghost`, header/footer — **JANGAN** sembunyikan `.ch-text` itu sendiri (biarkan plate + halo terfoto).
+2. **`d1920 orbit-4: active chapters = 0 / beat None`** = flake sampling scroll: setelah scroll+wait, titik jatuh di celah antar-bab (tidak ada `.chapter.is-active`). **Fix:** sebelum mengukur, cek state (`act==1` untuk non-intertitle; `beat==expChap`; intertitle `itOn`); kalau tidak sesuai → scroll ulang ke titik + wait 600 ms, coba maks 3×; kalau masih meleset, geser pt ±0.003 (masih di dalam rentang bab) dan ulang; catat `attempts` di baris. Jangan emit baris dengan state salah.
+3. **Pertahankan perbaikan v6 yang benar:** verifikasi `hideOk` (`getComputedStyle` hidden + rAF×2 + retry/reload) — ini yang memperbaiki `l1280 orbit-4`/`d1920 split-3` v5. Pastikan `analyze.py` tetap menolak `hideOk:false`.
+4. **Anti-glitch capture (transient compositor frame):** untuk titik yang setelah capture menghasilkan overlap >0.5% atau minC <4.5, ulangi capture 1× di titik yang sama (apply hide → rAF×2 → wait 400 ms → capture), pakai hasil kedua bila lebih baik; catat `retried:true`. Ini menangani kasus seperti v5 `d1920 at-e3` (band bayangan transien menimpa plate).
+
+**Target run berikutnya:** semua 46 titik/vp terukur dengan state benar, `hideOk:true` semua, 0 violation → workflow **hijau**. Lalu Director verdict V2 #6 final (recompute independen + cek visual).
+
+---
+
+## §23 VERDICT FINAL — Audit V2 #6 LULUS (run `51923266070`, HEAD `139afbb`, artifact `audit-out-v7`, 2026-12-26)
+
+**Status: LULUS — tidak ada revisi lanjutan. Situs layak jual; audit lab (GitHub Actions) hijau penuh.**
+
+| Gate | Hasil | Ambang |
+|---|---|---|
+| Workflow `audit` | **success** (`139afbb`) | green |
+| Overlap teks vs objek | **0.0%** di 308 titik terukur (recompute independen Director: 0 violation) | ≤0.5% |
+| Kontras minimum | **13.72:1** (`l1280 at-06`) | ≥4.5:1 |
+| Console error / URL eksternal | **0 / 0** di 7 vp | 0 |
+| Overflow horizontal | 0 (docW==cliW) | 0 |
+| Font WOFF | 3 loaded (Archivo, Plex Mono 400/500) | 3 |
+| Rail gap p375/p412 | 22 px, railHit false | ≥16 px |
+| Studio (7 vp) | hasGl true, glLost false, smallTap 0, watch di dalam viewer band, panel di luar viewer, tabs wrap 3+2 mobile — cek visual sheet bersih | ≥44px tap, no gl-lost |
+| Coda CTA (7 vp) | ctaRect bebas lineup di watch-only overlap, full-UI tidak bertabrakan pada 7 vp | 0 overlap |
+| Atelier HUD (p375/p412) | overlap 0 di semua bab | ≤0.5% |
+| `hideOk` / retry | 322 baris hideOk true; 5 baris d1920 `attempts:2` (retry state) sukses; 0 `glLost`; 0 reload | semua true |
+
+**Verifikasi visual Director (artifact v7):** contact sheet studio 7 vp (p375/p412/t768 portrait: jam pas di antara judul & panel, tabs 3+2; l1024–d1920: jam besar di viewer, panel kanan bersih), coda CTA 7 vp (full-UI bersih, tanpa lineup di belakang tombol), atelier `at-02` & `at-e5` 7 vp (billet/jam di atas atau samping copy, plate opaque menutup ghost `02`, HUD terbaca).
+
+**Catatan harness (untuk run mendatang):** pertahankan `hideOk`, retry state scroll, retry capture, dan `HIDE_AT` v5 (plate tetap terfoto). Jangan kembalikan `HIDE_AT` yang menyembunyikan `.ch-text`.
+
+**Riwayat singkat:** §16–§17 (V2 #1–#2 LULUS), §20 (temuan visual studio/coda/HUD), §21–§22 (determinisme harness + plate Atelier), §23 (V2 #6 LULUS final).
+
+---
+
+## §24 Audit Keseluruhan Proyek (2026-12-26) — LULUS, tanpa revisi wajib
+
+**Verdict: LULUS.** Situs, build, keamanan, dan artefak jual tetap utuh.
+
+- Build & smoke: `npm run build` sukses 570 ms, `dist/` 1.2 MB / 19 file, `test/smoke.mjs` ok (111 mesh, 31.816 tris).
+- Routing: `/`, `/studio`, `/atelier`, path asing → `Lost time` (`.view.is-current` benar, title + meta description per-route); `dist/404.html` identik shell `index.html`.
+- Runtime (4 rute × p375/d1440, Chromium lokal): 0 overflow horizontal, 0 request eksternal, 0 tap target <44 px, 0 anchor tanpa href, 0 console error aplikasi. Catatan: Chromium Termux saat ini `no-gl` (environment), fallback poster aktif; verifikasi WebGL penuh tetap pada artifact `audit-out-v7` (has-gl, glLost false, 7 vp).
+- Privasi/scope: 0 `fetch`/XHR/WebSocket/audio/analytics; hanya `localStorage` (`meridian.tray.v1`, `meridian.studio.v1`) + `mailto:` reservasi; 0 cookies/backend.
+- Aset & lisensi: font self-hosted + `OFL-*.txt`, `THIRD_PARTY_LICENSES.md`, `LICENSE-TEMPLATE.md` ada; disclaimer brand fiktif di README, footer, drawer.
+- A11y: `lang="en"`, skip link, `:focus-visible`, `aria-label` pada kontrol ikon, `prefers-reduced-motion`, tanpa-JS: 80 blok teks cerita tampil vertikal, 0 overflow.
+
+### P3 — hanya kerapian dokumentasi produk (tidak memblokir jual)
+1. `package.json` (`name: meridian-01`, description V1), judul README (`MERIDIAN 01`), dan judul `LICENSE-TEMPLATE.md` (`MERIDIAN 01`) masih nama/versi V1; selaraskan ke **MERIDIAN — Five Ways to Keep Time** (V2) agar konsisten dengan produk yang dijual.
+2. README bagian *Checks* belum menyebut `npm run audit` + GitHub Actions (`.github/workflows/audit.yml`, artifact `audit-v4`).
+3. README menyebut "JS disabled → poster + story document", nyatanya JS-off hanya dokumen teks vertikal (poster hanya untuk `no-gl`/`gl-lost`); perbaiki kalimat atau tambahkan aturan CSS poster untuk `html:not(.js)`.
+4. `src/config.js` (V1) hanya dipakai `test/preview.mjs` — boleh dipertahankan; beri komentar status bila perlu.
+
+---
+
+## §25 Testing fungsional (2026-12-26) — 3 bug nyata P1 + 1 P2 di Showcase/Index; Studio/Atelier/404 LULUS (lihat juga addendum §25b di bawah)
+
+Hasil uji interaksi lokal (Chromium + preview `:4173`, 1440×900 & 375×812; tanpa GL karena Termux `no-gl` — fisika WebGL tidak diuji di sini):
+- **LULUS:** Studio (tab model → aria-pressed + harga + reserve price; opsi varian → harga + localStorage; Reserve → tray + drawer; qty +/−; Copy summary → "Copied."; Esc & tombol Close; reload varian tersimpan saat model dipilih ulang; Clear tray; Reset), Atelier mobile & desktop (bab + epilog maju), 404 Lost time + link balik, skip link, reduced-motion scroll, drawer mobile 375, overlay Index buka/tutup Esc.
+
+### P1-A — `html.is-coda` nyangkut saat load Showcase → HUD, rail, intertitle, poster hilang
+**Bukti:** load `/` (direct atau SPA nav) → `document.documentElement.className` = `js lenis is-coda no-gl` di `scrollY=0`; rail `opacity:0; pointer-events:none`, HUD `opacity:0`, poster `display:none`. Setelah `classList.remove('is-coda')` paksa: rail/HUD opacity 1, poster grid (screenshot `bug-before.jpg` vs `bug-after.jpg` di tmp). Rail tidak bisa diklik karena `pointer-events:none`.
+**Penyebab:** `src/story/coda.js` `setActive(on)` menerima `undefined` dari `setActive(trigger.isActive)` (ScrollTrigger `isActive` = `undefined` saat belum aktif). `act === on` tidak match (`false !== undefined`), lalu `html.classList.toggle('is-coda', undefined)` → karena argumen force `undefined`, toggle berperilaku sebagai toggle biasa dan **menambah** class. `act` jadi `undefined`.
+**Fix:**
+1. Di `setActive` normalisasi boolean di awal:
+   `const next = !!on; if (act === next) return; act = next;`
+   lalu pakai `next` untuk `html.classList.toggle('is-coda', next)` dan `hud.classList.toggle('is-hidden', !next)`.
+2. Samakan semua pemanggilan: `setActive(!!trigger.isActive)` (dua tempat: mode reduced line ~64 dan normal line ~79) dan `onToggle: (s) => setActive(!!s.isActive || s.progress >= 1)` (reduced: `setActive(!!s.isActive)`).
+3. Verifikasi: load `/` → class tanpa `is-coda`; HUD & rail `opacity:1` saat di bab model; poster `display:grid` pada `no-gl`; scroll ke dasar (coda) → `is-coda` ada dan CTA/wrist tetap; balik ke atas → `is-coda` hilang.
+
+### P1-B — Tombol model di overlay Index mobile mati
+**Bukti:** buka Index di p375, tap `05 Veil` (`[data-model-jump="4"]`) → overlay tertutup tapi `scrollY` tetap 0 (tidak pindah ke Veil). 5 tombol `[data-model-jump]` tidak melakukan apa pun.
+**Penyebab:** `src/main.js:22` `const overlay = initIndexOverlay();` tanpa `onJumpModel`, padahal `initIndexOverlay` memanggil `onJumpModel?.(i)` (`src/ui/indexOverlay.js:53`).
+**Fix:** `const overlay = initIndexOverlay({ onJumpModel: (i) => story.scrollToModel(i) });` (closure aman karena dipanggil saat klik, setelah `story` dibuat), atau inisialisasi overlay setelah `story`.
+
+### P2-A — `scrollToModel` mendarat di celah sebelum bab 1 (teks kosong sesaat)
+**Bukti:** klik rail (desktop/mobile) setelah paksa lepas `is-coda` → scroll berhenti di target, rail aktif, tapi `active chapters = 0` (tidak ada `.chapter.is-active`) di titik pendaratan: `MODELS[i].start + 0.002` sedangkan bab 1 mulai `start + 0.004` (`CHAPTER_OFFSETS[0][0]`). Di 1440×900 = ±52 px teks kosong sampai scroll sedikit.
+**Fix:** di `src/story/showcase.js` `scrollToModel` ubah target ke tengah bab 1, mis. `MODELS[i].start + 0.02` (masih dalam `[0.004, 0.040]`), sehingga setelah klik rail / Index langsung ada bab aktif (`<model>-1`).
+
+### Verifikasi wajib setelah fix
+- `npm run build` + `node test/smoke.mjs`.
+- Uji lokal (preview/Playwright): (a) `/` load → tanpa `is-coda`, rail & HUD opacity 1, rail terlihat & bisa diklik di bab model; (b) klik rail desktop + mobile → mendarat dengan `.chapter.is-active` = `<model>-1`; (c) 375 Index → tap `05 Veil` → overlay tutup, `scrollY` pindah ke Veil, bab `veil-1` aktif; (d) dasar halaman → `is-coda` tetap ada (CTA utuh); (e) Studio tab/opsi/Reserve/tray masih lulus.
+- Push → workflow `audit` harus tetap **hijau** (regression gate penuh 7 vp) dan catat di `PROGRESS.md`.
+
+### §25b Addendum — full sweep (2026-12-26): 1 bug P1 baru (rail) + bukti tambahan P1-A/P2-A; semua area lain LULUS
+
+**P1-C — Tombol rail (klik/tap nyata) mati karena `setPointerCapture` di rail**
+**Bukti (1440×900 & 375×812, `is-coda` dilepas manual):** klik mouse/tap pada `.rail [data-model-go="1"]` (02 Depth) tidak mengubah `scrollY` sama sekali. Event yang terekam: `pointerdown` target `button[data-model-go]` → rail memanggil `rail.setPointerCapture(e.pointerId)` (`src/story/showcase.js:187`) → `pointerup` target `rail` → `click` target `rail` (bukan button), jadi listener `click` per-button tidak pernah jalan. Swipe/drag rail (gerakan >10px) tetap jalan lewat handler `pointerup` rail; `button.click()` via JS dan keyboard tetap jalan (bukan masalah keyboard).
+**Dampak:** setelah P1-A diperbaiki sekalipun, rail 01–05 tidak bisa dipakai dengan mouse/touch di desktop maupun mobile (rail satu-satunya navigasi model di desktop; mobile punya Index terpisah).
+**Fix yang disarankan (pilih salah satu, pastikan tidak double-fire):**
+- Opsi A (minimal): di `pointerdown` simpan `const tapBtn = e.target.closest('[data-model-go]')`; di `end(e)` bila `!moved && tapBtn` panggil `scrollToModel(Number(tapBtn.dataset.modelGo))`, lalu di listener `click` per-button abaikan klik pointer (`if (e.detail !== 0) return;`) sehingga hanya keyboard (Enter/Space, `detail === 0`) yang memakai listener click. Swipe tetap memakai cabang `moved`.
+- Opsi B: tunda `rail.setPointerCapture` sampai `Math.abs(dx) > 10` di `pointermove`; tap tanpa gerakan tidak pernah di-capture sehingga `click` jatuh ke button asli. Pastikan `pointercancel`/pointerup di luar rail membersihkan `dragging`.
+- Verifikasi: mouse click rail 02 di 1440 dan tap rail di 375 → pindah ke Depth, rail aktif `02`, `.chapter.is-active` = `depth-1`; drag/swipe rail tetap snap; keyboard Tab ke rail + Enter juga pindah (tanpa dobel pindah).
+
+**Bukti tambahan P1-A:** bug `is-coda` juga terjadi di mode `prefers-reduced-motion` (load `/` → `js is-coda no-gl`; rail `opacity:0; pointer-events:none`, HUD 0; setelah scroll ke bawah lalu balik ke atas `is-coda` tetap `true`). Efek samping di `no-gl`: poster fallback ikut `display:none` karena `html.is-coda .poster`. Jadi perbaikan `setActive` wajib mencakup: normalisasi boolean, `setActive(!!trigger.isActive)` di kedua cabang (reduced & normal), `onToggle` pakai `!!`, dan di `onRefresh` mode normal panggil juga `setActive(!!s.isActive || s.progress >= 1)` (setelah `apply`) agar refresh/resize tidak meninggalkan class. Verifikasi tambahan reduced-motion: load `/` tanpa `is-coda`, rail/HUD opacity 1 di bab model, scroll ke dasar CTA + beats muncul, balik ke atas `is-coda` hilang dan rail/HUD kembali.
+
+**Bukti tambahan P2-A:** setelah klik JS rail 02 (satu-satunya cara jalan sebelum P1-C): `scrollY` = 6361 (1440) / 1762 (375), `railActive = 02`, tapi `.chapter.is-active` kosong di titik pendaratan. Target `start + 0.002` jatuh di celah sebelum bab 1 (`start + 0.004`). Ubah ke `start + 0.02` (tengah bab 1: range `[0.004, 0.040]`) → pendaratan langsung `<model>-1` aktif. Catatan: celah kecil 0.004 antar bab saat scroll normal tampak disengaja (jeda antar bab), tidak perlu diubah.
+
+**Regression gate CI yang wajib ditambahkan** (di `tools/audit/run.mjs` / `analyze.py`; jalankan 7 viewport):
+1. Gate `is-coda`: di `/` saat load `scrollY=0` → `html` tidak boleh punya `is-coda`; di bab model, `.rail` dan `.hud` `opacity > 0` dan rail `pointer-events != none`; di dasar halaman `.coda-cta.is-on` dan `is-coda` ada; balik ke atas `is-coda` hilang. (Ulangi untuk `reducedMotion: 'reduce'`.)
+2. Gate rail tap: di 1440 dan 375, setelah load `/` scroll ke bab model (atau langsung klik rail yang terlihat), klik nyata `[data-model-go="1"]` → tunggu settle → `scrollY` naik > 1000 dan `.chapter.is-active[data-chapter^="depth-"]` ada; drag/swipe rail tetap berfungsi.
+3. Gate Index mobile: di 375, buka `[data-open-index]`, tap `[data-model-jump="4"]` → overlay tertutup, `scrollY` > 5000, `.chapter.is-active[data-chapter^="veil-"]` ada.
+4. Gate Studio GL (hanya bila `has-gl` dan bukan `gl-lost`): drag `[data-studio-drag]` mengubah screenshot clip viewer (atau posisi `.studio-spot`), klik `.studio-spot` membuka `[data-studio-card]` dengan teks, klik yang sama menutup, Escape menutup, keyboard Enter membuka. (Ini menutup keterbatasan uji lokal Termux yang sering `gl-lost`.)
+5. Pertahankan gate lama (`hideOk`, kontras, overflow, 0 error/external, 44px, fonts, GL `has-gl` tanpa `gl-lost`). Workflow `audit` harus tetap **hijau**; catat hasil + nomor run di `PROGRESS.md`.
+
+**Ringkasan full sweep lokal (di luar GL yang tidak stabil di Termux):**
+- **LULUS** routing `/`, `/studio`, `/atelier`, deep-link asing → `lost`, title+meta+`aria-current`+fokus `h1`, history back/forward, wordmark, footer links + Back to top, skip link (Tab pertama, outline), `role=dialog`/`aria-modal`, fokus trap overlay + drawer.
+- **LULUS** Showcase desktop 1440 & mobile 375: 22 bab aktif berurutan (`intro`, 5 model × 4 bab, `finale`), 4 intertitle, HUD 5 nama model + readout, rail track 01–05, tema berubah (7 nilai `--field`), tanpa overflow; coda 4 beat + readout + CTA (`/studio`, `/atelier`, `#top`) + link CTA berfungsi; 0 error aplikasi.
+- **LULUS** Atelier 1440 & 375: 14 beat (`hero`, `01`–`06`, `e0`–`e6`), HUD 6 tahap berurutan, readout regulasi (RATE/AMPLITUDE/BEAT ERROR), ghost year 2026/2031/2040/2055/2076, `is-fifty` + tema epilog, 1 bab aktif tiap saat, tanpa overflow. Reduced-motion: dokumen statis 14 bab terlihat, stage `static`, tanpa overflow.
+- **LULUS** Studio (1440 & 375): 5 tab model + harga beda ($2,850–$5,800), opsi varian mengubah `aria-pressed` + harga + `data-reserve-price` + localStorage, varian independen per model & bertahan saat pindah tab/reload, Reset hanya merusak varian model aktif, Reserve → tray + drawer, reservasi varian sama menambah qty (tanpa duplikat), qty clamp 1..3, Copy summary → teks `1 × Depth — COBALT · ABYSS · STEEL BRACELET — $3,650` + `Subtotal: $3,650` + status "Copied.", Request reservation → `mailto:reserve@meridian.example` draft berisi item + subtotal (tidak meninggalkan situs), Clear tray → kosong + `localStorage` `[]` + empty state, link "Open the studio →" dari drawer kosong rute ke `/studio` + drawer tertutup, Esc/scrim/Continue/tombol Close menutup, fokus trap + fokus kembali ke Reserve, swipe handle mobile menutup drawer, localStorage korup → fallback default tanpa error, fallback `no-gl` (pesan + blueprint + tab/opsi/Reserve tetap jalan), hotspot (GL): 44×44, buka/tutup card via klik yang sama, pindah hotspot ganti isi, Escape & keyboard Enter, pindah tab reset card.
+- **LULUS** JS-off: dokumen teks terbaca (9000 char), `h1` ada, tanpa request eksternal.
+- **Catatan:** rotasi drag/kanvas GL dan screenshot WebGL tidak bisa diverifikasi reliabel di Termux lokal (context `gl-lost` sering muncul saat pointer bergerak/screenshot); verifikasi drag dilakukan lewat gate CI butir 4 di atas. Hotspot DOM sudah terbukti berfungsi lokal.
+
+---
+
+## §25c Audit ultra-teliti (2026-12-26) — 1 bug P1 baru (Studio varian basi) + 1 gap P1 (fly-through) + 2 P2 (accent & model terpilih) + P3
+
+**Status kode diaudit:** `main == origin/main == 139afbb` (belum ada fix §25/§25b). Semua temuan §25, §25b, §25c dikerjakan sekaligus dalam satu batch.
+
+**Yang sudah diverifikasi LULUS di audit ini (jangan diubah):**
+- **Copy 100% cocok spec:** seluruh string backtick V2.4/V2.7–V2.9/V2.17/V2.18/V2.19 ada persis di `index.html`/`src/config/*` (kecuali string dinamis yang memang dihitung: `LUNAR CYCLE …` dan formula prose Coda). Hotspot 5 model, intertitle, cue `FIFTY YEARS LATER ↓`, `50 YEARS · 3 SERVICES · 0 BATTERIES · STILL TICKING`, `Back to the collection →`, meta title/desc semua cocok.
+- **Layout Showcase:** blok `data-layout` di `index.html` cocok dengan tabel V2.4 dan array `LAYOUTS` (intro/finale `center`, pola 5 model identik).
+- **Readout Atelier:** logika `atelier.js` cocok spec — di p≈0.635 → `RATE +09` / `AMPLITUDE 240°` / `BEAT ERROR 0.6`; p≈0.765 → `+00` / `284°` / `0.0 ms`; cabang reduced & ghost year/epilogue benar.
+- **P2-B dibatalkan (bukan bug):** `gl/worlds/wrist.js` memakai `const v = reduced ? 1 : c` + `applyCamera(reduced ? POSES[3] : cameraFor(v))`, jadi reduced-motion memang selalu menampilkan pose settle.
+- **A11y Studio (DOM):** tidak ada id duplikat, semua button punya nama, tidak ada link tanpa teks/href, 1 `h1`; CTA Coda tidak bisa difokus saat tersembunyi di atas; skip link → fokus `#page-title`; reduced-motion `/` & `/atelier` konsisten (14 bab tampil statis).
+- **Catatan lingkungan:** Chromium Termux `no-gl`, jadi verifikasi material/fly-through WAJIB lewat gate CI (GL) di bawah.
+
+### P1-D — Tab Studio ganti model tanpa `applyVariant` → jam 3D memakai material varian model sebelumnya
+
+**Bukti/kode:** `src/ui/studio.js` handler klik tab (~baris 91–99) hanya `current = b.dataset.model; getWorld()?.select?.(current); renderPanel();` — tidak memanggil `applyVariant`. `enter()` juga hanya `select`. `applyVariant` hanya dipanggil saat `tick()` pertama kali bind world (baris ~178) dan saat `subscribe('variant')` (baris ~210). Di `src/gl/worlds/studio.js`, `mats.steelBrushed`, `mats.enamel`, `mats.rehautMat`, `mats.dialPrint`, `mats.bridge`, `ud.bezelMat`, dan material strap adalah **pool bersama**; `select(id)` hanya mengatur visibility + dissolve. Akibatnya: atur Origin → Case Warm Gold + Dial Midnight, lalu klik tab Depth → Depth tampil dengan case emas/dial midnight padahal panel menunjukkan default Depth. `mats.enamel`/`mats.bridge` juga tidak di-reset untuk model yang tidak punya grup `dial` (Veil tidak punya grup dial) / `bridges`.
+
+**Fix:**
+1. Di `src/ui/studio.js` buat helper `syncWorld()`: `const w = getWorld(); w?.select?.(current); w?.applyVariant?.(current, variantOf(current));` Panggil di: handler klik tab (setelah `renderPanel()`), `enter()`, `select(id)`, dan `tick()` saat world baru bind.
+2. Di `gl/worlds/studio.js` `applyVariant(id, v)`: reset eksplisit nilai default pool untuk grup yang tidak dimiliki model (enamel/rehaut/dialPrint → default seperti `materials.js`/`watch.js`; bridge → default; strap → `mats.leather` + `ud.strapHex` default), supaya `A(modified) → B(default) → A` tidak membawa sisa warna.
+3. Verifikasi: (a) non-GL DOM: `aria-pressed`, harga, panel, localStorage tetap benar; (b) GL lewat gate CI butir 6 (reduced-motion agar deterministik).
+
+### P1-E — Fly-through `/`↔`/studio` belum ada (gap V2.16 matriks + DoD V2.13)
+
+**Bukti/kode:** `gl/router.js` `modeFor('showcase','studio') === 'fly'`, `play('fly')` memanggil `active.fly(state.p)`, swap pada `p ≥ 0.32`, durasi 0.7s. Tapi `src/gl/worlds/showcase.js` `fly() {}` kosong; `src/gl/worlds/studio.js` `fly(t) { settle = t; }` hanya mengubah jarak kamera 5%; `atelier.js`/`wrist.js` kosong. Tidak ada gerakan kamera menuju jam terpilih, tidak ada jaminan jam yang sama/varian sama saat swap → transisi praktis hanya fade DOM.
+
+**Fix minimal yang kredibel (tanpa library baru, tanpa rewrite arsitektur):**
+1. **Shared selection** (lihat P2-C): modul kecil `src/core/session.js` (atau di `ui/store.js`, in-memory): `getSelected()` / `setSelected(id)` default `'origin'`. Showcase menulis selected saat model aktif berubah (`modelAt` di `onUpdate`); tab Studio & `enter()` menulis/membaca selected.
+2. **Envelope bersama** di `gl/router.js` atau util: untuk `p` mentah 0→1 dengan swap di 0.32, `k = smoothstep(0,1, p < 0.32 ? p/0.32 : (1 - (p-0.32)/0.68))` → `k`: 0→1 (fly-in, world lama) lalu 1→0 (settle, world baru). `onComplete` sudah memanggil `fly(0)`.
+3. **`gl/worlds/showcase.js` `fly(t)`:** saat `k>0`, override pose kamera scroll-driven dengan pose "terbang menuju jam model terpilih": ambil framing model terpilih saat ini (posisi/layout chapter/model yang sedang aktif), dekatkan kamera/subjek dengan faktor jarak `1 − 0.34·k` (tetap ≥ 1.2 dari bounding), rotasi yaw ringan menuju pose 3/4 studio; `fly(0)` langsung memulihkan state normal. Pastikan `update()` memakai override saat `flyK>0`.
+4. **`gl/worlds/studio.js` `fly(t)`:** ganti `settle=t` dengan faktor jarak yang sama `1 − 0.34·k` (clamp jarak ≥ 3.6 atau ≥ 1.2 bounding) + yaw mulai dari pose 3/4 (`~0.5 rad`) lalu settle ke idle saat `k→0`. Karena swap terjadi di puncak `k=1` dan studio sudah menerapkan model + varian terpilih (P1-D/P2-C), jam yang tampak saat swap adalah model & varian yang sama dengan framing dekat yang serupa → terasa sebagai satu fly-through kamera + jam yang sama.
+5. Prefetch world `studio` saat idle di `/` (opsional, agar swap tidak tertunda dynamic import) — atau andalkan `gl.prefetch('studio')` setelah GL boot di showcase.
+6. Reduced-motion: tetap cut/fade (tanpa fly) — jangan ubah cabang `if (scroll.reduced)`.
+
+**Acceptance:** klik header `Studio` dari `/` (di model apa pun) → selama ~700ms kamera zoom/fly ke jam model tsb lalu masuk Studio dengan model & varian sama; arah balik juga; tidak ada error konsol; reduced-motion selesai cepat tanpa fly.
+
+### P2-C — Alur "model terpilih" `/`↔`/studio` + reset scroll belum diimplementasikan (V2.16)
+
+**Bukti/kode:** `src/router.js` `swapTo` selalu `scroll.scrollTo(0, { immediate: true })`; tidak ada state model terpilih; `src/story/showcase.js` tidak menyimpan model aktif; `src/ui/studio.js` `current` lokal `'origin'` tidak tersinkron; `initIndexOverlay` tidak punya `onJumpModel` (P1-B). Spec V2.16: `/`→`/studio` membawa model terpilih (default 01 Origin bila belum ada); `/studio`→`/` scroll di-reset ke model terpilih di showcase (`S+0.002`, tapi pakai target P2-A `start + 0.02` agar langsung masuk bab 1); `/` menyimpan model terakhir; Back/Forward memakai alur yang sama.
+
+**Fix:**
+1. Implement `session.js` (`getSelected/setSelected`) sesuai P1-E butir 1; validasi id dengan `STUDIO` (`byId`).
+2. Showcase: di `onUpdate`/`onProgress`, saat `modelAt(p)` berubah → `setSelected(MODELS[i].id)` (hanya saat route showcase aktif; jangan menimpa saat coda/finale; `modelAt` sudah mengembalikan model terdekat — pakai index). Bila belum pernah ada model terpilih → default `origin`.
+3. Studio: `enter()` set `current = getSelected()` (bukan `current = current || 'origin'` yang mengabaikan pilihan baru dari Showcase), lalu `renderPanel()` + `syncWorld()`; klik tab → `setSelected(id)`; `select(id)` juga `setSelected(id)`.
+4. `/studio`→`/`: di handler `meridian:route` untuk showcase, setelah `story.enable()` (timer 60ms yang sama) langsung lompat ke model terpilih: `story.scrollToModel(indexOf(getSelected()))` atau `scroll.scrollTo(MODELS[i].start + 0.02, { immediate: true })` lalu `story.setProgress(story.progress)` dan sync world/coda; pastikan tidak ada animasi Lenis yang mendarat di posisi lama dan `html` tidak punya `is-coda`. Untuk `popstate` ke `/` juga berlaku (karena lewat `navigate` → event route).
+5. Jangan hapus perilaku ScrollTrigger refresh; pastikan setelah lompatan `.chapter.is-active[data-chapter^="<model>-"]` ada dan rail/HUD aktif. Untuk kembali ke `/` dari rute lain (atelier/studio) tanpa model pernah dipilih → `origin`.
+
+### P2-D — `--accent` Studio tidak mengikuti model terpilih (V2.2 tabel tema + V2.17)
+
+**Bukti:** `core/theme.js` `ROUTE_THEME.studio = 'studio'` → accent tetap `#A87C3B`; `applyTheme` hanya dipanggil di `swapTo`/`start`. Probe lokal 1440×900: klik 5 tab → `getComputedStyle(html).getPropertyValue('--accent')` selalu `rgb(168 124 59)` dan warna `.hero--studio .kicker` selalu sama.
+
+**Fix + batasan kontras (WAJIB):**
+1. Petakan accent Studio per model sesuai tabel tema V2.2: origin `#A87C3B`, depth `#58A6FF`, orbit `#D9B36C`, split `#FF4A1C`, veil `#2F6B66`. Saat `studio.enter()` / ganti tab / `select`, set `--accent` ke accent model tsb (field `#F1EFE9`, fg `#0D0E0C`, line/dim tetap tema studio). Saat meninggalkan Studio, `router.swapTo` sudah memanggil `applyTheme(ROUTE_THEME[to])`; jangan biarkan `leave()` menimpa tema rute tujuan.
+2. **Kontras teks:** `--accent-text` bawaan `color-mix(in srgb, var(--accent) 70%, var(--fg))` di atas paper GAGAL 4.5:1 untuk depth (3.98:1) dan orbit (3.19:1). Di rute Studio set `--accent-text: color-mix(in srgb, var(--accent) 50%, #0D0E0C)` → hasil hitung: origin 7.90, depth 6.21, orbit 5.27, split 7.66, veil 10.37 (semua ≥4.5). Terapkan lewat CSS `html[data-route='studio']` atau variabel per model.
+3. **Hover `.btn-primary`:** background `var(--accent)` + teks `var(--ink)`; untuk veil `#2F6B66` vs ink hanya 3.15:1. Tambah variabel `--accent-on` per model (`#F1EFE9` untuk veil, `#0D0E0C` untuk lainnya) dan pakai sebagai `color` saat hover/focus primary button di Studio; pastikan semua state teks yang terlihat ≥4.5:1. Accent non-teks (border, dot indikator) boleh tetap accent model; pertahankan ring `fg` agar dot tetap terbaca.
+
+### P3 — Robustness (kerjakan bila memungkinkan, tidak blocking)
+1. `src/ui/store.js`: sanitasi `tray` dari localStorage saat read — hanya simpan item array yang `modelId` valid di `STUDIO`, `variant` object dengan opsi valid, `qty` 1–3, `price` finite; buang yang rusak (sekarang item sampah di `meridian.tray.v1` bisa crash `drawer.render` di `byId(...).name`/`it.variant`).
+2. `ui/indexOverlay.js` + `main.js`: klik `.index-tray` membuka drawer tetapi overlay indeks tetap terbuka (`html.index-open` tersisa; Esc menutup drawer lalu fokus kembali ke tombol di dalam overlay). Tutup overlay dulu saat Tray dibuka dari overlay; pastikan Esc hanya menutup modal teratas.
+3. `gl/router.js` `setWorld`: tambah token request (`const my = ++worldTok; … if (my !== worldTok) return;`) agar dynamic import lambat dari navigasi lama tidak menimpa world lebih baru. `drawer.js` `fallbackCopy`: jangan append `<pre>`/tombol `Select` berulang saat copy gagal berkali-kali.
+4. `src/story/atelier.js` + pembersihan rute: `html.is-fifty` tertinggal setelah keluar `/atelier` dari dasar halaman (probe: `/studio` → `js no-gl is-fifty lenis`). Hapus class scope-rute (`is-fifty`, `is-coda`, dan reset `is-ended` bila perlu) saat disable/route change; `is-coda` sudah tercakup P1-A.
+5. Gate Studio GL: pastikan `.studio-card` saat terbuka tidak terpotong tepi kanan/bawah viewport (margin ≥8px) di 375 & 1440.
+
+### Regression gate CI tambahan — §25c (wajib ditambahkan ke `tools/audit/run.mjs` / `analyze.py`)
+6. **Studio varian (deterministik, konteks `prefers-reduced-motion: reduce` agar tanpa auto-rotate/dissolve):** load `/studio`, klik tab Depth, tunggu 400ms, screenshot clip `[data-studio-drag]` → baseline. Klik Origin, pilih opsi `case=gold` + `dial=midnight`, klik Depth, tunggu 400ms, screenshot clip → **harus sama** dengan baseline (mean abs diff ≤ 2/255; membuktikan tidak ada material basi). Klik Origin lagi → screenshot harus sama dengan screenshot Origin Warm Gold/Midnight yang diambil sebelumnya (varian bertahan). Ulangi juga non-reduced minimal: ganti tab → canvas clip berubah setelah dissolve 520ms dan `.studio-tab[aria-current="true"]` + panel + harga benar.
+7. **Model terpilih round-trip:** di `/` scroll ke bab 1 model 03 Orbit (rail/Index), klik nav header Studio → `.studio-tab[aria-pressed="true"][data-model="orbit"]`, panel memuat `03 — ORBIT`, harga $3,600; klik nav Showcase → `.chapter.is-active[data-chapter^="orbit-"]` ada, `scrollY` dekat target, `html` tanpa `is-coda`, rail/HUD `opacity>0`. Lalu di Studio pilih tab 04 Split → Showcase → `.chapter.is-active[data-chapter^="split-"]`. Tanpa pilihan sebelumnya (fresh load) → Studio default Origin dan kembali ke `/` → `origin-1`.
+8. **Accent Studio:** untuk tiap tab, `getComputedStyle(html).getPropertyValue('--accent')` = accent model; kontras warna `.hero--studio .kicker` terhadap `--field` ≥ 4.5:1; cek juga state hover `.btn-primary` (bisa via `page.hover` + computed color/background) ≥ 4.5:1; kembali ke `/` → `--accent` mengikuti tema model showcase.
+9. **Fly-through:** dari `/` di bab model terpilih, klik nav Studio; screenshot clip kanvas di tengah area jam pada t≈0 dan t≈120–150ms setelah klik → gambar harus berbeda signifikan (kamera bergerak, bukan fade diam), selesai di `/studio` tanpa console error; arah balik `/studio`→`/` juga berbeda. Reduced-motion: tanpa fly, transisi selesai <400ms, fokus di `h1` rute tujuan.
+10. Pertahankan gate §25b butir 1–5 dan semua gate audit lama; seluruh 7 viewport harus tetap hijau. Tambahkan cek `.studio-card` dalam viewport pada gate Studio GL.
+
+**Langkah terakhir (wajib):** setelah semua fix §25 + §25b + §25c, `npm run build` + `node test/smoke.mjs`, push, tunggu workflow `audit` hijau, catat nomor run + ringkasan bukti di `PROGRESS.md`, lalu laporkan ke user. Untuk preview manual: `npx vite preview --port 4173 --host 127.0.0.1` (background) dan `cloudflared tunnel --url http://localhost:4173` bila perlu URL publik.
+
+---
+
+## §26 Audit ulang setelah fix §25/§25b/§25c (HEAD `5dd1578`, CI run `51956724709`) — **BELUM LULUS**: 1 regresi visual P1 (`.coda-hud` tampil di luar Coda)
+
+**Hasil yang LULUS (pertahankan):**
+- CI `audit` run `51956724709` hijau 7 viewport; artifact `audit-v4` diunduh & diperiksa ulang Director: `report.json` 339 titik, `violations []`, `overlapMax 0.0`, `minContrast 13.72`, 0 console error, 0 external, 0 overflow, 3 WOFF; 17 gate (§25b 1–5 + §25c 6–9 + P3 overlay/tray) semua lolos di p375 & d1440.
+- Verifikasi independen lokal (preview build baru, Chromium): rail klik mouse + keyboard → `depth-1` / `orbit-1`; Index jump 375 → `veil-1`, overlay tertutup; `/`→`/studio` membawa model `orbit` + accent `rgb(217 179 108)`; 5 accent per tab benar (veil `--accent-on` = `#F1EFE9`); `/studio`→`/` mendarat `split-1`, rail/HUD opacity 1, tanpa `is-coda`; `is-fifty` bersih setelah keluar `/atelier`; coda bottom→top membersihkan `is-coda`/CTA; `html.is-coda` tidak nyangkut di reduced-motion; overlay→tray menutup overlay, Esc menutup tray & fokus kembali ke `index-btn`; 0 overflow horizontal; build 779 ms + smoke ok.
+- Kode §25/§25b/§25c (P1-A/B/C/D/E, P2-A/C/D, P3, gate CI) sudah sesuai arah; tidak perlu dibongkar ulang.
+
+### P1-F — `.coda-hud` (label `ON THE WRIST — 01 ORIGIN` / readout) tampil di Showcase non-Coda; menimpa H1 intro di mobile
+
+**Bukti:**
+- Artifact CI baru `p375-intro-full.jpg`: label `ON THE WRIST — 01 ORIGIN` mengambang menimpa judul intro `Time, without the noise.` (terlihat terpotong); `d1440-intro-full.jpg` & `d1440-finale-full.jpg` juga menampilkan label di bawah header padahal belum Coda (v7 tidak begini).
+- Probe lokal 375×812, `/` fresh load:
+  - normal: `.coda-hud` class `coda-hud` (tanpa `is-hidden`), `opacity:1`, `position:fixed`, rect top 74–127; overlap vertikal dengan H1 intro (106–164) = **20.86 px**; `.coda-label` opacity 1, `.coda-readout` opacity 0.
+  - reduced-motion: `.coda-hud is-on`, label **dan** readout `opacity:1` di top, overlap H1 20.86 px.
+  - Setelah scroll ke Coda lalu balik ke top, class baru menjadi `coda-hud is-hidden` (opacity 0) — jadi bug hanya terjadi saat initial render sebelum Coda pernah aktif.
+- Penyebab: markup `.coda-hud` tidak punya class `is-hidden`; di `src/story/coda.js` `setActive(on)` punya guard `if (act === next) return;` **sebelum** toggle class. Nilai awal `act = false`; saat `enable()` memanggil `setActive(!!trigger.isActive)` = `false`, guard langsung return sehingga `hud.classList.toggle('is-hidden', true)` tidak pernah jalan. Bug lama v7 menutupinya secara kebetulan karena toggle `undefined` menambahkan `is-hidden`. Mode reduced juga menambah `hud.classList.add('is-on')` di `enable()`, sehingga readout ikut terlihat di top.
+
+**Fix (wajib):**
+1. Di `src/story/coda.js` `setActive(on)`: normalisasi lalu **selalu** toggle class sebelum guard callback:
+```js
+function setActive(on) {
+  const next = !!on;
+  html.classList.toggle('is-coda', next);
+  hud.classList.toggle('is-hidden', !next);
+  if (act === next) return;
+  act = next;
+  onActive?.(next);
+}
+```
+2. Sebagai pertahanan ganda, tambahkan class awal `is-hidden` di markup `<div class="coda-hud is-hidden" aria-hidden="true">` (`index.html`). Pastikan saat Coda aktif (`isActive` / c≥0.92) `setActive(true)` menghapus `is-hidden`, dan `disable()` mengembalikannya.
+3. Cek mode reduced: di top `/` `.coda-hud` harus `is-hidden` (opacity 0) meskipun `is-on` ada; saat `.coda` masuk viewport trigger `top bottom → bottom top` mengaktifkan dan menampilkan hud/readout; keluar dari Coda/route lain kembali hidden. `.coda-cta` reduced sudah benar (static, di dalam section, rect top ~29232 di 375).
+4. Cek juga `html.is-coda` tetap bersih di top/finale/route lain (tidak ada regresi P1-A).
+
+**Regression gate CI wajib (tambahkan ke `tools/audit/run.mjs` + `analyze.py`; jalankan di p375 & d1440, normal + reduced):**
+- Gate 10 `coda-hud`:
+  - fresh `/` di top: `.coda-hud` computed `opacity < 0.05` (atau `visibility:hidden`) dan tidak overlap dengan `.chapter--intro h1`/`.ch-text`; `.coda-label` tidak terlihat.
+  - scroll ke finale (p≈0.93 dari story / bab finale aktif): `.coda-hud` masih hidden.
+  - scroll ke Coda c≥0.65: `.coda-hud` opacity > 0.5, `.coda-readout` opacity > 0.5 (normal); di bottom: `.coda-cta.is-on`.
+  - balik ke top: `.coda-hud` hidden lagi.
+  - reduced top: `.coda-hud` hidden (`opacity < 0.05`) & `.coda-cta` rect di luar viewport; setelah scroll ke Coda: `.coda-hud` terlihat.
+  - route `/studio` dan `/atelier`: `.coda-hud` tidak terlihat (view display none / opacity 0).
+- Screenshot full-UI `*-intro-full.jpg`, `*-finale-full.jpg` (minimal p375 & d1440) harus bersih tanpa label `ON THE WRIST`; periksa visual sebelum lapor selesai.
+
+**Langkah terakhir:** fix P1-F, `npm run build` + `node test/smoke.mjs`, push, tunggu workflow `audit` hijau (7 vp), update `PROGRESS.md` dengan nomor run + bukti gate 10, lalu lapor.
+
+---
+
+## §27 Verdict Final Audit Ulang §26 (HEAD `faa34eb`, CI run `51964272767`) — **LULUS**
+
+- **Fix terverifikasi:** `src/story/coda.js` `setActive()` men-toggle `is-coda`/`is-hidden` sebelum guard callback; `index.html` `<div class="coda-hud is-hidden">`. Tidak ada perubahan lain di luar §26 (4 file: coda.js, index.html, run.mjs, analyze.py).
+- **CI:** run `51964272767` **success**, 7 viewport hijau; artifact `audit-v4` diunduh & diperiksa ulang Director: `report.json` 341 titik, `violations []`, `overlapMax 0.0`, `minContrast 13.64` (≥4.5), 0 console error, 0 external, 0 overflow; 19 gate (g1–g10 + P3 overlay/tray) semua lolos di p375 & d1440.
+- **Gate 10 `coda-hud` (p375/d1440):** top hidden opacity 0/labelVisible false/visibleOverlap 0/codaClass false; finale hidden; coda c≈0.68 visible, readout opacity 1, `is-coda` true; bottom visible + CTA on; back top hidden; reduced top hidden (CTA di luar viewport), reduced coda visible; `/studio` & `/atelier` hidden.
+- **Verifikasi independen lokal (build + smoke 714 ms / `meshes: 111 triangles: 31816` ok; Chromium 375×812):** top normal `coda-hud is-hidden` opacity 0; coda70 `is-on` opacity 1 readout 1 `is-coda`; bottom CTA on; backtop hidden; reduced top opacity 0 (parent hidden), coda visible, backtop hidden; tidak ada label `ON THE WRIST` menimpa H1.
+- **Cek visual artifact baru:** `p375-intro-full.jpg`, `p375-finale-full.jpg`, `d1440-intro-full.jpg`, `d1440-finale-full.jpg` bersih tanpa `.coda-hud`; intro heading utuh; `d1440-studio-full`/`coda-cta`/`at-e5` tetap sesuai.
+- **Sisa opsional non-blocking (dari §24, dokumentasi saja):** selaraskan nama "MERIDIAN 01" di `package.json`/README/`LICENSE-TEMPLATE.md`, sebut `npm run audit` di README Checks, koreksi kalimat poster JS-off. Tidak memengaruhi produk/UX.
+- **Status akhir:** seluruh temuan §25, §25b, §25c, §26 selesai & terverifikasi. MERIDIAN V2 **LULUS**, layak jual. Working tree hanya `HERMES_TASK.md` (milik Director).
+
+---
+
+## §28 Fase A — "Maison Archive": Art Direction, Identitas, Wrist Shot, Atelier & Motion Overhaul
+
+Load skill: `awwwards-master-director`, `ui-ux-pro-max`, `frontend-design`, `threejs-fundamentals`, `threejs-geometry`, `threejs-materials`, `threejs-lighting`, `threejs-animation`, `threejs-textures`, `threejs-performance`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `web-design-guidelines`.
+
+### 0. Stack & Batasan Keras
+- Stack terdeteksi: **Vite + HTML statis + Vanilla JS + Three.js + GSAP ScrollTrigger + Lenis**; font self-hosted; tanpa backend/payment/analytics/audio; tanpa aset eksternal saat runtime (0 request ke domain luar).
+- **Tujuan §28:** naikkan MERIDIAN dari "modernist gallery tech-brutalist" menjadi **rumah jam tangan editorial-luxury kelas Awwwards**: tipografi serif display, identitas wordmark/monogram, palet archival brass, hero asimetris, wrist shot sinematik yang meyakinkan, atelier yang terbaca sebagai proses pembuatan jam, dan motion yang terkurasi.
+- **Jangan ubah:** rute (`/`, `/studio`, `/atelier`, lost), struktur 5 model × 4 bab + finale, Coda 4 beat + CTA, Atelier 6 bab + Fifty Years On, seluruh copy string (kecuali perubahan brand yang diizinkan di §28.1), logika tray/reserve/harga/varian/hotspot, perilaku zero-input Showcase/Atelier, `prefers-reduced-motion`, a11y, dan **semua gate audit lama g1–g10 + P3**. Gate lama hanya boleh diperluas, tidak boleh dilonggarkan/dihapus.
+- **Jangan sentuh** `HERMES_TASK.md`. Jangan menambah runtime dependency baru; font baru harus self-hosted di `public/fonts/` dengan lisensi OFL tersimpan.
+- Setelah selesai: `npm run build` + `node test/smoke.mjs` + `npm run audit` lokal bila memungkinkan, commit & push, pastikan workflow `audit` hijau, lapor nomor run + artifact + URL preview publik.
+
+### 1. Arah Seni "Maison Archive"
+Konsep: **vitrin galeri terang + arsip maison jam tangan**. Kertas tulang hangat, tinta hampir hitam, kuningan terbakar (brass) sebagai aksen tunggal, serif Didone untuk headline, grotesk untuk UI, mono untuk data teknis. Jam tetap menjadi patung utama; tipografi terasa seperti katalog lelang/maison, bukan landing page SaaS.
+
+#### 1.1 Palet (wajib, verifikasi kontras ≥4.5:1)
+Perbarui `src/core/theme.js` (`RAW`), `src/styles/base.css` (`--paper`, `--ink`, `--accent`), `index.html` `theme-color`, dan semua warna 3D hardcoded `#FF4A1C`/`0xff4a1c` (termasuk `TURN_FX` di `src/gl/worlds/showcase.js`) agar ikut palet baru.
+
+| Tema | field | fg | accent | Catatan |
+| --- | --- | --- | --- | --- |
+| origin / studio / finale / lost | `#EFEAE0` | `#12110E` | `#A67C3B` | brass terbakar; `accentOn` = ink (5.01:1) |
+| depth | `#061A33` | `#EAF0F8` | `#58A6FF` | glacier blue; `accentOn` = ink (7.47:1) |
+| orbit | `#0A0D1C` | `#ECEAE2` | `#D2AE6B` | moon gold; `accentOn` = ink (9.00:1) |
+| split | `#ECE7DC` | `#12110E` | `#B23A22` | oxblood balap, **bukan** oranye neon; `accentOn` = paper (4.97:1) |
+| veil | `#F1F0EB` | `#10110F` | `#2F6B66` | teal tua; `accentOn` = paper (5.13:1) |
+| atelier / fifty | `#E9E2D2` | `#15130F` | `#7E5A22` | brass tua; `accentOn` = paper (5.19:1) |
+
+- `--accent-text` tetap `color-mix(in srgb, var(--accent) 50%, var(--fg))`; semua kombinasi `fg/field` dan `accent-text/field` di tabel di atas ≥7:1.
+- Ganti juga `--paper`/`--ink` root ke `#EFEAE0`/`#12110E`. Hapus sisa oranye neon dari CSS/JS/3D. `--accent-on` harus mengikuti `accentOn()` yang ada (cek ulang jika ada perubahan luminance).
+
+#### 1.2 Tipografi
+- Tambah **Bodoni Moda** (OFL, variable weight) self-hosted: ambil file WOFF2 Latin variable (mis. via `npm pack @fontsource-variable/bodoni-moda` di folder temp, ambil `files/*latin*wght-normal.woff2`; opsional italic untuk nomor bab) → simpan sebagai `public/fonts/BodoniModa-Variable.woff2` (+ `BodoniModa-Italic-Variable.woff2` bila ada) dan `public/fonts/OFL-BodoniModa.txt`. Jangan memuat dari Google Fonts/CDN saat runtime.
+- `src/styles/fonts.css`: `@font-face` Bodoni Moda (`font-weight: 400 900`, `font-display: swap`, `unicode-range` Latin sama seperti Archivo). `index.html`: preload WOFF2 roman.
+- Token:
+  - `--font-display: 'Bodoni Moda', 'Times New Roman', Georgia, serif;`
+  - `--font-body: 'Archivo', 'Helvetica Neue', Arial, sans-serif;`
+  - `--font-mono: 'IBM Plex Mono', ui-monospace, monospace;`
+- Peran: **Bodoni Moda** untuk H1/H2/`.ch-h`/`.page-title`/`.foot-mark`/nama model Studio/angka besar dekoratif; **Archivo** untuk body, nav, tombol, kontrol, paragraf; **IBM Plex Mono** hanya untuk readout, label teknis, kicker, nomor/index.
+- Gaya display: **sentence case** (hapus `text-transform: uppercase` pada `.display`/`.ch-h`/`.page-title`), `font-weight: 500–600`, `line-height: 0.95`, `letter-spacing: -0.02em`, `font-optical-sizing: auto`, ukuran `--h1-size: clamp(3.4rem, 10.5vw, 10.5rem)`, `--h2-size: clamp(2.2rem, 5.2vw, 5.2rem)` (mobile `.ch-h` `clamp(2rem, 8.6vw, 3.1rem)`). Hapus `font-variation-settings: 'wdth' 125` dari display serif; pertahankan Archivo body di `wdth 100`.
+- Kicker/label: mono 0.68–0.74rem, tracking 0.12em, warna `--accent-text`; jangan menambah eyebrow dekoratif baru. Body: Archivo 1rem–1.125rem, line-height 1.55, max 44ch.
+
+#### 1.3 Identitas & Wordmark
+- Buat monogram **MERIDIAN**: SVG inline (lingkaran tipis ganda + garis meridian vertikal + huruf M serif) ukuran 28–30px; wordmark = monogram + `MERIDIAN` (Bodoni Moda, tracking 0.10–0.14em, ~1.35rem) + tag kecil `HORLOGERIE` (mono 0.55rem, tracking 0.18em). Ganti markup `.wordmark` di `index.html`; pertahankan `href="/" data-link` dan area klik ≥44px.
+- Ganti `public/favicon.svg` dengan monogram yang sama (lingkaran + M, memakai warna ink/brass) dan update `<link rel="icon">` tetap.
+- Konsistensi terlihat: hapus label `FIVE` di header dan `MERIDIAN 01` di poster SVG (`index.html` baris ~175) → `MERIDIAN`; pertahankan `MERIDIAN — FIVE PIECES · ONE HOUSE` dsb. di copy bab. Footer `.foot-mark` pakai Bodoni Moda huruf besar/kecil sesuai selera editorial; jangan ubah disclaimer fiksi.
+- Header: tinggi 72px desktop / 60px mobile; hairline bawah; saat `is-scrolled` beri backdrop `color-mix(in srgb, var(--field) 86%, transparent)` + `backdrop-filter: blur(12px)`; nav pakai Archivo 0.72rem tracking 0.08em, underline brass saat aktif/hover. Tray & Index button tetap 44px tap target dan label sama.
+
+### 2. Fase 1 — Design System & Shell
+File: `public/fonts/*`, `src/styles/fonts.css`, `base.css`, `index.html`, `src/core/theme.js`, `src/ui/header.js` (bila perlu), `public/favicon.svg`, `src/config/site.js` (hanya bila perlu).
+- Terapkan token palet + tipografi + wordmark + favicon + header/footer di atas.
+- Rapikan komponen global: `.kicker`, `.mono`, `.arrow-link`, `.tray-btn`, `.index-*`, focus ring (`outline: 2px solid var(--accent-text)` di field terang, offset 3px), selection, grain (tetap halus, jangan mengganggu teks), poster SVG (ikuti CSS vars / warna baru, label `MERIDIAN`).
+- Pastikan semua teks tetap kontras ≥4.5:1 di 6 tema; tombol dengan `--accent` memakai `--accent-on` untuk teks/ikon.
+
+### 3. Fase 2 — Showcase, Hero Editorial & Studio
+File: `src/styles/showcase.css`, `src/styles/base.css`, `src/styles/studio.css`, `index.html` (hanya struktur dekoratif/kelas, bukan copy), `src/gl/worlds/showcase.js`, `src/gl/keyframes.js`, `src/gl/models/*.js`, `src/gl/materials.js`, `src/gl/env.js`, `src/ui/studio.js` (hanya styling/hook bila perlu).
+
+#### 3.1 Hero / Intro (desktop + mobile)
+- **Desktop (≥900px):** ganti layout center menjadi **editorial split asimetris**: kolom kiri `x = var(--pad-x)` sampai ~44vw berisi kicker, H1 serif 3 baris ("Time, / without / the noise."), sub, cue, strip model; jam besar di kanan (pusat visual ~62–66% lebar, ~48% tinggi, tinggi subjek ~52–58% viewport) dengan ruang napas, tidak menabrak teks. Kamera `POSES.intro` di `showcase.js` disesuaikan (`nt`/`fill`) agar jam masuk zona kanan; jangan mengubah `LAYOUTS` bab lain kecuali penyesuaian fill kecil.
+- **Mobile (<900px):** susun vertikal: copy rata kiri (bukan center) di atas, jam besar di bawah (lebar subjek ~62–68% viewport, center ~62% tinggi layar), tidak terpotong, tidak overlap teks.
+- Detail editorial hero: garis vertikal brass tipis di kiri copy desktop; scroll cue dengan garis vertikal + titik brass berdenyut halus (hormati reduced-motion); nomor edisi kecil `N° 01 — 05` di sudut kanan bawah desktop (dekoratif `aria-hidden`, bukan copy bab). Jangan menambah teks marketing baru yang panjang.
+- Perbesar skala jam di bab Showcase desktop +8–12% (tune `fill`/`nt` per model) agar terasa hero-scale, tetap lolos overlap gate di 7 viewport. Pertahankan urutan layout kiri/kanan/bawah/corner/center.
+- Chapter typography: `.ch-h` Bodoni Moda; `.ch-num` besar dekoratif pakai Bodoni italic/low-opacity; kicker + hairline brass; body max 44ch. Jangan mengubah copy.
+
+#### 3.2 Material & Lighting Pass (5 model)
+- Refine `src/gl/env.js` + `materials.js`: env `bright` lebih warm gallery (key hangat, rim dingin halus), `deep` biru dalam, `night` indigo; tambah kontras mikro pada brushed/polished steel, applied indices, crystal AR sheen, enamel depth; pastikan 5 model tetap siluet berbeda dan tidak "plastik".
+- Partikel dissolve `TURN_FX`: ganti warna oranye `0xff4a1c` → oxblood/brass sesuai palet; efek lebih ember/liquid, bukan konfeti; jaga performa (jumlah partikel tidak naik signifikan).
+- Jangan mengubah logika scroll/keyframe sampai gate overlap/scroll gagal; kalau mengubah `POSES`/`LAYOUTS`, update `test/smoke.mjs` bila perlu.
+
+#### 3.3 Studio Restyle (fungsi tetap)
+- `Make it yours.` jadi H1 serif editorial (boleh 2 baris), jam lebih besar di kiri-tengah, panel kontrol kanan dengan hairline & spacing lega; nama model + harga pakai Bodoni Moda untuk nama, mono untuk harga; swatch/option tetap ≥44px; tombol Reserve pakai brass + `--accent-on`; perbaiki ruang kosong tengah yang sekarang berlebihan. Mobile tetap stack; semua gate g3/g4/g6/g7/g8/P3 harus tetap hijau.
+
+### 4. Fase 3 — Coda "On the Wrist" Rebuild (P0 visual)
+File: `src/gl/models/wrist.js`, `src/gl/worlds/wrist.js`, `src/styles/showcase.css` (bila perlu).
+Masalah sekarang: lengan tampak seperti tabung hitam dengan ujung blob krem blur; keepers/clasp tampak melayang; komposisi belum sinematik. Rebuild menjadi **tailored sleeve + shirt cuff + wrist**:
+- **Wrist/forearm:** profil lathe anatomis (taper dari pergelangan ~0.98 ke lengan ~1.25, panjang ~5.2 unit, ellipse ratio ~1.23/0.60), material `MeshPhysicalMaterial` warna warm-neutral `#B9896C`, roughness ~0.58, sheen 0.35 (`sheenColor #E8C3A6`), bump/noise halus procedural; ujung potong fade ke `--field` seperti shader sekarang. Tidak ada jari/tangan; crop di tengah lengan.
+- **Shirt cuff:** ring manset katun bone `#EFEAE0` di pergelangan (lebar ~0.75 unit, tebal ~0.10) dengan jahitan tepi (torus/box tipis) + bump tenun halus, sedikit overlap terbuka; posisikan di antara sleeve dan jam.
+- **Sleeve:** lengan jas wol charcoal `#1B1C1A` (roughness ~0.95, bump twill/rib halus), diameter sedikit lebih besar dari lengan, memanjang ke kanan/bawah dan fade ke field; bukan tabung hitam glossy.
+- **Strap, keeper, clasp:** strap kulit dengan stitching tepi; **keeper menempel pada strap** (posisi di kurva strap, bukan mesh lepas); buckle/tang di sisi bawah pergelangan, duduk rata di strap; tidak ada part yang melayang. Caseback menempel di atas pergelangan (tidak ada gap).
+- **Koreografi Coda (pertahankan ambang BND & logika HUD/CTA):**
+  - Beat 0 (`Precision, before it becomes one piece.`): jam exploded rapi di atas kertas, parts sejajar sumbu dengan jarak bersih, tanpa wrist.
+  - Beat 1 (`Then it becomes a watch.`): wrist + cuff + sleeve naik dari kanan-bawah, jam merakit di pergelangan.
+  - Beat 2 (`It closes the way a good door does.`): strap melilit, keeper meluncur, buckle menutup rata.
+  - Beat 3 (`Turn it to the light.`): pose final 3/4 macro: pergelangan diagonal keluar kanan, watch face besar (~36–42% tinggi viewport desktop) di kanan-tengah, copy kiri; sapuan cahaya hangat tipis melintasi crystal/indices (directional light sweep + glint halus, tanpa postprocessing berat). Mobile: jam+wrist di atas (~50% tinggi), copy di bawah.
+  - `reduced-motion`: langsung pose final statis (tanpa exploded/strap/light sweep), gate g9/g10 tetap hijau.
+- Ekspor/nama mesh yang jelas (`forearm`, `cuff`, `sleeve`, `keeper-0`, `keeper-1`, `buckle`, `clasp`) untuk assertion smoke. Jaga budget mesh/triangle.
+
+### 5. Fase 4 — Atelier Visuals & Epilogue
+File: `src/gl/worlds/atelier.js`, `src/gl/models/origin.js`, `src/gl/materials.js`, `src/gl/env.js`, `src/styles/atelier.css`.
+- **Bench environment:** permukaan meja kerja/drafting paper procedural (grid halus, arcs, grain), bayangan kontak lembut, vignette paper; pencahayaan hangat; jangan mengganggu keterbacaan copy (halo field tetap ada bila perlu).
+- **Bab 01 — It begins as a line:** sketsa wireframe case/crystal/dial tergambar progresif di kertas drafting, dengan arc kompas & hatch pensil halus; label proyeksi tetap.
+- **Bab 02 — Steel arrives as a billet (P0):** saat ini terlihat seperti piringan/rotor melayang. Ganti visual menjadi **billet baja silinder tebal ber-chamfer (stempel 316L) di bawah press ram, di atas die/case blank**; billet turun & tertekan menjadi case ring 42mm ber-bevel, ada contact shadow. **Sembunyikan movement/rotor/dial/hands/strap sampai bab 04**; yang terlihat hanya billet + press + die + case blank + meja. Screenshot `d1440-at-02-full.jpg` harus terbaca jelas sebagai penempaan case, bukan jam terbongkar.
+- **Bab 03 — enamel:** copper dial blank + kolam enamel basah glossy, tiga pulse firing (glow hangat/kiln ring) mengubah wet → bone, indices muncul; tanpa part melayang.
+- **Bab 04 — 214 parts:** movement dirakit berurutan (main plate → gear train → barrel → escapement → bridges → jewels/screws → rotor), tiap grup konvergen rapi; tidak ada clipping.
+- **Bab 05 — timing machine:** movement di fixture timing, ring kuningan konsentris/paper strip, escapement berdetak; readout DOM tetap.
+- **Bab 06 — hands & case close:** hands terpasang, caseback menutup, strap melilit; komposisi hero.
+- **Fifty Years On (P0):** perbaiki **keeper/buckle yang melayang** di kiri strap (terlihat di `d1440-at-e5-full.jpg`): keeper membungkus strap, buckle/tang duduk di strap, tidak ada kotak lepas. Tambah patina (leather gelap, steel warm, dial aged, scratch halus) + raking light hangat; pertahankan `is-fifty`, ghost year, readout, dan copy.
+- Semua bab tetap scrub-linked; mobile framing & overlap gate harus hijau.
+
+### 6. Fase 5 — Motion Choreography
+File: `src/styles/motion.css`, `src/ui/*` (bila perlu), `src/main.js`, `src/gl/worlds/*`, `src/story/*`.
+- **Hero load sequence** (sekali per load, non-blocking, total ≤1.6s, tidak menunda interaksi/gate): wordmark + rule header masuk, H1 line-mask reveal (split per baris; textContent & a11y tetap; `prefers-reduced-motion` → langsung tampil), sub/cue stagger 80–120ms, kamera jam settle halus dari sedikit lebih jauh ke pose hero. Tidak boleh ada overlay yang menghalangi klik atau membuat screenshot audit menangkap state setengah jadi.
+- **Chapter reveal:** hanya chapter aktif: hairline/kicker draw, H1 line-mask reveal (`translateY(110%)→0`, 520–600ms, stagger 70ms), body fade 100ms kemudian; keluar cepat. Selesai ≤650ms setelah chapter aktif; jangan biarkan heading `opacity:0`/`visibility:hidden` saat chapter aktif (gate overlap & screenshot).
+- **Micro-interaction:** underline nav sweep, monogram hover (garis meridian berputar/bergeser halus), link/button hover fill brass dengan teks `--accent-on`, tray drawer slide, fokus keyboard jelas.
+- **Route transition:** pertahankan fly-through `/`↔`/studio`; tambahkan editorial wipe halus (dua hairline brass atas-bawah atau fade field 360ms, `pointer-events:none`) untuk rute lain; **reduced-motion tetap instan** (<400ms, gate g9) dan router state tidak boleh menunggu animasi.
+- Jangan menambah library scroll/motion baru; gunakan GSAP/Lenis yang sudah ada. Jangan membuat custom cursor.
+
+### 7. Audit, Gate & Smoke
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Font gate:** `analyze.py` wajib memeriksa `Bodoni Moda` termuat (selain Archivo & IBM Plex Mono), tidak ada face error, dan `woff` menyertakan `BodoniModa-Variable.woff2`; preload di `index.html`.
+- **Gate 11 — Identity & Theme (`g11-identity`)** untuk p375 & d1440:
+  - `document.fonts.check('16px "Bodoni Moda"') === true`; computed `font-family` pada `h1`/`.ch-h` mengandung `Bodoni Moda`.
+  - Wordmark mengandung SVG monogram + teks `MERIDIAN`; tidak ada teks terlihat `MERIDIAN FIVE` / `MERIDIAN 01` di header/poster; favicon.svg memuat monogram (bukan file kosong).
+  - Semua tema di `THEMES`: kontras `fg` vs `field` ≥4.5:1, `accentOn(accent)` vs `accent` ≥4.5:1, `--accent-text` vs `field` ≥4.5:1; tidak ada `#FF4A1C`/`0xff4a1c` tersisa di CSS/JS terkirim (cek grep build atau source).
+- **Gate lama:** g1–g10 + P3 tetap lengkap dan hijau di 7 viewport; overlap ≤0.5%, minContrast ≥4.5, 0 error/external/overflow, 3 font family termuat.
+- **Smoke (`test/smoke.mjs`):** tambah uji `createWrist` (dengan material stub) — mesh bernama `forearm`, `cuff`, `sleeve`, `keeper`, `buckle`/`clasp` ada; bounding box keeper/buckle berada di dalam envelope strap/wrist (tidak melayang); tidak ada NaN; update budget mesh/triangle total (tetap wajar, mis. <260 mesh / <450k tris). Pastikan `portrait framing ok` tetap lolos setelah pose hero baru.
+- **Screenshot artefak:** pastikan CI menyimpan full-UI JPEG minimal untuk `intro`, `coda-3` (final), `coda-cta`, `at-02`, `at-03`, `at-05`, `at-e5`, `studio` pada p375 & d1440 (tambahkan `full` flag bila belum). Director akan mengaudit visual ini + artefak CI.
+
+### 8. Kriteria Selesai (Definition of Done)
+1. Build sukses, smoke sukses, workflow `audit` hijau 7 viewport dengan `violations []`; g1–g11 + P3 lolos.
+2. Tidak ada request eksternal; 0 console error; 0 horizontal overflow; tidak ada font error; build JS gzip wajar (target ≤180 kB, tidak lebih dari +20% dari 150 kB sekarang).
+3. Visual (dinilai Director dari artefak CI + preview): hero editorial split terasa seperti cover maison; headline serif Bodoni Moda konsisten; wordmark/monogram/favicon baru terpasang; Coda terbaca jelas sebagai lengan berjas + manset + jam (bukan tabung), tanpa part melayang; Atelier bab 02 terbaca sebagai billet ditekan menjadi case (bukan rotor/piringan), bab 03–06 bersih, epilogue tanpa keeper/buckle melayang; motion halus, tidak ada heading hilang/terpotong; mobile rapi.
+4. Semua fungsi lama tetap: zero-input Showcase/Atelier, Studio varian/harga/hotspot/tray, rail/Index, round-trip, reduced-motion, 404, a11y, copy string.
+5. Commit terpisah per fase (identitas, showcase/studio, coda, atelier, motion, audit) dan push; `HERMES_TASK.md` tidak diubah.
+
+### 9. Langkah Terakhir (Wajib)
+Setelah kode selesai dan build sukses:
+1. **Server lokal:** hentikan preview lama bila perlu, lalu jalankan `npx vite preview --host 127.0.0.1 --port 4173` di latar belakang; verifikasi `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+   ```bash
+   cd ~/meridian
+   npm run build && node test/smoke.mjs
+   (nohup npx vite preview --host 127.0.0.1 --port 4173 > /data/data/com.termux/files/usr/tmp/opencode/preview.log 2>&1 & echo $! > /data/data/com.termux/files/usr/tmp/opencode/preview.pid)
+   sleep 2 && curl -sI http://127.0.0.1:4173/ | head -1
+   ```
+2. **Tunnel publik:** jalankan cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` muncul di log, laporkan URL tersebut.
+   ```bash
+   (nohup cloudflared tunnel --url http://127.0.0.1:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 & echo $! > /data/data/com.termux/files/usr/tmp/opencode/cf.pid)
+   sleep 8; grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log | head -1
+   ```
+3. **Self-check Playwright MCP (Browserless Cloud):** buka URL `trycloudflare.com` dengan tool MCP `playwright`: `browser_navigate` → tunggu load → `browser_console_messages` (harus 0 error) → `browser_evaluate` (cek `scrollWidth <= innerWidth`, font Bodoni Moda loaded, `.coda-hud` hidden di top, wordmark ada) → ambil screenshot hero desktop/mobile → `browser_close` (wajib, hemat kuota).
+4. **Lapor ke Director:** URL preview publik + URL lokal, commit hash, nomor run CI `audit`, nama/id artifact, ringkasan hasil gate & screenshot baru, serta catatan deviasi bila ada. Update `PROGRESS.md`.
+
+---
+
+## §28b Fase A lanjutan — Callout Layer: Leader-Line, Occlusion-Aware, Exploded & Hotspot Focus
+
+> **Urutan eksekusi:** §28b adalah **batch lanjutan**. Kalau Hermes sedang mengerjakan §28, **selesaikan §28 dulu**, build+smoke+CI hijau, lapor, baru kerjakan §28b sebagai commit terpisah. Koordinat anchor 3D mengikuti geometri final §28 (wrist/cuff baru, atelier billet/press, movement, epilogue). Jangan menunda/mengulang §28.
+> Load skill: `awwwards-master-director`, `frontend-design`, `ui-ux-pro-max`, `threejs-interaction`, `threejs-labels`, `threejs-performance`, `threejs-animation`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `web-design-guidelines`.
+
+### 0. Tujuan & Batasan
+- Bangun **satu sistem callout 3D→2D** yang dipakai ulang di Atelier, Coda, Showcase, dan Studio: anchor menempel di part 3D, label HTML mengikuti proyeksi, **leader line SVG** bergaris elbow, **occlusion-aware** (sembunyi saat part tertutup geometri), **auto-flip + edge clamp**, dan **decluttering** (maks 1–2 label aktif).
+- **Tetap DOM overlay** — jangan pakai `CSS2DRenderer`/`CSS3DRenderer`/Troika/billboard 3D. Jangan tambah runtime dependency. Jangan ubah copy bab/rute/harga/fungsi/tray; copy callout baru berbahasa Inggris dan faktual sesuai copy/model yang ada. Jangan sentuh `HERMES_TASK.md`.
+- Semua gate lama g1–g11 + P3 tetap hijau; gate 10 (`coda-hud`) jangan sampai regresi; callout tidak boleh bocor di luar view/beat aktif (pelajaran P1-F).
+
+### 1. Modul `src/ui/callouts.js` (generik)
+Buat controller ringan dengan API kira-kira `createCallouts({ layer, linesSvg, items, project, occluders, active, maxVisible, safeRects })`:
+- **Anchor & proyeksi:** tiap item `{ id, text, anchor: Vector3 | () => Vector3, side: 'left'|'right'|'auto', priority, chapter/beat }`; tiap frame (atau ~30–60fps hanya saat view aktif) proyeksikan anchor world→screen (`Vector3.project(camera)`), update `transform: translate3d(x,y,0)` label + path SVG. Jangan membaca layout tiap frame (cache ukuran label, invalidasi saat resize/font load).
+- **Leader line SVG:** satu `<svg class="callout-lines" aria-hidden="true">` per view, `pointer-events:none`, `overflow:visible`; path elbow (anchor → segmen diagonal/horizontal → tepi label) atau kurva kuadrat; `stroke: var(--accent-text)`, 1px, `vector-effect:non-scaling-stroke`; titik anchor `<circle r="2.5">`; draw-on `stroke-dashoffset` 260–360ms saat callout aktif (reduced-motion: langsung penuh).
+- **Occlusion-aware:** raycast dari kamera ke anchor terhadap daftar mesh occluder view (bukan seluruh scene; exclude mesh part yang di-anchor). Sembunyikan label + garis bila tertutup, dengan hysteresis ~120–150ms agar tidak berkedip; raycast di-throttle (mis. tiap 2 frame atau 10Hz). Jangan raycast saat view tidak aktif.
+- **Auto-flip, clamp, declutter:** pilih sisi label dengan ruang bebas lebih besar (menjauhi kolom copy/HUD/rail/CTA); clamp ke safe area (`--pad-x`, tinggi header, tepi bawah); ukur tabrakan dengan `.ch-text`/HUD/rail/CTA aktif dan antar-label — bila bentrok, sembunyikan prioritas rendah atau geser vertikal; desktop maks 2–3 label, **mobile maks 1–2**.
+- **A11y & reduced:** label dekoratif di Atelier/Showcase/Coda memakai `aria-hidden="true"` (teks tetap ada di DOM); Studio hotspot tetap `<button>` interaktif. `prefers-reduced-motion`: tanpa animasi draw/stagger, posisi final statis. Jangan pernah meninggalkan label `opacity:0`/`visibility:hidden` untuk item yang seharusnya aktif, atau callout aktif di luar view/beat-nya.
+- **CSS:** `src/styles/callouts.css` (import di `base.css` atau `main.js`): label mono 0.62–0.68rem, letter-spacing 0.08em, warna `--fg-dim`/`--accent-text`, latar field tipis opsional (`color-mix(in srgb, var(--field) 72%, transparent)` + padding 2–4px agar terbaca di atas 3D), hairline kiri/kanan sesuai sisi; mobile 0.55–0.6rem. Pastikan kontras teks ≥4.5:1 di semua tema.
+
+### 2. Atelier — Leader-Line Callouts (prioritas 1)
+File: `index.html`, `src/gl/worlds/atelier.js`, `src/styles/atelier.css`, `src/ui/callouts.js`, `src/story/atelier.js` bila perlu.
+- Ganti mekanisme `.at-label` statis dengan sistem callout §28b. **Pertahankan 6 teks label yang sudah ada** dan petakan ke anchor part 3D final §28:
+  - `01` `Ø 42.0 MM · 12.5 THIN` → case/crystal bab 01–02.
+  - `02` `CHAMFER · 0.4 MM` → chamfer case / billet→case bab 02.
+  - `03` `ENAMEL · 800 °C ×3` → dial enamel bab 03.
+  - `04` `CAL. 214 · 3 HZ` → main plate/movement bab 04.
+  - `05` `AMPLITUDE 284°` → balance wheel / timing fixture bab 05.
+  - `06` `SADDLE STITCH · 0.6 MM` → strap bab 06 / epilogue.
+- Tiap label hanya muncul saat babnya aktif (scroll-linked), maks 1 label (boleh 2 di bab 04 bila tidak bentrok), dengan leader line dari part ke label, occlusion-aware, auto-flip/clamp; hilang bersih di bab lain, saat keluar `/atelier`, saat reduced static tetap terbaca di bab masing-masing (static document).
+- Jangan menaruh label di area copy/HUD/rail; ukur ulang saat resize/rotasi. Label tidak boleh menangkap pointer (non-interaktif).
+
+### 3. Coda — Exploded-View Callouts (prioritas 2)
+File: `src/gl/worlds/wrist.js`, `src/story/coda.js`, `index.html`, `src/styles/showcase.css`, `src/ui/callouts.js`.
+- Hanya di **beat 0** (`Precision, before it becomes one piece.`, progress Coda sekitar 0–0.28 sebelum wrist naik): 4 callout menempel ke part exploded, muncul bertahap saat parts memisah dan **memudar sebelum beat 1/wrist muncul**:
+  - `CASE · 316L STEEL` → case
+  - `DIAL · GRAND FEU ENAMEL` → dial
+  - `CAL. M-01 · 21 JEWELS` → movement
+  - `SAPPHIRE CRYSTAL` → crystal
+- Leader line + occlusion-aware + auto-flip; desktop maks 4 (2 kiri, 2 kanan) selama tidak menabrak copy beat; **mobile maks 2** (prioritas `CASE` + `CAL. M-01`, atau cycle 2+2) dan tidak menabrak HUD/CTA/copy. Teks fakta harus konsisten dengan `src/config/models.js` (Origin: 316L, grand feu enamel fired three times, Cal. M-01 21 jewels, sapphire).
+- Markup awal callout Coda wajib `is-hidden` (seperti `.coda-hud`); `setActive(false)` harus selalu men-toggle hidden sebelum guard; pastikan **tidak bocor** di top/finale/backtop/`/studio`/`/atelier` (normal + reduced). Gate 10 tetap hijau; tambahkan assertion callout di gate 12.
+
+### 4. Showcase — 1 Spec Callout per Model (prioritas 3)
+File: `index.html`, `src/gl/worlds/showcase.js`, `src/story/showcase.js`, `src/ui/callouts.js`, `src/styles/showcase.css`.
+- Hanya di bab detail masing-masing model (1 callout aktif maksimal, scroll-linked, leader line + occlusion-aware + clamp):
+  - `origin-3` (caseback) → `CAL. M-01 · 21 JEWELS · 21,600 VPH`
+  - `depth-2` (bezel) → `CERAMIC BEZEL · 60 CLICKS`
+  - `orbit-3` (moon disc) → `59-TOOTH CAM · TWO MOONS`
+  - `split-3` (column wheel) → `COLUMN WHEEL · EIGHT COLUMNS`
+  - `veil-3` (balance) → `BALANCE · 3 HZ · 6 BEATS / S`
+- Tidak ada callout di intro, finale, bab lain, atau Coda; mobile boleh tampil 1 label bila ruang cukup, jika tidak cukup sembunyikan (jangan pernah overlap copy/HUD/rail). Jangan menambah label di 15 bab lain.
+
+### 5. Studio — Hotspot-to-Camera Focus (prioritas 4)
+File: `src/gl/worlds/studio.js`, `src/ui/studio.js`, `src/styles/studio.css`, `src/config/models.js` (bila perlu metadata fokus).
+- Saat hotspot diklik (`showCard(id)`): kamera/pose Studio fokus halus ke part tersebut (gunakan `hotspot.pos` + `nrm`; zoom ~1.2–1.35×, part masuk area aman kiri-tengah dan tidak tertutup kartu hotspot); durasi 450–550ms ease; tambahkan leader line singkat dari hotspot ke kartu (opsional, SVG) atau cukup focus + highlight ring. Klik hotspot yang sama / `Close` / `Esc` / klik scrim mengembalikan kamera ke pose default dengan halus.
+- Drag rotasi tetap berfungsi; mulai drag saat fokus → batalkan fokus dan kembali ke kontrol bebas tanpa lompatan. `prefers-reduced-motion`: pindah pose instan (<400ms). Hotspot tetap `<button>` dengan `aria-label`, kartu tetap bisa ditutup `Esc`/`Enter`, gate g4/g6/g7/g8/P3 tetap hijau.
+- Jangan pasang leader line permanen di Studio dan jangan mengubah posisi hotspot/varian/harga.
+
+### 6. Audit Gate 12 (`g12-callouts`) + Smoke
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Gate 12** untuk p375 & d1440, minimal:
+  - **Atelier:** di bab 02 dan 04: label callout aktif terlihat (opacity > 0.8), leader line `<path>` ada dengan panjang > 0, label di dalam viewport & tidak overlap dengan `.ch-text`/HUD/rail (>0.5% ditolak), maks 1–2 label; di bab lain label nonaktif `opacity < 0.05`; keluar ke `/studio` tidak ada label tersisa.
+  - **Coda:** pada beat 0 (mis. c≈0.08) callout terlihat + leader line, desktop jumlah 4 / mobile ≤2; pada beat 1 (c≈0.42), CTA/bottom, top/finale/backtop, `/studio`, `/atelier`: semua callout `opacity < 0.05` / hidden; reduced-motion: callout beat 0 tampil statis tanpa animasi garis, di luar beat 0 hidden; `.coda-hud` gate 10 tetap lolos.
+  - **Showcase:** di `origin-3`, `depth-2`, `orbit-3`, `split-3`, `veil-3` maks 1 callout aktif, tidak overlap copy/HUD/rail; di intro/finale dan bab lain 0 callout terlihat; callout tidak menangkap pointer (`pointer-events:none`).
+  - **Studio:** klik hotspot `dial` (atau `calibre`) mengubah state fokus (`data-focus`/`is-focus` di view) dan canvas berbeda (pixel diff > threshold kecil), kartu terbuka; `Esc`/klik ulang mengembalikan fokus; reduced-motion: fokus instan; gate g4 lama tetap lolos.
+  - **Umum:** tidak ada overflow horizontal, 0 console error, kontras label ≥4.5:1; tidak ada callout tersisa setelah route swap.
+- **Smoke:** bila mengekspor helper anchor/occlusion, tambahkan assert ringan bahwa daftar item callout valid (id unik, teks tidak kosong, anchor ada). Jangan menurunkan budget mesh/triangle §28.
+- Simpan screenshot full-UI tambahan di artefak CI: `d1440-coda-0-full.jpg` (beat 0 dengan callout), `p375-coda-0-full.jpg`, `d1440-at-04-full.jpg`/`p375-at-04-full.jpg` (callout movement), dan screenshot callout Showcase `d1440-origin-3-full.jpg` — untuk audit visual Director.
+
+### 7. Kriteria Selesai §28b
+1. Build + smoke + workflow `audit` hijau 7 viewport, `violations []`, gate g1–g12 + P3 lolos; gate 10 tanpa regresi; 0 error/external/overflow; font tetap lengkap.
+2. Visual (audit Director dari artefak + preview): Atelier punya leader-line callout rapi yang menempel ke part dan tidak menabrak copy; Coda beat 0 menampilkan exploded callouts lalu hilang bersih sebelum wrist; Showcase hanya 1 spec callout di bab detail tiap model; Studio hotspot fokus kamera halus dan kembali normal; mobile bersih (maks 1–2 callout, tidak overlap); reduced-motion statis benar.
+3. Tidak ada callout bocor di route/beat/view lain (termasuk fresh load, back-to-top, round-trip `/`↔`/studio`, `/atelier`↔`/studio`).
+4. Commit terpisah (mis. `§28b callout layer`), push, lapor run CI + artifact + URL preview. `HERMES_TASK.md` tidak diubah.
+
+### 8. Langkah Terakhir (Wajib)
+1. **Server lokal:** rebuild & restart preview `:4173` dari build terbaru, verifikasi `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+   ```bash
+   cd ~/meridian
+   npm run build && node test/smoke.mjs
+   (nohup npx vite preview --host 127.0.0.1 --port 4173 > /data/data/com.termux/files/usr/tmp/opencode/preview.log 2>&1 & echo $! > /data/data/com.termux/files/usr/tmp/opencode/preview.pid)
+   sleep 2 && curl -sI http://127.0.0.1:4173/ | head -1
+   ```
+2. **Tunnel publik:** jalankan cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di log dan laporkan.
+   ```bash
+   (nohup cloudflared tunnel --url http://127.0.0.1:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 & echo $! > /data/data/com.termux/files/usr/tmp/opencode/cf.pid)
+   sleep 8; grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log | head -1
+   ```
+3. **Self-check Playwright MCP (Browserless Cloud):** buka URL trycloudflare dengan tool MCP `playwright`: `browser_navigate` → cek `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, callout Coda hidden di top, Atelier callout muncul di bab 02, tidak ada label tersisa setelah pindah ke `/studio`) → screenshot desktop+mobile → `browser_close` (wajib).
+4. **Lapor ke Director:** URL preview publik + lokal, commit hash, nomor run CI `audit`, artifact, ringkasan gate g12 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §28c CI Audit Parallelization — 7 Viewport Matrix + Merge/Analyze (tanpa mengubah gate)
+
+> **Sifat:** perubahan **orchestration CI saja** (`.github/workflows/audit.yml`), tidak menyentuh kode aplikasi/gate/analyzer. Boleh dikerjakan setelah §28 selesai (sebelum atau sesudah §28b); jangan menunda §28. Jangan mengubah `tools/audit/run.mjs` atau `tools/audit/analyze.py` kecuali benar-benar perlu (dan tanpa melonggarkan gate). Jangan sentuh `HERMES_TASK.md`.
+
+### Tujuan
+- Wall-clock audit turun dari **±28–30 menit** menjadi **±6–8 menit** dengan menjalankan 7 viewport **paralel** di GitHub Actions (repo public = gratis), lalu satu job `merge` menggabungkan artifact per-viewport dan menjalankan `analyze.py` seperti sekarang.
+- Risiko minimal: script audit, subset `AUDIT_VPS`, output `shots.jsonl`/JPEG, nama artifact final **`audit-v4`**, dan seluruh gate g1–g12 + P3 **tidak berubah**.
+
+### Perubahan `.github/workflows/audit.yml`
+1. **Concurrency:** tambah `concurrency: { group: audit-${{ github.ref }}, cancel-in-progress: true }` agar push beruntun tidak mengantre.
+2. **Job `prepare` (opsional tapi disarankan):** membaca `github.event.inputs.vps` (workflow_dispatch) dan mengeluarkan JSON array matrix ke `outputs.matrix`; kosong = semua 7 (`["p375","p412","t768","l1024","l1280","d1440","d1920"]`), isi = subset dipisah koma. Tanpa input → default 7. Job ini hanya `runs-on: ubuntu-latest`, beberapa detik.
+3. **Job `audit` → matrix:**
+   - `needs: prepare` (atau matrix statis 7 bila memilih tanpa prepare; tetap dukung input `vps`).
+   - `strategy: { fail-fast: false, matrix: { vp: <fromJSON> } }`; `timeout-minutes: 15` per shard.
+   - Steps sama seperti sekarang: checkout, setup-node 22 + cache npm, `npm ci`, `npx playwright install --with-deps chromium`, `npm run build`, preview `:4173` + curl wait, `node tools/audit/run.mjs` dengan env:
+     - `AUDIT_VPS: ${{ matrix.vp }}`
+     - `AUDIT_OUT: audit-out/${{ matrix.vp }}`
+   - Upload artifact per shard: `actions/upload-artifact@v4`, `name: audit-part-${{ matrix.vp }}`, `path: audit-out/${{ matrix.vp }}/`, `if: always()`, `retention-days: 3`.
+   - Jangan jalankan `analyze.py` di shard.
+   - Tambah cache Playwright browser: `actions/cache@v4` untuk `~/.cache/ms-playwright` dengan key `playwright-${{ runner.os }}-1.66.1` (best-effort; kalau cache miss tetap jalan). Jangan pakai container dulu di iterasi pertama (opsional belakangan hanya jika wall-clock masih >9 menit dan sudah terverifikasi).
+4. **Job `merge` (`needs: [prepare, audit]`, `if: always()`):**
+   - `runs-on: ubuntu-latest`, timeout 10 menit.
+   - Download semua artifact `audit-part-*` ke `parts/` (`actions/download-artifact@v4`, `pattern: audit-part-*`, `path: parts`, `merge-multiple: false`).
+   - Gabungkan: `mkdir -p audit-out`; untuk tiap folder di `parts/*/`: append `shots.jsonl` ke `audit-out/shots.jsonl` dan copy semua `*.jpg` ke `audit-out/` (nama file sudah berprefix vp sehingga unik). Cek jumlah baris/JPEG sesuai 7 vp (atau subset).
+   - `python3 -m pip install --quiet pillow` lalu `python3 tools/audit/analyze.py` (script yang sama, tanpa perubahan).
+   - Upload artifact final **`audit-v4`** dari `audit-out/` dengan `if: always()`; pastikan nama tetap `audit-v4` agar protokol audit Director tidak berubah.
+   - Jika ada shard gagal, merge tetap jalan dan analyze melaporkan data hilang sebagai violation; status workflow tetap merah.
+5. **Triggers:** pertahankan `push` (paths yang ada) + `workflow_dispatch` dengan input `vps`. Tidak perlu mengubah branch filter.
+
+### Verifikasi & Kriteria Selesai
+- Jalankan `workflow_dispatch` dengan `vps=p375,d1440` dulu: harus selesai lebih cepat (2 shard paralel) dan artifact `audit-v4` berisi data hanya 2 vp; pastikan `analyze.py` berperilaku sama seperti run subset sebelumnya.
+- Lalu jalankan full 7 viewport (push ke `main` atau dispatch kosong): wall-clock target **≤8 menit** (maksimum 10), semua 7 shard hijau, artifact final `audit-v4` berisi 7 vp + `report.json` dengan `violations []` dan jumlah titik/gate sama seperti sebelum perubahan (minimal 341 titik; tambahan gate §28/§28b sesuai tugasnya).
+- Bandingkan `report.json` full run sebelum vs sesudah: `summary` identik (points, overlapMax, minContrast, consoleErrors, external, violations) dan daftar gate lengkap; tidak ada gate yang hilang/berkurang.
+- Jangan mengubah `tools/audit/run.mjs`, `tools/audit/analyze.py`, atau test aplikasi; hanya `.github/workflows/audit.yml` (dan dokumen bila perlu). Lapor URL run CI + durasi + nama/id artifact + ringkasan report.
+- Update `PROGRESS.md`.
+
+---
+
+## §29 Experience Pack — Live Horology, Watchmaker's Loupe & Deep Links
+
+> **Urutan eksekusi:** batch lanjutan setelah §28 selesai (boleh setelah §28b/§28c; jangan menunda §28). Koordinat/komponen mengikuti hasil final §28/§28b (wrist, atelier, callouts, hotspot focus). Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `frontend-design`, `ui-ux-pro-max`, `threejs-interaction`, `threejs-animation`, `threejs-performance`, `threejs-textures`, `lenis-smooth-scroll`, `web-design-guidelines`.
+
+### 0. Tujuan & Batasan
+- Tiga fitur pengalaman yang menaikkan MERIDIAN dari "situs 3D bagus" menjadi **produk jam hidup yang bisa dibagikan**:
+  1. **Live Horology Engine** — jam mengikuti waktu lokal nyata, detik berdetak 6×/detik (21.600 vph), Orbit memakai fase bulan aktual, Split punya demo pusher chronograph di Studio.
+  2. **Watchmaker's Loupe** — kaca pembesar 2.5× di Studio untuk memeriksa dial, indices, caseback, escapement.
+  3. **Deep-linkable state & Share** — varian Studio dan bab/model Showcase tersimpan di URL, bisa di-copy & dibuka ulang.
+- **Jangan ubah:** copy bab, harga, opsi varian, tray/reserve, rute, gate lama g1–g12 + P3, reduced-motion, zero-input Showcase/Atelier. Tidak ada dependency baru, tidak ada request jaringan; semua data waktu/bulan dihitung lokal di browser.
+- Semua fitur harus tetap berfungsi di `prefers-reduced-motion` (tanpa animasi hiasan; fungsi jam/chrono/loupe/URL tetap jalan) dan tanpa overflow/console error.
+
+### 1. Modul `src/core/horology.js` (pure, tanpa DOM/Three)
+- `localSeconds(date = new Date())` → detik sejak tengah malam waktu lokal (termasuk milidetik).
+- `clockOverride()` → baca query `clock=HH:MM:SS` (opsional untuk test/deterministik) atau `window.__MERIDIAN_CLOCK__`; jika valid pakai sebagai base hari ini, jika tidak pakai `Date.now()`. `clock` tidak boleh mengganggu parameter deep-link lain.
+- `beat6(sec)` → `Math.floor(sec * 6) / 6` (6 beat/detik); `sweep6(sec)` → posisi sweep chronograph presisi 1/6 detik.
+- `moonPhase(date = new Date())` → fase 0..1 dari synodic month 29.530588853 hari (referensi new moon 2000-01-06 18:14 UTC); dipakai Orbit.
+- `parseStudioQuery(search)` / `buildStudioQuery(model, variant)` / `parseShowcaseQuery(search)`:
+  - Studio: `model` (valid id `origin|depth|orbit|split|veil`) + tiap grup varian (`case`, `dial`, `strap`, `bezel`, `bridges`) hanya opsi valid model tsb; opsi invalid diabaikan/fallback ke default; parameter asing diabaikan; `clock` dipertahankan saat membangun URL share? **Jangan** sertakan `clock` di link share (itu test hook).
+  - Showcase: `model` valid + `ch` 1..4 (opsional, default 1); invalid → default/null tanpa error.
+- Unit test di `test/smoke.mjs`: `beat6`, `moonPhase` (new moon & full moon dikenal dalam toleransi ±0.03), parser/build query round-trip, validasi opsi invalid, `clockOverride`.
+
+### 2. Live Horology di 3D & UI
+File: `src/gl/watch.js`, `src/gl/models/variants.js`, `src/gl/worlds/studio.js`, `src/gl/worlds/showcase.js`, `src/gl/worlds/wrist.js`, `src/gl/worlds/atelier.js`, `src/ui/studio.js`, `index.html`, `src/styles/studio.css`.
+- **Base waktu hidup:** semua world memakai `base = localSeconds()` (atau override `clock`) alih-alih konstanta `36540` / `10*3600+9*60`:
+  - Studio: `watchSeconds = base` (jalan real-time; jam tangan menunjukkan waktu lokal).
+  - Showcase: `watchSeconds = base + 102 * q` (scroll tetap menggerakkan jarum sebagai time-lapse naratif; deterministik bila `clock` dipakai).
+  - Atelier: `watchSeconds = base` (epilogue "Fifty Years On" tetap hidup; bila ingin kesan 50 tahun, tambahkan offset hari konstan pada tanggal moon/age tanpa mengubah sudut jarum secara liar).
+  - Coda: setelah beat 3/settle, jarum memakai waktu lokal nyata (bukan `36540 + elapsed`); sebelum settle tetap mengikuti logika scrub yang ada.
+- **Detak 6×/detik:** sub-hand (`watch.js` `subHand`) memakai `beat6(watchSeconds)` sehingga berdetak 6 langkah/detik; balance wheel tetap 3 Hz; gear train tetap berputar proporsional. Untuk Split, sweep chronograph memakai `sweep6` + state chrono.
+- **Orbit — fase bulan aktual:** di Studio (dan bila memungkinkan Showcase saat chapter moonphase) `moonT` diambil dari `moonPhase(new Date())` (bukan `0.3 + time*0.004`); disc bulan & cam/lever mengikuti fase nyata. Di Showcase naratif tetap boleh memakai offset scroll selama disc bergerak halus.
+- **Split — demo pusher chronograph (Studio saja):**
+  - Saat model `split` aktif di Studio, tampilkan kontrol chronograph aksesibel di dekat viewer/hint: tombol `Start`, `Stop`, `Reset` (masing-masing ≥44px, `aria-label` jelas; atau satu tombol toggle Start/Stop + Reset). Untuk model lain kontrol disembunyikan.
+  - State: `running`, `elapsedMs`; Start melanjutkan, Stop membekukan, Reset ke 0. Sweep hand & 30-min counter (`variants.js` `sweep`, `h30`) mengikuti `elapsedMs`; animasi pusher `pushTop`/`pushBottom` pulse halus 120–180ms (reduced: tanpa pulse); `hSec` tetap running seconds waktu lokal.
+  - Tampilkan readout mono `MM:SS.t` (mis. `data-chrono-readout`) yang update ~10Hz saat running; `aria-live="off"`. Saat pindah model/route, timer dihentikan dan di-reset (atau simpan state per sesi; reset saat leave Studio).
+  - Keyboard: tombol dapat difokus & diaktifkan Enter/Space; jangan menangkap keyboard drag viewer.
+- **Readout waktu lokal:** di Studio tambahkan baris mono kecil `LOCAL TIME · HH:MM:SS · 6 BEATS/S` (`data-live-time`), update tiap detik, `aria-live="off"`, tidak mengganggu layout/gate; saat `?clock=10:09:30` tampil `10:09:30` lalu berjalan dari base itu. Update juga readout Coda/Atelier bila sudah ada teks statis `21,600 VPH` agar konsisten (jangan ubah copy bab).
+- **Reduced motion:** jam tetap berdetak (fungsional), tanpa animasi dekoratif tambahan; balance wheel tetap statis seperti sekarang bila reduced.
+
+### 3. Watchmaker's Loupe (Studio)
+File: `index.html`, `src/ui/studio.js` (atau `src/ui/loupe.js` baru), `src/gl/worlds/studio.js`, `src/styles/studio.css`.
+- **UI:** tombol `Loupe 2.5×` (≥44px, `aria-pressed`) di area viewer/hint Studio (desktop & mobile). Saat aktif:
+  - `<canvas class="loupe-lens">` bulat ~180–220px (mobile ~150–170px) dengan ring hairline brass + label mono kecil `2.5×` dan nama part terdekat bila ada hotspot terlihat (mis. `DIAL`), `pointer-events:none`; posisi awal tengah viewer.
+  - **Desktop:** lens mengikuti pointer di atas area viewer; **mobile/touch:** drag di area viewer menggerakkan lens (rotasi watch dinonaktifkan sementara saat loupe aktif); keyboard: tombol panah menggeser lens 16px; `Esc` atau klik tombol lagi menutup. Saat loupe aktif, drag tidak memutar watch (hindari konflik); saat ditutup, rotasi normal kembali. Kunci lens di dalam bounding box viewer + margin aman; jangan menimpa panel kontrol/hotspot card.
+  - **Rendering (tanpa WebGL context kedua):** lens = 2D canvas yang menyalin crop bulat dari canvas WebGL utama dengan zoom 2.5×; selama loupe aktif naikkan sementara `renderer.setPixelRatio` (mis. `min(3, devicePixelRatio * 1.5)`) agar crop tetap tajam, kembalikan ke pixel ratio normal saat loupe ditutup/leave (dan jangan ubah ukuran CSS canvas). Gambar dengan `ctx.clip()` lingkaran + `imageSmoothingQuality='high'`; tambah crosshair/ring tipis opsional. Pastikan tidak ada memory leak / render loop ganda; pause loop loupe saat route bukan Studio/tab hidden.
+  - **State & lifecycle:** class/attr `is-loupe`/`data-loupe="on"` di `.view--studio`; reset & tutup saat pindah tab model, route leave, drawer buka, atau reduced? (reduced tetap boleh buka, tanpa transisi). Gate g4/g6/g7/P3 tetap hijau; snapshot/reserve tetap jalan (loupe tidak ikut ter-snapshot).
+  - **Hint text:** saat loupe aktif ganti hint sementara menjadi `MOVE LOUPE · ESC TO CLOSE` (copy English, `aria-live="polite"`), kembalikan setelah tutup.
+
+### 4. Deep Links & Share
+File: `src/router.js`, `src/ui/studio.js`, `src/ui/store.js` (helper), `src/story/showcase.js`, `src/main.js`, `index.html`, `src/styles/studio.css`.
+- **Fix router query-safe (wajib):**
+  - `resolveRoute()` menerima pathname saja; `navigate()` dan `onLinkClick()` memisahkan `pathname` vs `search` (`new URL(...)`), `resolveRoute(pathname)` tidak boleh menerima `?query`.
+  - `swapTo()`/`history.pushState`/`replaceState` mempertahankan `search`; `start()` mempertahankan `location.search` saat replaceState; `popstate` meneruskan `location.pathname + location.search`; rute `/`, `/studio`, `/atelier` dengan query tetap dikenali (bukan `lost`).
+  - Navigasi biasa ke `/studio` tanpa query tetap seperti sekarang; jangan memecahkan `onLinkClick` in-page anchor, `#top`, file statis, atau gate round-trip.
+- **Studio URL state:**
+  - Saat enter `/studio` dengan query valid: set model terpilih (`setSelected`) + varian (`setVariantOption`/state lokal) + accent + panel + world sesuai query; bila `model` tidak ada tapi opsi ada, abaikan opsi asing; bila query invalid total → fallback ke state localStorage seperti sekarang tanpa error.
+  - Setiap ganti tab model atau opsi varian di Studio: `history.replaceState({ key: 'studio' }, '', '/studio?' + buildStudioQuery(current, variantOf(current)))` (jangan `pushState` agar history tidak banjir; jangan reload). Update URL juga saat Reset. Pertahankan `clock`? Tidak di URL share; `clock` hanya test hook dan boleh hilang saat replaceState.
+  - **Tombol `Copy link`** di panel Studio (dekat Reset atau di viewer hint; ≥44px, label jelas, status `aria-live="polite"`): menyalin `location.origin + '/studio?' + buildStudioQuery(...)` via `navigator.clipboard.writeText` dengan fallback `document.execCommand('copy')`/input readonly bila clipboard tidak tersedia; status `Link copied` (atau `Copy failed`), reset status setelah ~1.6s. Tanpa request jaringan. Jangan bentrok dengan tombol Reserve/Reset.
+  - `popstate` di `/studio`: baca query dan sinkronkan model/varian tanpa reload.
+- **Showcase deep link:**
+  - `/?model=orbit&ch=3` (ch 1..4): setelah story enable & ScrollTrigger siap, scroll ke progress bab tersebut (gunakan `MODELS`/`chapterRange` yang ada; jangan hardcode angka selain dari config) sehingga chapter yang dituju menjadi aktif; `ch` default 1. Jangan memicu Coda/HUD leak; `.coda-hud` tetap hidden bila bukan Coda.
+  - `/?model=...` tanpa ch → bab 1 model tsb (setara `scrollToModel`).
+  - Jika user datang dari `/studio` ke `/` tanpa query, perilaku lama (kembali ke model terpilih) tetap; query Showcase hanya berlaku saat ada parameter valid. Invalid → default perilaku lama tanpa error.
+  - Jangan mengubah URL setiap scroll Showcase (biarkan bersih); deep link cukup dibaca saat load/popstate.
+
+### 5. Audit, Gate & Smoke
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Gate 13 — `g13-living` (p375 & d1440):**
+  - Buka `/studio?clock=10:09:30`: `[data-live-time]` ada & format `HH:MM:SS` = `10:09:30` (atau tick ke `10:09:31` setelah ≥1s); tidak ada overflow; 0 error.
+  - Split: `/studio?model=split&clock=10:09:30` → tombol Start/Stop/Reset terlihat (hanya Split); klik Start, tunggu ~600ms, `[data-chrono-readout]` berubah >0; klik Stop, tunggu 400ms, nilai beku (selisih <0.05s); klik Reset → `00:00.0`; tombol ≥44px; keyboard Enter/Space bekerja.
+  - Non-Split (`origin`): kontrol chrono tidak terlihat.
+  - Smoke: `beat6` 6 step/detik, `moonPhase` benar untuk tanggal known, parser/build round-trip.
+- **Gate 14 — `g14-loupe` (p375 & d1440):**
+  - `/studio`: klik `[data-loupe-toggle]` → `data-loupe="on"`, `.loupe-lens` terlihat di dalam viewer, `aria-pressed="true"`; lens canvas punya piksel non-kosong / berubah saat pointer/drag digeser; drag saat loupe aktif tidak mengubah rotasi watch (opsional dicek via state), tombol panah menggeser lens; `Esc` menutup → `data-loupe` off, lens hidden, drag rotasi kembali; pindah tab model/route menutup loupe (tidak stuck); reduced-motion membuka tanpa transisi.
+- **Gate 15 — `g15-deeplinks` (p375 & d1440):**
+  - `/studio?model=orbit&case=rose&dial=green&strap=cognac`: tab `orbit` `aria-pressed=true`, opsi `rose`/`green`/`cognac` pressed, harga `$4,050`, accent theme orbit; query tetap valid di `location.search`.
+  - Ganti opsi (mis. dial midnight) → `location.search` berubah via replaceState (tanpa reload), reload mempertahankan state; tombol `Copy link` mengubah status `Link copied` dan (bila clipboard diizinkan) isi clipboard = URL studio dengan model+varian, tanpa `clock`.
+  - `/?model=split&ch=3`: setelah load, chapter aktif = `split-3`, `.coda-hud` hidden, tidak overflow; `/?model=veil` → chapter `veil-1`; parameter invalid (`?model=nope&ch=9`) → tidak error, fallback normal.
+  - Navigasi link internal `/studio?...` dari `/` tidak jatuh ke `lost`; back/forward (`popstate`) memulihkan state Studio.
+- Gate lama g1–g12 + P3 tetap hijau; tambah screenshot full-UI: `d1440-studio-loupe-full.jpg`, `p375-studio-loupe-full.jpg`, `d1440-studio-split-full.jpg`, `d1440-showcase-split-3-full.jpg` (deep link). Jangan longgarkan gate mana pun.
+- **Smoke:** tambah test `horology.js` + parser; jangan turunkan budget mesh/triangle.
+
+### 6. Kriteria Selesai
+1. Build + smoke + CI `audit` hijau 7 viewport, `violations []`, gate g1–g15 + P3 lolos; 0 error/external/overflow; font & kontras tetap.
+2. Visual/fungsi: Studio menampilkan waktu lokal berdetak 6×/detik; Split punya kontrol Start/Stop/Reset yang bekerja dan rapi di desktop+mobile; Orbit memakai fase bulan aktual; Loupe 2.5× tajam, bulat, mengikuti pointer/drag, tidak merusak rotasi/reserve; deep link Studio & Showcase bekerja, Copy link menyalin URL yang bisa dibuka ulang; reduced-motion tetap fungsional.
+3. Tidak ada regresi: tray/reserve/hotspot/drag/varian/persist, round-trip `/`↔`/studio`, Coda/Atelier zero-input, callout, gate lama.
+4. Commit terpisah (mis. `§29 live horology`, `§29 loupe`, `§29 deep links & share`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 7. Langkah Terakhir (Wajib)
+1. **Server lokal:** build ulang + restart preview `:4173` dari build terbaru, verifikasi 200.
+   ```bash
+   cd ~/meridian
+   npm run build && node test/smoke.mjs
+   (nohup npx vite preview --host 127.0.0.1 --port 4173 > /data/data/com.termux/files/usr/tmp/opencode/preview.log 2>&1 & echo $! > /data/data/com.termux/files/usr/tmp/opencode/preview.pid)
+   sleep 2 && curl -sI http://127.0.0.1:4173/ | head -1
+   ```
+2. **Tunnel publik:** jalankan cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` muncul di log, laporkan.
+   ```bash
+   (nohup cloudflared tunnel --url http://127.0.0.1:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 & echo $! > /data/data/com.termux/files/usr/tmp/opencode/cf.pid)
+   sleep 8; grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log | head -1
+   ```
+3. **Self-check Playwright MCP (Browserless Cloud):** buka URL trycloudflare dengan tool MCP `playwright`: `browser_navigate` → `browser_console_messages` (0 error) → `browser_evaluate` (cek `/studio?model=split` kontrol chrono, `data-live-time`, loupe toggle, `location.search` deep link, scrollWidth ≤ innerWidth) → screenshot desktop/mobile → `browser_close` (wajib).
+4. **Lapor ke Director:** URL preview publik + lokal, commit hash, nomor run CI `audit`, artifact, ringkasan gate g13–g15 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §28 Verdict Director — BELUM LULUS (P0 visual), CI hijau
+
+**Audit basis:** run CI `51997292293` (success, 32m36s), artifact `audit-v4` (id `17932926663`), commit `04a0f19`; `report.json`: 343 points, `violations []`, overlapMax 0.05, minContrast 5.2, 0 console error/external, 5 WOFF (Bodoni Moda roman+italic, Archivo, IBM Plex Mono 400/500), gate g1–g11 + P3 lengkap; `g11-identity` lolos (Bodoni loaded, wordmark SVG, favicon monogram, semua tema ≥4.5, tidak ada `#FF4A1C`). Screenshot full-UI 7 viewport diperiksa langsung (intro, coda-3, coda-cta, at-02, at-03, at-05, at-e5, studio, finale).
+
+**Yang sudah bagus (pertahankan):** hero editorial split desktop + mobile; identitas monogram/wordmark/favicon; palet Maison Archive + Bodoni Moda konsisten; Atelier bab 03 (enamel) & 05 (timing); epilogue keeper/buckle sudah duduk di strap; Studio restyle; tidak ada error/overflow.
+
+### P0 — Wajib diperbaiki sebelum §28b
+1. **Coda wrist masih terbaca sebagai tabung (gagal kriteria "bukan tabung").** Di `d1440-coda-3-full.jpg`, `p375-coda-3-full.jpg`, `t768-coda-3-full.jpg`, `d1920-coda-3-full.jpg`: yang terlihat hanya tabung bone di kiri + tabung peach (lengan) di kanan dengan **rim hitam bergerigi** di tengah; lengan jas charcoal tidak terbaca sebagai tailored sleeve (hanya sliver hitam), dan sambungan cuff/sleeve/forearm tidak menyatu.
+   - Perbaiki geometri/material/pose final Coda: **sleeve wol charcoal** harus menutupi forearm dan memanjang jelas ke kanan/bawah dengan tepi manset rapi (bukan gerigi), **cuff katun bone** sebagai ring manset di antara sleeve dan jam, forearm hangat hanya muncul dari dalam manset; hilangkan rim bergerigi/torn edge; ujung sleeve fade ke field. Boleh geser/putar `root` atau pose kamera final (tetap diagonal kanan, watch face ~36–42% tinggi viewport desktop) supaya komposisi terbaca "lengan berjas + manset + jam", bukan dua silinder. Cek ulang semua 7 viewport (khususnya p375, t768, d1440, d1920).
+2. **Atelier bab 02 belum terbaca sebagai billet ditekan menjadi case.** Di `d1440-at-02-full.jpg` dan `p375-at-02-full.jpg` yang tampak hanya piringan abu-abu (seperti rotor/puck) di atas bentuk hitam melengkung dan slab — press ram, billet 316L, die, dan case ring blank tidak terbaca.
+   - Susun ulang komposisi 3D ch02: billet silinder tebal ber-chamfer (stempel `316L`) jelas di bawah **ram press** yang terlihat, di atas **die block** dengan **case ring blank** 42mm; kamera 3/4 agak lebih rendah/dekat agar siluet ram–billet–die–blank terbaca; contact shadow; pastikan frame bab 02 (progres tengah) menangkap state penempaan (billet belum fade habis), hanya billet/press/die/case blank yang terlihat (tanpa movement/rotor/dial/hands/strap). Update screenshot `at-02` di artefak.
+3. **Coda beat text overlap di d1920.** `d1920-coda-3-full.jpg` menangkap copy beat 2 ("It closes the way a good door does.") menumpuk di atas copy beat 3 ("Turn it to the light."). Penyebab: transisi `.coda-beat` 240ms/300ms memungkinkan dua beat `opacity>0` bersamaan saat scroll.
+   - Buat pergantian beat **tanpa overlap**: beat nonaktif langsung `visibility:hidden`/`opacity:0` segera (atau fade-out selesai sebelum fade-in), sehingga pada progres kapan pun hanya **satu** beat yang terlihat. Perbaiki juga gate/assertion: tambahkan cek di gate 10/11 (p375, d1440, **dan d1920** bila memungkinkan, atau minimal probe yang sama di gate) bahwa `max 1 .coda-beat` dengan opacity>0.05 dan `d1920` tidak overlap teks. Ambil ulang `d1920-coda-3-full.jpg` untuk bukti.
+
+### P1 — Rapikan dalam pass yang sama
+4. **Studio desktop tab wrap:** di `d1440-studio-full.jpg` tab `05 Veil` sendirian di baris kedua (orphan). Jadikan 5 kolom sejajar satu baris di desktop (≥1024px) atau layout 3+2 yang seimbang; mobile 3+2 tetap.
+5. **Epilogue patina:** keeper/buckle sudah benar; tambahkan sedikit patina yang terlihat (dial aged, steel lebih warm, leather lebih gelap) bila tidak mengganggu kontras.
+
+### Catatan
+- Deviasi self-check Browserless 401 (kuota habis) diterima; self-check lokal pada URL trycloudflare tidak membatalkan audit. Tidak ada aksi kode.
+- §28b **ditunda** sampai perbaikan §28 lulus (anchor callout bergantung pada geometri final wrist/atelier). §28c (CI-only) boleh dikerjakan lebih dulu/di sela untuk mempercepat iterasi audit; §29 setelah §28b/§28c.
+
+### Kriteria Lulus Ulang §28
+1. Commit perbaikan + push; CI `audit` hijau 7 viewport, `violations []`, g1–g11 + P3 tetap lolos, 0 error/external/overflow.
+2. Artefak `audit-v4` baru: `d1440-coda-3-full.jpg`, `p375-coda-3-full.jpg`, `d1920-coda-3-full.jpg` menunjukkan lengan berjas + manset + jam tanpa rim gerigi dan tanpa overlap teks; `d1440-at-02-full.jpg` + `p375-at-02-full.jpg` terbaca sebagai billet+press+die+case blank; Studio tab satu baris rapi.
+3. Lapor run CI + artifact + URL preview; Director audit ulang lalu tulis verdict final §28 sebelum §28b dijalankan.
+
+---
+
+## §30 Detail Pass — Craft & Material Fidelity (Geometry + Procedural PBR + Macro Audit)
+
+> **Urutan eksekusi:** setelah §28 lulus verdict final, §28c, §28b, dan §29 selesai (jangan menunda perbaikan §28). Koordinat/part mengikuti hasil final §28/§28b/§29. Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `threejs-geometry`, `threejs-materials`, `threejs-textures`, `threejs-lighting`, `threejs-performance`, `threejs-loaders`, `threejs-animation`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`.
+
+### 0. Tujuan & Batasan
+- Naikkan objek dari low-poly stylized (±31k tris) menjadi **produk jam yang meyakinkan saat macro**: siluet tajam, bevel nyata, material PBR berlapis, tekstur prosedural tajam. Detail harus terasa di **close-up**, bukan sekadar menambah jumlah poligon.
+- **Tanpa dependency baru, tanpa aset eksternal, tanpa file model/texture downloadable** — semua geometri prosedural Three.js dan semua map (normal/roughness/bump) digenerate via canvas lalu di-cache. Jangan mengubah copy, rute, harga, varian, tray, alur gate lama, atau menurunkan gate g1–g15 + P3. `prefers-reduced-motion` tetap dihormati.
+- **Prinsip:** silhouette + bevel + normal/roughness map dulu, baru micro-geometry; merge/InstancedMesh untuk part berulang; LOD/quality tier dari §31 boleh menurunkan resolusi tekstur, bukan menghapus fitur.
+
+### 1. Modul tekstur prosedural `src/gl/texturelab.js` (atau perluas `materials.js`)
+- Helper ringan tanpa DOM berat: `heightToNormal(canvas, strength)` (Sobel → `DataTexture`/`CanvasTexture`), `makeBrushed(opts)` (garis halus searah untuk steel brushed + roughness map), `makeLeather(opts)` (pori + grain + roughness), `makeWeave(opts)` (twill wol & cotton untuk sleeve/cuff), `makeGuilloche(opts)` (radial/barley pattern untuk dial), `makePerlage(opts)` (circles main plate), `makeGeneva(opts)` (Côtes de Genève bridge stripes), `makeEnamel(opts)` (variasi halus + depth).
+- Cache per (jenis, ukuran, seed); ukuran default 512, maksimum 1024 (dial/guilloché); `texture.anisotropy = min(8, renderer.capabilities.getMaxAnisotropy())` diset saat material dipakai; `colorSpace` hanya untuk map warna (normal/roughness = NoColorSpace). Jangan buat tekstur baru tiap frame/model switch.
+- Terapkan ke `materials.js`: steel brushed (anisotropy direction + roughness map), polished steel (roughness rendah + micro variation), enamel (clearcoat 1, clearcoatRoughness 0.08, normal halus), leather (normal + roughness), sapphire (transmission/clearcoat tipis), ruby jewels (clearcoat), brass/gilt.
+
+### 2. Geometri & material per part (wajib terlihat di macro d1440)
+File: `src/gl/watch.js`, `src/gl/shapes.js`, `src/gl/models/variants.js`, `src/gl/models/wrist.js`, `src/gl/worlds/atelier.js`, `src/gl/worlds/studio.js`.
+1. **Case & crystal:**
+   - Lug dengan bevel/chamfer nyata (bukan kotak), caseband dengan transisi polished/brushed, crown **knurling** (fluted geometry/instanced ridges) + pip/logo, crown guard (Depth), bezel coin-edge/ceramic insert dengan skala/angka timbul (Depth), gasket line tipis, caseback ring ber-chamfer + micro-engraving (`MERIDIAN`, `316L`, nomor seri tipis hasil canvas/geometry), sapphire crystal ber-dome tipis + tepi chamfer (bukan cakram datar).
+2. **Dial, indices, hands:**
+   - Applied indices sebagai mesh ber-facet (frame metal + inlay lume/enamel, ketebalan nyata) untuk semua model; minute track/rail tajam; subdial recessed ring; aperture moonphase (Orbit) ber-frame; dial print resolusi tinggi (canvas 1024); guilloché/enamel depth map pada dial; rehaut.
+   - Hands dauphine/baton ber-facet dengan ridge tengah + lume inlay (Depth), sweep chrono Split jelas; jarum tidak tenggelam/menembus kaca.
+3. **Movement (Veil, Studio caseback, Atelier ch04/05):**
+   - Gear teeth nyata (silhouette bergerigi via shape/extrude atau InstancedMesh), spokes; bridges ber-chamfer + Côtes de Genève normal map; jewel bearings ruby + gold chaton; screw heads dengan slot; barrel; balance wheel + spiral hairspring; rotor ber-texture Geneva + engraving; main plate perlage. Jaga orientasi/rotasi gear yang sudah ada.
+4. **Strap & hardware:**
+   - Tepi strap rounded/bevel + **stitching timbul** (instanced/merged), leather grain normal/roughness, strap holes, lining; keeper/buckle/tang ber-bevel + brushed finish, tidak ada z-fighting.
+5. **Coda wrist:**
+   - Kain wol sleeve: weave normal + beberapa lipatan/crep (displacement ringan atau normal map) sehingga bukan silinder mulus; cuff katun: weave + jahitan tepi + placket overlap; forearm: bump pori halus + variasi warna; pertahankan komposisi final §28 yang sudah lulus.
+6. **Atelier props:**
+   - Press ram: silinder hidrolik + baut/plat atas, die block ber-chamfer + guide pin, billet dengan **stempel `316L`** timbul, case ring blank ber-bevel bermata mesin; meja kerja tetap procedural. Bab 01/03/04/05/06 dan epilogue ikut mendapat material pass (bukan geometri baru yang mengganggu framing).
+
+### 3. Budget, LOD & Performa
+- Budget smoke baru (tetapkan & laporkan angka aktual): total watch+varian+wrist **< 220 mesh dan < 180k tris**; bagi part statis yang berbagi material ke `BufferGeometryUtils.mergeGeometries` dan part berulang (gear teeth, stitches, knurling, jewels, screws) ke `InstancedMesh`. Jangan menaikkan jumlah draw call signifikan (target ≤ +25% dari baseline).
+- Build JS gzip target **≤ 210 kB**; tidak ada dependency baru.
+- Kualitas: gunakan tier kualitas §31 (`data-quality`) untuk menurunkan DPR/ukuran tekstur di perangkat lambat; di CI SwiftShader jangan sampai audit timeout (jika perlu, tekstur 512 default dan hanya dial 1024).
+- `prefers-reduced-motion`: tidak ada animasi tambahan; rotasi gear/balance tetap mengikuti aturan lama.
+
+### 4. Audit Gate 16 (`g16-craft`) + Smoke + Screenshot Macro
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke:** assert budget mesh/tris baru, tidak ada NaN, material/map key valid, `createWrist` tetap lolos, `portrait framing ok`; catat jumlah mesh/tris/tekstur di output.
+- **Gate 16 (p375 & d1440):** canvas WebGL non-kosong di Studio; 0 console error/external/overflow; `[data-quality]` ada; laporan jumlah mesh/tris/tekstur masuk `shots.jsonl`; gate lama g1–g15 + P3 tetap.
+- **Screenshot macro (untuk audit visual Director):** tambahkan capture close-up `deviceScaleFactor: 2` (clip area jam) ke artefak CI: `d1440-craft-origin.jpg` (dial/indices/case), `d1440-craft-depth.jpg` (bezel/lume), `d1440-craft-orbit.jpg` (moonphase), `d1440-craft-split.jpg` (chrono), `d1440-craft-veil.jpg` (movement/skeleton), `d1440-craft-coda.jpg` (wrist/sleeve/cuff), `d1440-craft-at02.jpg` (billet/press), `p375-craft-origin.jpg`. Simpan juga `d1440-studio-full.jpg`/`p375-studio-full.jpg` seperti biasa.
+- **Kriteria visual Director:** di macro, gear teeth/indices/bevel/stitching/knurling/engraving/jewels terbaca tanpa z-fighting/artefak; material tidak plastik; tidak ada bagian yang tiba-tiba low-poly dibanding sekitarnya; performa CI tetap wajar.
+
+### 5. Kriteria Selesai
+1. Build + smoke + CI hijau 7 viewport, `violations []`, g1–g16 + P3 lolos; 0 error/external/overflow; budget mesh/tris/JS terpenuhi dan dilaporkan.
+2. Macro shots menunjukkan peningkatan detail nyata di 5 model, wrist Coda, dan Atelier ch02; tidak ada regresi framing/overlap/kontras.
+3. Commit terpisah (mis. `§30 detail pass: materials & geometry`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 6. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** jalankan cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila kuota 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, `data-quality`, canvas ada) → screenshot macro/Studio desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, angka mesh/tris/tekstur, daftar macro shot, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §31 Sellable & Launch Pack — Compare, Fit, Dossier, Maison, Metadata, Resilience
+
+> **Urutan eksekusi:** setelah §30 (atau paralel setelah §29 bila disepakati Director). Jangan menunda §28 fix. Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `threejs-performance`, `threejs-interaction`, `slides` (untuk halaman editorial bila perlu).
+
+### 0. Tujuan & Batasan
+- Membuat MERIDIAN terasa **layak dibeli dan layak dinilai Awwwards**: alat beli (compare, fit, dossier cetak), halaman editorial maison/colophon, metadata peluncuran, serta ketahanan performa & aksesibilitas. Tetap tanpa backend/payment/analytics/audio, tanpa request eksternal, tanpa dependency baru; semua gate lama g1–g16 + P3 tetap hijau dan tidak dilonggarkan.
+
+### 1. Pod A — Alat Beli
+File: `src/config/specs.js` (baru, single source fakta), `src/config/models.js`, `index.html`, `src/ui/compare.js` (baru), `src/ui/drawer.js`/`store.js`, `src/ui/studio.js`, `src/router.js` (bila perlu), `src/main.js`, `src/styles/compare.css` / `studio.css` / `base.css`.
+- **A1. Compare panel:** tombol `Compare` (≥44px, `aria-haspopup="dialog"`) di panel Studio dan Index overlay/footer. Dialog `role="dialog" aria-modal="true"`: pilih maksimal **3 model** (checkbox/toggle), tampilkan kartu side-by-side berisi nomor, nama (Bodoni), harga, dan tabel spec dari `specs.js` yang konsisten dengan copy/model yang ada (minimal: case size/material, calibre, jewels/vph, reserve, water resistance/bidang khusus, strap); tombol `Open in Studio` per kartu (set model terpilih lalu navigasi `/studio`), `Clear`, `Close`; fokus trap, `Esc`/scrim menutup, mobile scroll horizontal/stack tanpa overflow. Jangan render ulang canvas per model di sini (kartu tipografis + monogram, bukan snapshot berat).
+- **A2. Fit guide (Studio):** kontrol `Fit` di viewer/panel Studio (collapsible; tombol ≥44px): range slider lingkar pergelangan **13–21 cm**, readout mono `WRIST 17 CM · 42 MM CASE · BALANCED` + bar/arc visual rasio case terhadap pergelangan (SVG/CSS ringan, `aria-hidden`), label kategori (mis. Balanced / Oversized / Petite) berdasarkan rasio dari data spec; keyboard arrow mengubah slider; tidak mengubah kamera/rotasi/harga; reset/update saat ganti model; mobile tidak overflow. Jangan menyimpan data pribadi.
+- **A3. Printable dossier:** di tray drawer, tombol `Print dossier` (≥44px) membuka dialog/print view ringkas berisi: wordmark SVG, tanggal, daftar item tray (model, opsi varian terpilih, qty, harga), total, catatan fiksi/disclaimer, referensi acak lokal (mis. `MER-XXXX`) — tanpa network. `@media print` menyembunyikan header/HUD/canvas/drawer dan hanya mencetak dossier hitam-putih yang rapi; `window.print()` dipanggil dari tombol. Empty tray: tombol disabled/tersembunyi atau menampilkan pesan. Jangan merusak gate P3 tray/g7/g8.
+
+### 2. Pod B — Maison / Colophon & Metadata Peluncuran
+File: `index.html`, `src/router.js`, `src/config/site.js`, `src/styles/maison.css` (baru), `src/main.js`, `public/og.jpg`, `public/apple-touch-icon.png`, `public/robots.txt`, `public/sitemap.xml`, `public/site.webmanifest`.
+- **B1. Halaman `/maison` (Colophon):** rute baru di router (`EXACT` + `SITE.routes.maison`, theme `origin`, title/desc), view `.view--maison` di shell, link `Maison` di footer `.foot-links` (dan boleh di footer bawah; nav utama tetap 3 atau 4 bila rapi di mobile), aktif via `aria-current`. Konten editorial bahasa Inggris, memakai token Bodoni/Archivo/mono yang ada, tanpa aset eksternal:
+  1. Hero editorial: kicker, H1 serif (mis. "A house of five ways to keep time."), paragraf singkat.
+  2. **The five calibres:** 5 kartu ringkas (nama, kaliber, ciri khas) dari `specs.js`, link ke `/?model=...`.
+  3. **How it is made:** proses (billet, enamel, 214 parts, regulation) + tautan `/atelier`.
+  4. **Built without shortcuts / Colophon:** catatan teknis jujur — WebGL prosedural, tanpa model/tekstur/gambar/audio eksternal, font self-hosted OFL (Bodoni Moda, Archivo, IBM Plex Mono), tanpa tracker; credits.
+  5. CTA ke Studio/Showcase; disclaimer fiksi di footer.
+  - Responsif 7 viewport, reduced-motion (tanpa animasi berat), tidak ada overflow; rute lost/round-trip lama tetap.
+- **B2. Metadata peluncuran:** `og:image` self-hosted `public/og.jpg` (1200×630, dibuat dari screenshot hero final §28/§30, bukan request eksternal), `og:title`, `og:description`, `og:type`, `og:url`/canonical (domain placeholder `https://meridian.example/`), `twitter:card=summary_large_image`, `twitter:title/description/image`; JSON-LD `Organization` + `ItemList` 5 `Product` (name, brand MERIDIAN, offers price/priceCurrency USD/availability, url) yang valid; `robots.txt` (allow all, sitemap), `sitemap.xml` (/, /studio, /atelier, /maison), `site.webmanifest` (name MERIDIAN, theme/background `#EFEAE0`, icons 192/512 dari monogram), `apple-touch-icon.png` 180×180 (monogram), `theme-color` ikut tema rute (update di `setMeta`/router). Semua file di `public/`, tidak ada URL eksternal yang dimuat saat runtime.
+
+### 3. Pod C — Resilience, Adaptive Quality & Accessibility
+File: `src/core/quality.js` (baru), `src/main.js`, `src/styles/base.css`/`motion.css`, `src/ui/*` (dialog/keyboard).
+- **C1. Adaptive quality:** ukur FPS rolling di render loop; tetapkan tier `high|medium|low` (`html[data-quality]`): turunkan `renderer.setPixelRatio` (mis. high=min(dpr,2), medium=min(dpr,1.5), low=1) dan/atau resolusi tekstur §30, **jangan ubah ukuran CSS canvas**; hysteresis (turun bila FPS <38 selama ~2s; naik bila >55 selama ~6s; maks 2 perubahan per sesi). Pause render loop saat `document.hidden` atau view bukan rute aktif/3D tidak terlihat; resume tanpa lompatan. Hormati `prefers-reduced-motion` (tanpa animasi tambahan; jam tetap hidup).
+- **C2. Keyboard & a11y:** shortcut `1–5` memilih model di Studio (setara klik tab) dan di Showcase (`scrollToModel`), `←/→` cycle model saat fokus bukan input/dialog, `?` membuka dialog `Keyboard shortcuts` (role dialog, Esc menutup, focus trap); jangan menangkap shortcut saat user mengetik di input/dialog atau modifier Ctrl/Alt/Meta. `#sr-live` (`aria-live="polite"`, sr-only) mengumumkan perubahan model/chapter ("Origin, chapter 2 of 4" / "Studio, Orbit selected") secara throttled; rail/active tab tetap `aria-current`/`aria-pressed`. Tambah CSS `@media (prefers-contrast: more)` (hairline & body lebih tegas) dan `@media (forced-colors: active)` (border/outline tetap terlihat), fokus keyboard terlihat jelas; uji zoom 200% (viewport 720×450) tanpa horizontal overflow.
+- **C3. State/error polish:** pastikan tidak ada console error saat WebGL gagal/konteks hilang (fallback poster yang sudah ada tetap), rute `/studio`/`/atelier`/`/maison`/lost aman saat reload, tray tetap persisten, dan `?clock=` test hook tidak bocor ke link share.
+
+### 4. Audit Gate 17–19 + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `tools/audit/report` (bila perlu), `test/smoke.mjs`.
+- **Gate 17 `g17-sell` (p375 & d1440):**
+  - Compare: buka panel, pilih 3 model, 3 kartu muncul dengan harga & spec benar (cocok `specs.js`/`models.js`), `Open in Studio` menutup panel & membawa model terpilih, `Esc` menutup, tanpa overflow.
+  - Fit: slider mengubah readout & kategori, tombol/keyboard ≥44px, tanpa overflow.
+  - Dossier: tambah item ke tray → `Print dossier` memunculkan dossier dengan nama model/harga/total benar; emulate `print` media → dossier terlihat, chrome/header/canvas tersembunyi; tanpa error.
+- **Gate 18 `g18-story` (p375 & d1440):**
+  - `/maison` via link footer: rute dikenali (bukan lost), `h1`/heading Bodoni termuat, 5 kartu calibre ada, link ke Showcase/Studio/Atelier bekerja, tidak overflow, 0 error; footer link `aria-current` saat di `/maison`; round-trip `/`↔`/studio`↔`/atelier`↔`/maison` aman.
+  - Metadata: `meta[property="og:image"]`, `twitter:card`, canonical, JSON-LD valid (parse JSON, 5 Product + Organization), `robots.txt`/`sitemap.xml`/`site.webmanifest`/`apple-touch-icon.png` ada, `og.jpg` 1200×630 (cek dimensi via PIL/JS), 0 request eksternal.
+- **Gate 19 `g19-resilience` (p375 & d1440):**
+  - `data-quality` ada & berubah/tetap valid; pause/resume tidak error.
+  - Shortcut `1–5` di Studio mengganti model/tab/URL; `?` membuka dialog shortcut, Esc menutup; `#sr-live` berubah saat model/chapter berubah; `prefers-reduced-motion` + `prefers-contrast: more` emulate → tidak error/overflow; viewport 720×450 (zoom 200%) tanpa horizontal overflow.
+- **Smoke:** test parser `specs.js` konsisten (setiap model punya field wajib, harga sama dengan `models.js`), fungsi kualitas/selector murni bila ada; jangan turunkan budget §30.
+- **Screenshot baru artefak:** `d1440-compare-full.jpg`, `p375-compare-full.jpg`, `d1440-studio-fit-full.jpg`, `d1440-maison-full.jpg`, `p375-maison-full.jpg`, `d1440-dossier-print.jpg`.
+- Gate lama g1–g16 + P3 tetap lengkap dan hijau.
+
+### 5. Kriteria Selesai
+1. Build + smoke + CI hijau 7 viewport, `violations []`, gate g1–g19 + P3 lolos; 0 error/external/overflow; font & kontras tetap; budget §30 tidak turun.
+2. Visual/audit Director: Compare rapi desktop+mobile, Fit guide jelas, dossier cetak bersih, `/maison` terasa editorial kelas maison (bukan halaman template), metadata lengkap, tidak ada regresi perilaku lama (tray, reserve, hotspot, drag, variant, deep link §29, callout §28b, loupe).
+3. Commit terpisah per pod (`§31 compare/fit/dossier`, `§31 maison & launch metadata`, `§31 adaptive & a11y`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 6. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** jalankan cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila kuota 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, panel Compare terbuka, `/maison` dikenali, `data-quality`, og:image/meta ada) → screenshot Compare/Maison desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, ringkasan gate g17–g19 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §31b Horological Design Pass — "The Five Calibres" (Real Watch Realism: Closed Caseback, Real Movement, Dial/Case Detail)
+
+> **Urutan eksekusi:** sisipan Director setelah §31 LULUS. **Bila §32 sudah berjalan (Hermes sedang mengerjakan §32): selesaikan §32 dulu sampai CI hijau & lapor, lalu kerjakan §31b ini sebelum §33.** Bila §32 belum dimulai: §31b dulu, lalu §32 memakai caseback + movement dari sini. Jangan sentuh `HERMES_TASK.md`. Jangan turunkan gate g1–g20 + P3; jangan mengurangi detail §28–§32 yang sudah lulus.
+> Load skill: `awwwards-master-director`, `threejs-geometry`, `threejs-materials`, `threejs-textures`, `threejs-lighting`, `threejs-shaders`, `threejs-performance`, `threejs-animation`, `frontend-design`, `ui-ux-pro-max`.
+
+### 0. Tujuan & Batasan
+- **Masalah yang diperbaiki (keputusan user + Director):** jam saat ini terbaca terlalu sederhana — case/dial generik untuk 5 model, detail §30 tenggelam di skala hero, dan **caseback tampil terbuka/transparan tanpa penutup**. Untuk produk fiksi yang dijual sebagai *haute horlogerie*, jam 3D harus terlihat **seperti jam mekanik asli** di setiap sudut: dial macro, 360 Studio, caseback, dan exploded §32.
+- **Prinsip:** kepadatan detail horologis yang nyata (bukan poligon asal banyak), **satu bahasa desain per model**, semua detail terlihat di titik fokus mata (macro, loupe, 360, caseback, exploded), tetap 60 fps & tier mobile.
+- **Batasan keras:** tanpa dependency baru, tanpa aset/URL eksternal (semua tekstur prosedural canvas / geometri), tanpa backend/audio/analytics; `DIMS`/`specs.js` tetap sumber angka (case, lug-to-lug, ketebalan, calibre, jewels, vph, reserve, water); hotspot/callout anchor §28b/§30 tetap valid (posisi boleh menyesuaikan geometri baru, id & makna tidak berubah); reduced-motion tetap statis valid; fallback no-gl tetap bekerja.
+- File utama: `src/gl/watch.js`, `src/gl/models/variants.js`, `src/gl/models/origin.js`, `src/gl/shapes.js`, `src/gl/materials.js`, `src/gl/worlds/*.js`, `src/gl/texturelab.js`, `test/smoke.mjs`, `tools/audit/run.mjs`, `tools/audit/analyze.py`.
+
+### 1. Caseback Tertutup (WAJIB — jangan langsung terbuka)
+- **Semua 5 model default (`explode = 0`) punya penutup belakang tertutup rapat**, bukan back terbuka/transparan tanpa penutup:
+  - **Solid screw-down caseback** — Origin, Depth: cakram logam berlapis (outer ring polished + centre disc brushed + chamfer tepi), 6 sekrup/notch (slotted) di circumference ring, gasket karet hitam tipis di celah, engraving dalam (bukan print datar transparan) memuat: `MERIDIAN`, calibre (`M-01`/`M-02`), nama model, `WATER RESISTANT 50 m` / `300 m`, `STAINLESS STEEL`, serial unik per model, dan `A FICTIONAL OBJECT`.
+  - **Exhibition screw-down caseback** — Orbit, Split, Veil: tetap **tertutup** oleh retaining ring logam (dengan 6 micro-screw slotted + chamfer + engraving di ring) yang membingkai jendela sapphire; di balik kaca terlihat movement nyata (lihat §2) — bukan lubang terbuka tanpa bingkai. Tidak ada celah antara case, ring, gasket, dan kaca.
+- Ketebalan nyata: minimal 3 lapis (outer ring / cover disc atau window bezel / glass atau gasket) dengan z-offset berbeda; tidak z-fighting; tidak ada tepi tajam tanpa bevel.
+- **Caseback terbuka hanya di exploded §32**: saat `explode > 0.05`, cover/ring/glass/screw terangkat sebagai part terpisah yang terurut (bukan `casebackG.visible = false` mendadak); saat `explode` kembali < 0.05, caseback menutup lagi. Prinsip yang sama untuk semua animasi explode/mech §32. **Lihat §8b:** untuk Orbit/Split/Veil exploded dilakukan dari depan sehingga caseback exhibition tetap tertutup; yang terangkat adalah modul khas (moonphase/column wheel/skeleton).
+- Bila model memakai caseback solid, movement tetap lengkap di dalam (terlihat di exploded §32) — jangan dihapus.
+
+### 2. Movement Realistis (Calibre) — terlihat di jendela exhibition & exploded §32
+Bangun movement berlapis dari mainplate ke belakang, dengan kedalaman z yang benar (tidak saling tembus, tidak melayang):
+- **Mainplate:** piringan bundar dengan perlage (tekstur canvas) + chamfer tepi + engravings kecil.
+- **Gear train:** barrel (bergerigi + snailing), centre wheel, third wheel, fourth wheel, escape wheel (gigi runcing berfacet), ratchet wheel + crown wheel + click/spring. Semua di bidang z berbeda, gigi terbaca di macro, rasio & arah rotasi konsisten dengan §32 (`mechAt`) dan §29. Jumlah minimal: 6 roda + pinion terlihat.
+- **Bridges (jembatan):** 2–3 jembatan rhodium atau gilt dengan **Côtes de Genève** (tekstur anisotropik + roughness map), tepi **anglage** terang (bevel mengkilap), sekrup **blued** (biru baja, slotted, countersunk), jewel bearing di **gold chaton** (ring emas + ruby merah).
+- **Balance & escapement:** balance wheel berjeruji (3–4 spoke + rim screws kecil), **hairspring spiral** (geometri spiral, bukan silinder), balance cock dengan regulator/stud + shock jewel; pallet fork + pallet jewels + escape wheel terlihat jelas di Veil & exploded.
+- **Rotor (automatic):** setengah lingkaran dengan bobot tepi, engraving `MERIDIAN` + `CAL. M-0x`, ball bearing (5–7 bola terlihat), berputar halus saat tidak explode; model hand-wound (Origin) memakai ratchet + crown wheel dekoratif, tanpa rotor.
+- **Tanda tangan movement per model (wajib berbeda, bukan clone):**
+  - **Origin M-01:** hand-wound 21 jewels — gilt bridges, Côtes de Genève lebar, balance cock sederhana, solid back.
+  - **Depth M-02:** automatic 25 jewels — rhodium bridges, rotor bobot, solid screw-down back dengan engraving 300 m.
+  - **Orbit M-03:** automatic moonphase 23 jewels — moonphase disc 59-tooth + 2 moon discs di balik dial, exhibition back ring.
+  - **Split M-04:** automatic chronograph 27 jewels — **column wheel** (roda kolom bergerigi), lever/vertical clutch, dua subdial, exhibition back ring.
+  - **Veil M-05:** automatic openworked 21 jewels — jembatan skeleton dengan anglage lebar, escapement terlihat dari depan & belakang, exhibition back ring.
+- Engraving & teks memakai canvas high-res (min 512–1024 px untuk area yang terlihat macro), dengan roughness/normal response — bukan tulisan datar tanpa kontras; tetap anti-shimmer di kejauhan.
+
+### 3. Case, Bezel, Lug, Crown, Pusher, Strap
+- **Case:** profil multi-langkah (case middle brushed, chamfer polished, flank brushing halus via roughness map anisotropik); **lug ber-bevel** dengan lug hole + spring bar; caseback step.
+- **Bezel per model:** Origin — polished stepped dress bezel tipis; Depth — **coin-edge knurled bezel** (60 klik §32) + ceramic insert dengan numeral timbul (bukan print) + lume pip di 12 + crown guards; Orbit — bezel tipis + domed sapphire; Split — slim bezel + tachymeter scale di rehaut; Veil — openworked bezel.
+- **Crown:** fluting halus (≥24 alur), pip/tip, ukuran proporsional; Split — 2 **pump pushers** (kanan atas 2 jam & kanan bawah 4 jam) dengan collar; Depth — crown guard terintegrasi.
+- **Crystal:** dome + tepi kaca terlihat (glass edge), highlight tepi + AR tint tipis; tidak menutupi dial/callout.
+- **Strap:** grain kulit (tekstur canvas + roughness), **stitching** di kedua sisi, buckle + keeper loop + spring bar; bracelet steel (varian yang ada) = link bergerigi/articulated rapi (bukan tabung polos).
+
+### 4. Dial, Indeks, Jarum & Tanda Tangan Desain per Model
+- **Wajib di semua model:** applied indices berfacet (bukan kotak datar) dengan frame logam + lume insert; minuterie/chapter ring ber-skala; rehaut; logo **applied metal** (`MERIDIAN` + monogram) yang menangkap cahaya; teks print kecil tajam (`SPECS`/calibre/jewels/vph); **jarum ber-bevel facet** (dauphine/baton/sword sesuai model) dengan lume insert, central boss/cap, dan detik/subdial.
+- **Origin:** guilloché lebih dalam (normal map), jarum dauphine polished, small-seconds subdial snailed di 6, indeks double-baton applied, rehaut tipis.
+- **Depth:** dial matte/grain, indeks besar dengan lume tebal, jarum bolder dengan lume penuh, bezel insert ceramic dengan angka timbul, lume pip, subdial/depth gauge sesuai copy yang ada.
+- **Orbit:** aperture moonphase nyata (disc + 2 moon + bintang, tepi aperture ber-chamfer), subdial 24h/pointer-date, dial celestial guilloché/sunray, jarum dauphine.
+- **Split:** bicompax snailed subdial (30-menit di 3, small seconds di 9), tachymeter rehaut, baton hands dengan ujung chrono aksen, central chrono seconds, pusher pump.
+- **Veil:** skeleton dial/openworked bridges dengan anglage, ring sunray/smoked, escapement terlihat, jarum skeleton.
+- Angka & label tetap konsisten dengan `src/config/specs.js` (calibre, jewels, vph, reserve, water, diameter) — tidak ada angka baru yang bertentangan.
+
+### 5. Material & Shading (prosedural, tanpa aset eksternal)
+- Tambah tekstur canvas di `materials.js`/`texturelab.js`/`variants.js`: brushed steel (anisotropy map), sunray dial, snailing, perlage, Côtes de Genève, ceramic bezel, lume, engraving normal/roughness.
+- Gunakan `MeshPhysicalMaterial` (clearcoat/roughness/metalness) untuk polished steel/gold; env existing §30 dipakai lebih efektif; tidak menambah postprocessing berat/HDR eksternal.
+- **Instancing** untuk sekrup, jewel, gigi, stitches; **merge** geometri statis; texture **atlas**; hindari material unik berlebihan (hemat draw call).
+
+### 6. Budget, Performa & Kompatibilitas
+- **Budget geometri:** scene desktop ≤ **90.000 tris**, tier mobile/medium-low (via `core/quality.js` §31) ≤ **48.000 tris** — kurangi segmen/part mikro (skrup mikro, polish layer, tekstur resolusi) di tier rendah; `window.__meridianStats()` melaporkan `tris`, `meshes`, `textures` per model.
+- Draw call tidak naik >15% dari baseline §31; JS gzip tetap di bawah ambang gate g16; tidak menambah dependency.
+- Semua gate **g1–g20 + P3** tetap hijau di 7 viewport: 0 overlap (>0.5%), kontras ≥4.5:1, 0 console error, 0 external, 0 overflow, tap ≥44px; `test/smoke.mjs` tetap lulus (`portrait framing ok`, `callouts ok`, `dims ok`, `specs/fit/quality ok`).
+- Hotspot & callout anchors (`dial`, `strap`, `case`, `cal`, `crown`/`crystal`, dll.) tetap valid; posisi boleh disesuaikan ke geometri baru tanpa melonggarkan gate g4/g7/g12/g16.
+
+### 7. Interaksi dengan §32 (Exploded/mech) dan §33 (Studio Caseback)
+- **§32:** exploded chapter kini untuk kelima model bab 3 (lihat §8b): `origin-3`/`depth-3` mengangkat **caseback solid tertutup** (cover/gasket/screw) lalu membuka movement §2; `orbit-3`/`split-3`/`veil-3` caseback exhibition tetap tertutup dan modul khas terangkat dari depan; `mechAt(modelId, ch, q)` tetap menggerakkan gear train/balance/bezel/lume; saat `explode = 0` jam utuh dengan caseback tertutup. Jika §32 sudah diimplementasikan dengan part sederhana, upgrade geometrinya tanpa mengubah API/state gate g20.
+- **§33 S1:** toggle `Caseback` di Studio menampilkan sisi belakang **tertutup** — engraving + sekrup untuk model solid back, retaining ring + jendela sapphire + movement untuk model exhibition back. Jangan menampilkan movement "terbuka" tanpa penutup/kaca.
+- **§36 (nanti):** film memakai rig final §31b — jangan render sebelum §31b lulus.
+
+### 7a. Optical & Living Detail (wajib — disetujui user, 2026-12-29)
+- **Optical realism (murah, efek besar):**
+  - Crystal: AR tint tipis kebiruan/violet pada sudut grazing (view-dependent), tepi kaca terlihat (glass edge thickness), highlight specular yang bergeser saat jam diputar/drag/scroll (env/light sweep, deterministik dari state rotasi — bukan animasi acak).
+  - Dial depth: rehaut miring, chapter ring sebagai part terpisah, bayangan gradient halus di bawah applied indices & logo applied metal (decal gradient, tanpa SSAO), logo/monogram menangkap cahaya.
+  - Contact AO mikro: di bawah lug, strap/bracelet, sela case-lug, dan **gasket hitam tipis** di celah caseback; bayangan kontak jam terjaga di permukaan.
+- **Living mechanics (kecil di kode, besar di rasa):**
+  - Balance amplitude mengikuti `reserve` (mis. faktor `0.55 + 0.45 * reserve/42`, deterministik) — bukan berdenyut konstan.
+  - Rotor (Depth/Orbit/Split/Veil) berputar karena inersia drag/scroll (damped, deterministic dari delta rotasi/scroll, bukan loop tetap); hand-wound Origin memutar ratchet/crown wheel saat winding.
+  - Gigi meshing fase-benar sesuai rasio jumlah gigi (tidak saling tembus); rasio konsisten dengan `mechAt` §32.
+  - Slot sekrup caseback sejajar rapi (variasi sudut ≤ 2°, kebiasaan watchmaker asli); crown berputar saat winding; pusher Split punya travel tekan (depressed saat start/stop/reset); bezel Depth punya micro-snap per klik; lume Depth "charge" lalu decay halus deterministik dari `q`.
+- **Strap & hardware:** ketebalan kulit 4.2 mm dengan edge paint, pori kulit (normal map), jahitan stitching 3D, ujung strap melengkung (bukan potongan datar), buckle dengan prong/tang + engraving monogram, keeper loop duduk di kurva; bracelet = link articulated dengan chamfer tepi.
+- **Silhouette 375:** kelima model harus dapat dibedakan pada lebar ≤220 px (Depth: knurl + crown guard; Orbit: aperture moonphase; Split: bicompax + pump pusher; Veil: skeleton/anglage; Origin: dress tipis) — verifikasi lewat screenshot `p375-horo-*`.
+- Semua prosedural (canvas/shader/uniform, tanpa aset eksternal, tanpa postprocessing berat); reduced-motion = pose statis representatif (tanpa roll/breathing/inersia); tetap dalam budget tris & draw call §6.
+- **Debug state & gate:** perluas `window.__meridianStats().watch` dengan `living = { balanceAmp, rotorAngle, screwSlotsAligned, crystalAR, gasket, rotorType, signature }` dan `silhouette` per model; g20b (d1440) meng-assert: `crystalAR === true`, `gasket === true`, `screwSlotsAligned === true`, `rotorAngle` berubah setelah drag/scroll (model ber-rotor), `balanceAmp` lebih tinggi pada reserve tinggi vs rendah, `rotorType === 'hand-wound'` untuk Origin dan `'automatic'` untuk lainnya, `silhouette` kelima model unik.
+
+### 7b. Surface Imperfection & Grounding Pass *(amandemen Director, 2026-12-29; aditif, jangan longgarkan §7a/§8b/g20b yang sudah ada)*
+
+**Hasil cek kode:** roughness/anisotropy map (brushed steel, Geneva, perlage), clearcoat, AR iridescence, env studio prosedural via PMREM (`env.js`, 8 light cards × 3 tema), dan contact shadow di Studio (`worlds/studio.js` radial plane) **sudah ada**. Tiga celah kecil yang ditutup di sini — semuanya prosedural, deterministik, tanpa aset eksternal, tanpa postprocessing berat, tanpa draw call berarti:
+
+1. **Crystal & caseback smudge (fingerprint haze).** Tambah roughness/clearcoat-roughness halus pada crystal (dan exhibition caseback bila ada): canvas 512 px (boleh di-bake ke map yang sudah ada; maks +1 texture unit per model), pola noise/arc samar dengan alpha ≤0.35, area ≤15% permukaan, deterministik per model. Terlihat hanya saat light sweep/grazing; **tidak boleh** mengganggu keterbacaan dial, kontras teks, atau `crystalAR === true`. Debug: `watch.finish = { smudge: true, edgeWear: true, scratches: true, grounding: true }`.
+2. **Edge wear & micro-scratches** pada case flank, chamfer, buckle, crown, caseback rim (**bukan** dial): edge wear = roughness sedikit lebih rendah + albedo +4–6% pada bevel; micro-scratch = hairline acak deterministik (≤40 per model, panjang 4–20 px, opacity 0.05–0.12) di map roughness/normal yang ada. Tidak mengubah silhouette, tidak menambah mesh.
+3. **Grounding contact shadow di Showcase, Atelier & Coda (bukan hanya Studio).** Plane radial-gradient lembut (pola `shadowTex` Studio, opacity puncak ≤0.28, `depthWrite:false`) di bawah watch: Showcase (chapter model + finale lineup), Atelier (bila watch tampil), Coda wrist. Skala/posisi mengikuti pose & skala watch; saat `explode > 0.15` opacity turun bertahap hingga ≤0.05 (jam terangkat), kembali saat solid. **Tidak** menutupi teks/CTA/leader line dan tidak menaikkan overlap/contrast probe; area teks tidak boleh terkena plane. Reduced/low-tier: shadow tetap ada statis (low: radial lebih sederhana). Total tambahan draw call ≤2 per world.
+
+**Gate (aditif `g20b-horology`):**
+- `watch.finish` keempat flag true di 5 model; tri/draw call dalam budget §6 (+≤2 draw call); texture per model naik ≤1.
+- Smudge: dengan debug toggle read-only (`window.__meridianDebug?.smudge(false)` atau setara) bandingkan capture area crystal on/off → mean abs diff 0.3–4/255 (halus, bukan blotch); `crystalAR === true` tetap; kontras teks/dial tidak turun.
+- Edge wear/scratch: capture makro caseback/crown → stddev lokal pada area bevel/scratch di atas baseline flat namun di bawah ambang noise berlebih; tidak terlihat di siluet 375.
+- Grounding: di Showcase chapter Origin & finale lineup, pixel tepat di bawah case lebih gelap dari field ≥6%; plane tidak berada di bawah elemen teks (overlap probe tidak berubah); Studio shadow tetap; reduced-motion shadow tetap statis.
+- Screenshot: retake `d1440-horo-origin-dial.jpg`, `d1440-horo-depth-dial.jpg`, `d1440-horo-veil-dial.jpg`, `d1440-horo-origin-3-exploded-full.jpg`, `d1440-craft-crown.jpg` (atau nama crown/caseback yang ada); tambah `d1440-grounding-origin.jpg` dan `d1440-grounding-finale.jpg` (opsional bila flaky). Cek visual: smudge halus (bukan noda), shadow tidak berbentuk kotak.
+- Smoke: `smudgeAlpha(seed, u, v)` deterministik ∈ [0, 0.35]; `groundShadowOpacity(explode)` monoton turun 0.28 → ≤0.05 saat explode 0 → 0.5; `scratchCount(model)` ≤40 dan deterministik.
+
+**Eksekusi:** kerjakan sebagai bagian dari §31b saat ini (bila §31b sudah dilaporkan final sebelum amandemen terbaca, buat commit lanjutan `§31b finish pass: smudge, wear, grounding` sebelum melapor ulang). Jangan ubah assertion gate lama; hanya menambah.
+
+### 8. Gate `g20b-horology` (p375 & d1440) + Smoke + Screenshot
+- **Smoke (`test/smoke.mjs`):** untuk 5 model via `createWatch`/variants: (a) caseback cover tertutup ada & terlihat saat default (`explode=0`), jumlah screw/slot ≥4; (b) part movement ≥ ambang (gear ≥6, bridge ≥2, jewel ≥10, screw ≥8, balance + hairspring); (c) bounds tidak NaN, sejalan `DIMS`; (d) tri budget per model ≤ budget; (e) `mechAt` §32 tetap lulus; (f) dispose bersih.
+- **Expose debug state** (read-only) untuk audit, mis. `window.__meridianStats().watch = { model, tris, meshes, textures, caseback: 'closed'|'open', casebackType: 'solid'|'exhibition', screws, gears, bridges, jewels, rotor }`.
+- **Gate 20b (p375 & d1440):**
+  - Caseback: semua model default `caseback === 'closed'`; `screws >= 4`; `casebackType` sesuai model (solid Origin/Depth, exhibition Orbit/Split/Veil); setelah masuk `origin-3` q≈0.45 (exploded) caseback offset/terbuka (`caseback === 'open'` atau part caseback terdorong), q≈0.98 kembali `closed`.
+  - Movement: `gears >= 6`, `bridges >= 2`, `jewels >= 10`, `screws >= 8`, rotor ada untuk Depth/Orbit/Split/Veil; `hairspring`/balance ada.
+  - Diferensiasi model: signature map unik (mis. `signature: 'hand-wound-gilt' | 'auto-rotor-300m' | 'moonphase' | 'column-wheel' | 'openworked'`) berbeda untuk kelima model.
+  - Exploded signature (§8b): kelima model bab 3 → `explode(0.10)=0`, `explode(0.45)>0.05`, `explode(0.98)=0`, `kind` sesuai (`back` Origin/Depth, `front` Orbit/Split/Veil), Origin/Depth `caseback open` di tengah & `closed` di awal/akhir, Orbit/Split/Veil `caseback closed` di semua sampel + part front terangkat, callout anchor model terlihat/inVp di tengah, pixel diff tengah vs utuh, reduced statis explode 0.
+  - Optical & living (§7a): `crystalAR === true`, `gasket === true`, `screwSlotsAligned === true`; `rotorAngle` berubah setelah drag/scroll untuk model automatic (Origin `hand-wound`); `balanceAmp` beda antara reserve tinggi vs rendah; `silhouette` unik 5 model.
+  - Budget: `tris <= 90000` (desktop) dan tier lebih rendah (`medium`/`low`) menurunkan tris/segmen (assert `tris` turun atau `pixelRatio` turun).
+  - Regresi: 0 console error, 0 overflow, 0 overlap, kontras tetap; screenshot.
+- **Screenshot baru (wajib, close-up jam memenuhi frame, tanpa UI via hide selector yang ada):**
+  - `d1440-horo-{origin,depth,orbit,split,veil}-dial.jpg` (5 shot macro depan: dial, indeks, jarum, case/bezel).
+  - `d1440-horo-{origin,depth,orbit,split,veil}-back.jpg` (5 shot macro belakang: caseback tertutup + engraving / exhibition window + movement).
+  - `p375-horo-origin-dial.jpg`, `p375-horo-veil-back.jpg` (2 shot mobile).
+  - Exploded per model (§8b): `d1440-origin-3-exploded-full.jpg` (retake), `d1440-depth-3-exploded-full.jpg`, `d1440-orbit-3-exploded-full.jpg`, `d1440-split-3-exploded-full.jpg`, `d1440-veil-3-exploded-full.jpg`, `p375-orbit-3-exploded-full.jpg`.
+  - Retake `d1440-craft-coda.jpg` + `d1440-craft-{origin,depth,orbit,split,veil}.jpg` agar mencerminkan geometri baru (opsional: seragamkan 2880×1800).
+
+### 8b. Exploded Signature per Model (disetujui user, 2026-12-29 — menggantikan "hanya `origin-3`")
+
+- **Tujuan:** kelima model punya momen exploded sendiri di bab 3-nya (`origin-3`, `depth-3`, `orbit-3`, `split-3`, `veil-3`) yang memamerkan tanda tangan kaliber masing-masing dari §2/§4 — bukan clone gaya Origin. API `mechAt(modelId, ch, q)`/state `explode` §32 tetap dipakai; jangan melonggarkan `g20-vitrine` (probe `origin-3` & callout tetap lolos, boleh ditambah assertion baru).
+- **Envelope seragam (semua model, bab 3):** `q<0.22` utuh (`explode=0`) → `0.22–0.62` part terpisah rapi sepanjang sumbu (offset monoton, tanpa clipping/tabrakan/z-fighting, easing halus) → `0.62–0.92` merakit kembali → `q≥0.92` utuh (`explode=0`). Deterministik dari `q`; `prefers-reduced-motion`: utuh statis `explode=0` (tanpa animasi), callout/readout tetap.
+- **Per model (wajib berbeda):**
+  - **Origin `origin-3` — full calibre axial:** caseback solid (cover + gasket + 6 screw) terangkat ke belakang; movement hand-wound gilt (mainplate, gear train, 2–3 bridge, balance + hairspring, ratchet/crown wheel) terpisah berurutan; tanpa rotor; merakit kembali rapi.
+  - **Depth `depth-3` — 300 m caseback + lume:** fokus lume (`LUME 100%` + HUD tetap) sambil caseback solid 300 m (cover ber-engraving + gasket hitam) terangkat; rotor berbobot + automatic bridges/gear train terangkat terbatas; dial tetap; lume glow terlihat; menutup kembali.
+  - **Orbit `orbit-3` — moonphase module (dari depan):** caseback exhibition tetap tertutup; modul moonphase di bawah dial terangkat ke depan sejajar sumbu (cam 59-tooth, dua cakram bulan, star dome, gear); cam maju satu step diskret selama exploded (tetap memenuhi cek `camTurns` kelipatan 59-tooth §32), lalu kembali.
+  - **Split `split-3` — column wheel + chronograph (dari depan):** caseback exhibition tetap tertutup; column wheel (8 kolom), chrono bridge, lever/clutch, dan pump pusher (kanan atas/bawah) terpisah ke depan; column wheel berputar terlihat & pusher travel, chrono sweep §32 tetap jalan; lalu menyatu.
+  - **Veil `veil-3` — skeleton & escapement (dari depan):** caseback exhibition tetap tertutup (sesuai copy "There is no caseback to open"); jembatan skeleton + balance + hairspring + escapement terangkat ke depan seperti tray watchmaker; balance berdenyut selama terpisah; lalu menutup.
+- **Amandemen §1 untuk exploded:** kalimat "Caseback terbuka hanya di exploded §32" berlaku untuk **Origin/Depth** (cover solid terangkat saat `explode>0.05`). Untuk **Orbit/Split/Veil** caseback exhibition (retaining ring + 6 micro-screw + gasket + sapphire) **tetap tertutup** selama exploded karena exploded dilakukan dari depan; default `explode=0` semua model tetap `caseback='closed'`.
+- **Part & debug state:** beri nama group part (`explode-cover`, `explode-gasket`, `explode-gears`, `explode-bridges`, `explode-balance`, `explode-rotor`, `explode-moonphase`, `explode-columnwheel`, `explode-pushers`, `explode-skeleton`, dst.) dan ekspos read-only `window.__meridianStats().watch.explode = { active, q, kind: 'back'|'front', parts: [{ name, offset }], caseback }` (atau field setara yang dibaca gate). `explodeAt(modelId, ch, q)` (atau `mechAt(...).explode` + offsets) diekspor untuk smoke.
+- **Smoke (`test/smoke.mjs`):** untuk 5 model × bab 3: `explode(0.1)=0`, `explode(0.45)>0.05`, `explode(0.98)=0`, nilai tidak NaN; offset part terurut & berbeda per model; Origin/Depth `kind='back'` + part cover/gasket ada; Orbit/Split/Veil `kind='front'` + part khas ada (`moonphase`/`columnwheel+pushers`/`skeleton+escapement`), caseback tetap closed; `mechAt` §32 tetap lolos; dispose bersih.
+- **Gate `g20b-horology` (p375 & d1440) tambahan:** untuk tiap model di bab 3 q≈0.10, 0.45, 0.98: `explode(0.10)=0`, `explode(0.45)>0.05`, `explode(0.98)=0`; `kind` sesuai; Origin/Depth `caseback==='open'` di tengah & `'closed'` di awal/akhir; Orbit/Split/Veil `caseback==='closed'` di semua sampel + part front terangkat (`parts` offset >0); pixel canvas q≈0.45 berbeda dari q≈0.98 (diff > threshold); callout anchor model (`origin-3`, `orbit-3`, `split-3`, `veil-3`) tetap terlihat & `inVp` di q≈0.45, tidak overlap teks; 0 error/overflow; reduced-motion: explode statis 0 + callout tetap.
+- **Screenshot baru:** `d1440-origin-3-exploded-full.jpg` (retake dengan geometri §31b), `d1440-depth-3-exploded-full.jpg`, `d1440-orbit-3-exploded-full.jpg`, `d1440-split-3-exploded-full.jpg`, `d1440-veil-3-exploded-full.jpg`, dan `p375-orbit-3-exploded-full.jpg` (mobile). Sertakan di laporan + `d1440-{model}-horo` shots.
+- **Budget:** exploded hanya mengubah transform group part yang sudah ada (tanpa menambah mesh baru di luar §31b); tris/mesh tetap dalam budget §6; matikan animasi/hidden group saat tidak di bab exploded.
+
+### 9. Urutan Kerja & Commit
+1. **Caseback tertutup + movement realistis** (solid/exhibition, screw/gasket/engraving, mainplate/gear/bridge/jewel/screw/balance/hairspring/escapement/rotor, signature per model) — jangan ubah dial dulu.
+2. **Dial, indeks, jarum, case/bezel/crown/pusher/strap per model** (applied indices, snailed subdial, moonphase aperture, bicompax, skeleton, lug bevel, knurling, stitching).
+3. **Material/tekstur + budget/perf** (canvas textures, anisotropic, clearcoat, instancing, tier detail).
+4. **Exploded signature per model (§8b)** — Origin/Depth dari belakang (cover solid + gasket), Orbit/Split/Veil dari depan (moonphase / column wheel+pushers / skeleton+escapement) dengan envelope `q` seragam; API `mechAt`/`explode` §32 dipertahankan.
+5. **Gate `g20b-horology` + smoke + screenshot (termasuk 6 shot exploded §8b) + retake craft**; CI 7 vp hijau `violations []`.
+6. **Laporan** ke Director dengan URL preview, commit, run CI, artifact, ringkasan angka (`tris`, `meshes`, `screws`, `gears`, `bridges`, `jewels` per model) + tabel exploded per model + catatan deviasi.
+
+### 10. Langkah Terakhir (Wajib)
+1. `npm run build && node test/smoke.mjs` hijau.
+2. Pastikan preview lokal `http://127.0.0.1:4173` 200 (`curl -sI`), restart bila perlu; jalankan `cloudflared tunnel --url http://localhost:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 &`, tunggu URL `https://*.trycloudflare.com` di log, laporkan URL publik.
+3. Self-check Playwright MCP pada URL trycloudflare tersebut (atau fallback lokal/CI artifact bila MCP 401): `browser_navigate` → `browser_console_messages` → `browser_evaluate` cek overflow → `browser_close` (hemat kuota Browserless).
+4. Update `PROGRESS.md` + lapor Director: URL preview, commit, run CI, artifact, ringkasan gate `g20b-horology`, daftar screenshot, catatan deviasi. Jangan sentuh `HERMES_TASK.md`.
+
+---
+
+## §32 Showcase — "The Vitrine": Mechanical Scrub, Macro Light, Exploded Chapter, Collection Index & Finale Lineup
+
+> **Urutan eksekusi:** setelah §31 selesai (wajib setelah §28 lulus, §28b callout, §29 deep link/horology, §30 detail, §31 compare/specs/metadata). Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `threejs-animation`, `threejs-lighting`, `threejs-interaction`, `threejs-performance`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`.
+
+### 0. Tujuan & Batasan
+- Showcase tetap **zero-input membaca** (scroll saja sudah cukup), tapi setiap bab detail terasa seperti *mechanical demonstration* sinematik, bukan sekadar kamera berputar. Semua fitur tetap jalan di `prefers-reduced-motion` (statis/deterministik), tanpa dependency baru, tanpa request eksternal, tanpa mengubah copy/harga/urutan 5 model × 4 bab + finale/Coda, tanpa melonggarkan gate g1–g21 + P3.
+
+### 1. Mechanical Cause-and-Effect Scrubbing
+File: `src/gl/worlds/showcase.js`, `src/gl/models/variants.js`, `src/gl/models/*.js`, `src/gl/watch.js`, `src/story/showcase.js`, `test/smoke.mjs`.
+- Buat fungsi murni `mechAt(modelId, ch, q)` (diekspor untuk smoke) yang memetakan progres bab `q∈[0,1]` ke parameter mekanis deterministik; terapkan di update 3D Showcase (tidak bentrok dengan live horology §29):
+  - **Origin** — `origin-3`: rotor/gear train/balance bergerak halus mengikuti `q` (caseback hidup); `origin-4` tetap tenang.
+  - **Depth** — `depth-2`: bezel berputar **60 klik** nyata (rotasi insert/coin-edge terkuantisasi per klik, sinkron readout `BEZEL 000°..120°`); `depth-3`: ambient meredup + `emissiveIntensity` lume pada indices & hands naik bertahap (lume glow), readout `LUME 100%`.
+  - **Orbit** — `orbit-3`: cam 59-tooth maju diskret per "hari" + moon disc/star dome mengikuti `q`; `orbit-2` tetap fase aktual §29.
+  - **Split** — `split-3`/`split-4`: sweep chronograph + register 30 menit tersapu `q` (bukan hanya DOM), pusher tidak perlu klik.
+  - **Veil** — `veil-3`: balance berdenyut dengan amplitudo mengikuti `q`, bridge/skeleton membuka halus (opacity/posisi kecil) agar escapement terlihat.
+- Reduced-motion: semua parameter statis di pose representatif (mis. bezel 50%, lume 100%, balance diam) — bukan `NaN`/hilang.
+
+### 2. Chapter Inspection Camera & Light Rigs
+File: `src/gl/worlds/showcase.js`, `src/gl/keyframes.js`, `src/gl/env.js`, `src/gl/materials.js`.
+- Setiap bab detail (`origin-3`, `depth-2`, `orbit-3`, `split-3`, `veil-3`) dapat **light cue** halus (raking key light, rim, reflective sweep) via uniform/intensitas lampu yang di-lerp dari `q`, tanpa postprocessing berat.
+- Tambah momen **dolly-in makro** singkat di tengah bab detail (kamera mendekat ~8–12% ke part yang dibicarakan lalu kembali) tanpa mengubah zona copy; update `POSES`/`cameraAt` dan pastikan `portrait framing ok` + overlap gate 7 viewport tetap hijau. Callout §28b tetap menempel dan tidak overlap.
+- Opsional ringan: vignette/paper grain CSS halus di Showcase (tidak menutupi teks, reduced off).
+
+### 3. Exploded Caseback Chapter (`origin-3`)
+File: `src/gl/watch.js`/`variants.js`/`worlds/showcase.js`, `src/ui/callouts.js`, `src/story/showcase.js`.
+- Di `origin-3` ("Open the back and the argument ends."): `q<0.22` utuh; `0.22–0.62` caseback ring + rotor + bridges + gear train **terpisah rapi sepanjang sumbu** (exploded view terurut, tanpa clipping/tabrakan); `0.62–0.92` merakit kembali; `q≥0.92` utuh. Callout `CAL. M-01 · 21 JEWELS · 21,600 VPH` (§28b) menempel ke movement dan tetap terlihat sepanjang bab.
+- Tidak mengubah pose/overlap; reduced-motion: tampil utuh statis + callout (tanpa animasi explode).
+
+### 4. Collection Index + Chapter Scrubber
+File: `index.html`, `src/story/showcase.js`, `src/ui/*` (index overlay/rail), `src/styles/showcase.css`, `src/config/specs.js`.
+- Upgrade overlay Index menjadi editorial **Collection Index**: 5 model (nomor, nama Bodoni, tagline/kicker, harga "from $…" + 3 spec kunci dari `specs.js`), masing-masing **4 tick bab** (`01–04`) yang menyala sesuai bab aktif (scroll-spy); tombol `Open in Studio` (set model + navigasi `/studio`) dan `Compare` (buka compare panel §31); klik tick/model melompat ke bab (`scrollToModel`/chapterRange); fokus trap, Esc/scrim menutup, keyboard Enter/Space; mobile stack tanpa overflow.
+- Rail/HUD menampilkan indikator bab `CH 02 / 04` (atau 4 dot) yang update saat scroll; tetap `aria-current`/`aria-pressed`; tidak menambah canvas.
+
+### 5. Finale — "The Collection" Lineup
+File: `index.html` (finale), `src/gl/worlds/showcase.js`, `src/story/showcase.js`, `src/styles/showcase.css`.
+- Finale menampilkan 5 jam di plinth/baris dengan **reveal bertahap mengikuti scroll** (spread + stagger halus, bayangan kontak); di bawah tiap jam label editorial `01 Origin — from $2,850` (nominal dari config/specs, bukan hardcode) + tautan kecil ke model/Studio.
+- CTA finale: `Compare the collection` (buka compare panel §31) dan `Make it yours` (ke `/studio`); tombol ≥44px, fokus jelas; mobile: lineup scroll horizontal/stack rapi tanpa overflow horizontal halaman; reduced: lineup statis rapi.
+- Jangan mengubah teks finale yang ada ("One house. Five ways to keep time.") selain penambahan label/CTA.
+
+### 6. Ambient Life + Per-Model Share Metadata
+- **Ambient:** micro-drift kamera idle sangat halus (±0.5°) dan parallax pointer desktop (maks 6px, hanya di Showcase, tidak mengganggu drag/scroll); dust motes/paper grain tipis opsional; **mati total saat reduced-motion / sentuh**.
+- **Per-model meta:** saat `?model=` valid dibuka, update `document.title`, `meta[name=description]`, `og:title`, `og:description`, `og:image` ke model tersebut (mis. `public/og-origin.jpg` .. `og-veil.jpg`, 1200×630 self-hosted dari macro §30/final shot); kembali ke default saat tanpa model/route lain. `canonical`/`og:url` tetap domain placeholder; 0 request eksternal.
+
+### 7. Audit Gate 20 (`g20-vitrine`) + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke:** unit test `mechAt`: nilai valid untuk semua model/bab, monoton/terkuantisasi (Depth 60 klik), tidak ada NaN; anchor callout origin-3 valid; fungsi `specs` tetap konsisten.
+- **Gate 20 (p375 & d1440):**
+  - Mechanical: Depth `depth-2` q≈0.2 vs q≈0.8 → state bezel berbeda & readout `BEZEL` sesuai; `depth-3` q≈0.8 → emissive lume > q≈0.1; Split sweep berbeda; Orbit cam step berbeda; Veil balance berbeda.
+  - Exploded: `origin-3` q≈0.45 → offset explode > threshold; q≈0.98 → offset ≈0; callout terlihat; tanpa overlap/overflow.
+  - Index: buka Index → 5 model × 4 tick ada, tick aktif = bab saat ini, `Compare` & `Open in Studio` bekerja, Esc menutup; rail/HUD `CH xx / 04` update.
+  - Finale: 5 label nama+harga cocok config; CTA `Compare the collection` membuka compare; `Make it yours` ke Studio; tidak overflow.
+  - Meta: `/?model=orbit` → title/og:image orbit & `og-orbit.jpg` 1200×630 ada; `/` tanpa query → meta default; 0 error/external.
+  - Reduced-motion: viewport reduced → mech statis (tanpa error), explode statis, callout tetap, ambient mati.
+- **Screenshot baru:** `d1440-showcase-index-full.jpg`, `p375-showcase-index-full.jpg`, `d1440-origin-3-exploded-full.jpg`, `d1440-depth-3-lume-full.jpg`, `d1440-finale-collection-full.jpg`, `p375-finale-collection-full.jpg`.
+- Gate lama g1–g19 + P3 tetap lengkap dan hijau.
+
+### 8. Kriteria Selesai
+1. Build + smoke + CI hijau 7 viewport, `violations []`, g1–g20 + P3 lolos; 0 error/external/overflow; kontras & font tetap; budget §30 tidak turun.
+2. Visual Director: bab detail terasa mekanis hidup (bezel klik, lume, cam bulan, chrono, balance), exploded `origin-3` rapi dan kembali utuh, Index editorial + tick bab akurat, finale lineup menjual dengan CTA bekerja, ambient halus, meta per model benar; zero-input Showcase tetap.
+3. Commit terpisah (`§32 vitrine: mechanical & lights`, `§32 vitrine: exploded & index/finale`, `§32 vitrine: meta & ambient`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 9. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, Index buka/tutup, tick bab aktif, `?model=orbit` meta berubah, callout origin-3 ada) → screenshot Index/finale/exploded desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, ringkasan gate g20 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §33 Studio, Atelier & Maison — Craft, Ownership & Living Colophon
+
+> **Urutan eksekusi:** setelah §32 selesai. Jangan turunkan gate g1–g20 + P3; jangan sentuh `HERMES_TASK.md`. Koordinat/kamera mengikuti hasil final §28/§28b/§29/§30.
+> Load skill: `awwwards-master-director`, `frontend-design`, `ui-ux-pro-max`, `threejs-interaction`, `threejs-animation`, `threejs-performance`, `lenis-smooth-scroll`, `web-design-guidelines`, `slides`.
+
+### 0. Tujuan & Batasan
+- Melengkapi halaman selain Showcase agar tiap rute punya "momen" khas dan nilai jual: Studio untuk **kepemilikan & ekspresi**, Atelier untuk **proses & presisi**, Maison untuk **cerita & bukti craft**, 404 untuk **kepribadian**. Tanpa backend/payment/analytics/audio, tanpa dependency baru, tanpa request eksternal; reduced-motion & a11y tetap.
+
+### 1. Studio — Ownership & Expression
+File: `src/gl/worlds/studio.js`, `src/ui/studio.js`, `src/gl/watch.js`/`variants.js`, `src/config/models.js`, `src/config/specs.js`, `src/styles/studio.css`, `index.html`.
+- **S1. Caseback view toggle:** tombol `Caseback` / `Front` (≥44px, `aria-pressed`) di viewer Studio memutar watch halus ke belakang (pose kamera belakang, 450–550ms; reduced instan) sehingga movement + caseback engraving §30 terlihat; hotspot & hotspot-focus §28b tetap bekerja di kedua sisi; drag rotasi tetap; `data-studio-view="front|back"`; deep link `?view=back` (§29 parser diperluas) dan `Copy link` menyertakan `view` bila back; ganti model/Reset tidak merusak state; tombol tidak bentrok dengan Loupe/Chrono/Fit.
+- **S2. Export configuration card:** tombol `Save card` (≥44px, di near Reserve/panel) membuat PNG 1200×1500 via 2D canvas (tanpa network): field paper, wordmark SVG/monogram, snapshot watch (`getWorld().snapshot()`), nama model (Bodoni), harga, chip opsi varian + ukuran strap, kalimat "MERIDIAN — a fictional object" + URL deep link teks; trigger download `meridian-<model>-<case>-<dial>.png` via `a[download]` + `toBlob`; status `Card saved` (`aria-live="polite"`) reset ~1.6s; tidak masuk tray dan tidak mengubah state.
+- **S3. Strap length selector:** grup `Strap length` di panel Studio: `S · 150 mm`, `M · 160 mm` (default), `L · 170 mm` untuk strap leather/rubber (untuk bracelet opsi `S/M/L` links tetap boleh); tanpa ubah harga; state tersimpan di varian/session, masuk `buildStudioQuery` (`size=m|l|s`), dossier §31, export card, dan reset saat Reset/standard; tidak merusak gate varian/harga/g7/g8. Jika terlalu invasif, minimal simpan sebagai preferensi terpisah di panel — jangan ubah skema harga.
+- **S4. Hotspot keyboard nav:** hotspot `<button>` dapat dilalui Tab; saat fokus di hotspot, `←/→`/`↑/↓` memindah fokus antar-hotspot, `Enter/Space` membuka kartu, `Esc` menutup; `aria-expanded` benar; tidak menangkap panah saat fokus di input/slider.
+- **S5. Touch parity & inertia (disetujui user, 2026-12-29):** di viewer Studio, dukung **pinch-to-zoom 1×–2.5×** (dua pointer, `pointerdown/move/up` dengan pointer capture; jarak antar-pointer → skala kamera/objek, bukan zoom halaman), **drag dengan inersia** (setelah `pointerup` rotasi lanjut melambat lalu settle; damping deterministik) + **double-tap reset** ke pose standar; `touch-action: none` hanya di area viewer (halaman tetap bisa scroll di luar viewer); tidak bentrok dengan drag 3D, Loupe, hotspot, atau Fit guide; reduced-motion: tanpa inersia (langsung settle) tetapi pinch tetap berfungsi; expose state `data-zoom` / `__meridianStats().studio.zoom` untuk gate g21 (simulasi pinch via CDP `Input.dispatchTouchEvent` atau pointer events sintetis → zoom berubah >1.2×, double-tap → kembali 1×, inersia berhenti <1.5s; 0 error/overflow).
+
+### 2. Atelier — Process Navigation & Live Test
+File: `src/story/atelier.js` (atau padanan), `src/gl/worlds/atelier.js`, `index.html`, `src/styles/atelier.css`, `src/router.js` (query §29), `src/main.js`.
+- **A1. Bench rail + deep link:** rail vertikal/kiri-bawah editorial untuk 6 bab + `FIFTY YEARS` (nomor + judul singkat), scroll-spy aktif, klik/keyboard (`1–7`, Enter) lompat ke bab; `/atelier?ch=4` deep link mendarat di bab 04 (validasi 1..6 + epilogue `e`/`7`; invalid → bab 1 tanpa error). Rail tetap 44px target, tidak menutupi copy/callout, mobile ringkas/tidak overflow.
+- **A2. Live test readouts (scrub-linked):**
+  - Bab 03: readout mono `FIRING 1/3 · 800°C` → `2/3` → `3/3` mengikuti progres + kiln ring/glow halus (reduced static).
+  - Bab 05: **timegrapher trace** — kanvas/SVG strip kertas dengan jalur beat error & amplitude bergerigi halus yang bergerak/berubah mengikuti progres scroll (deterministik dari `q`, bukan loop acak), sinkron dengan readout rate/amplitude yang ada; reduced: trace statis valid; tidak menambah WebGL context; jangan menimpa copy.
+  - Bab 06/epilogue: CTA `Make it yours` → Studio dengan Origin terpilih (tombol ≥44px); epilogue tetap zero-input.
+- **A3. Callout & §30 detail tetap:** callout §28b menempel pada geometri §30, tidak tertimpa rail/trace.
+
+### 3. Maison — Living Colophon
+File: `index.html` (view maison), `src/styles/maison.css`, `src/config/colophon.js` (baru), `public/maison-*.jpg`, `src/main.js`.
+- **M1. Editorial stills self-hosted:** 3–4 gambar editorial (mis. `public/maison-dial.jpg` crop macro dial, `public/maison-movement.jpg` Veil movement, `public/maison-atelier.jpg` ch02 billet, `public/maison-wrist.jpg` Coda wrist) diambil dari screenshot final §30/§32, dikompres wajar (<200 kB/ea), `loading="lazy"`, `alt` deskriptif, caption editorial + hairline brass. Tidak ada URL eksternal.
+- **M2. Design specimens interaktif-ringan:** blok "The system": (a) 6 swatch palet tema (klik/Enter menyalin hex + status `Copied`), (b) spesimen tipografi Bodoni/Archivo/IBM Plex Mono dengan skala, (c) grid konstruksi monogram SVG (lingkaran + meridian + M) dengan toggle grid on/off; semua keyboard accessible, reduced tanpa animasi.
+- **M3. Truthful colophon stats:** blok "By the numbers" dari `src/config/colophon.js` yang diisi angka aktual build (jumlah mesh/tris dari smoke §30, 5 kalibrasi, 3 font OFL, 0 request eksternal, 0 tracker, 0 dependensi runtime tambahan); update angka di file config bila budget §30 berubah. Jangan mengklaim angka palsu.
+- **M4. Private viewing / service strip (fiksi):** dua kartu editorial "Private viewing" & "Service for fifty years" (copy English, konsisten dengan janji 50 tahun di epilogue; tanpa form/backend, CTA ke Studio & `/atelier`), tetap dalam disclaimer fiksi.
+- **M5. Route share cards (disetujui user, 2026-12-29):** buat `public/og-studio.jpg`, `public/og-atelier.jpg`, `public/og-maison.jpg` (1200×630, JPEG ≤120 KB, self-hosted; diambil dari rig/still final §30–§35 — Studio: watch 3/4 hero; Atelier: bench/billet/blueprint; Maison: editorial still/wordmark). Pasang di `<head>` per rute: `og:image` + `og:image:width/height` + `twitter:image` + `twitter:card=summary_large_image`; home tetap `og.jpg`; pada `/?model=<id>` meta model §32 tetap menang; kembali ke default saat route lain. Perluas g23 (dan g18): untuk tiap rute `/studio`, `/atelier`, `/maison` `og:image` menunjuk file yang ada, ter-decode 1200×630, ≤120 KB, 0 URL eksternal; canonical/og:url tetap placeholder domain.
+
+### 4. Lost Time (404) & Global Polish
+File: `index.html` view lost, `src/styles/*`, `README.md`, `package.json`.
+- **404 editorial:** tampilkan jam kecil/wordmark + headline Bodoni yang ada, live local time mono (pakai `horology.js` §29) dan tautan jelas kembali ke Showcase/Studio/Atelier/Maison; tombol `Wind the watch` (opsional, tombol ≥44px) memutar balance/gear SVG/3D kecil atau sekadar animasi jarum sampai detik berikutnya lalu `Still ticking. Head back →`; reduced statis; route lost tetap dikenali.
+- **Dokumen & fallback:** selesaikan item P3 lama — `package.json`/`README.md` name `MERIDIAN V2` (bukan `MERIDIAN 01`), catatan audit/CI + cara probe lokal di README, wording poster JS-off di `index.html` (tanpa klaim berlebihan), pastikan `aria-label`/title konsisten.
+
+### 5. Audit Gate 21–23 + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Gate 21 `g21-studio-craft` (p375 & d1440):**
+  - Caseback: klik toggle → `data-studio-view="back"`, canvas berbeda (pixel diff), hotspot masih bisa diklik/kartu terbuka, toggle/Esc kembali ke front; `?view=back` restore; `Copy link` memuat `view=back`.
+  - Save card: klik `Save card` → event download dengan filename `.png` (simpan/cek ukuran >10 kB dan PNG valid via PIL di analyze bila tersedia); status `Card saved`; tidak mengubah tray.
+  - Strap length: pilih `L` → `location.search` memuat `size=l`, dossier memuat `170 mm`, Reset kembali default; harga tidak berubah.
+  - Hotspot keyboard: fokus hotspot, panah pindah fokus, Enter buka kartu, Esc tutup.
+- **Gate 22 `g22-atelier-craft` (p375 & d1440):**
+  - `/atelier?ch=4` → bab 04 aktif & rail `04` aktif; rail 6+1 item; klik/keyboard ke bab 06 & epilogue; shortcut `1–7` bekerja; invalid `?ch=99` → bab 01 tanpa error.
+  - Bab 03 firing readout berubah `1/3→3/3` sepanjang bab; bab 05 timegrapher trace ada, non-kosong, berubah antara dua posisi scroll; reduced → statis non-kosong; CTA `Make it yours` membawa ke Studio dengan Origin terpilih.
+  - Callout §28b tidak overlap dengan rail/trace/copy; 0 error/overflow.
+- **Gate 23 `g23-maison-living` (p375 & d1440):**
+  - Semua still `maison-*.jpg` loaded (`naturalWidth>0`, self-hosted, 0 external), caption/alt ada; swatch copy bekerja & status `Copied`; grid monogram toggle; stats block cocok `colophon.js`; kartu viewing/service ada; link ke `/studio` & `/atelier` bekerja; 0 overflow/error.
+  - 404: URL acak → view lost, jam lokal terbaca, link kembali bekerja, `Wind` tidak error, reduced statis; README/package name `MERIDIAN V2`.
+- **Smoke:** test parser query `view`/`size`, `colophon.js` konsisten dengan specs, `mechAt`/atelier readout pure helper, budget §30 tidak turun.
+- **Screenshot baru:** `d1440-studio-caseback-full.jpg`, `p375-studio-caseback-full.jpg`, `d1440-studio-card.png` (download export bila bisa disalin), `d1440-atelier-trace-full.jpg`, `p375-atelier-trace-full.jpg`, `d1440-maison-living-full.jpg`, `p375-maison-living-full.jpg`, `d1440-lost-full.jpg`.
+- Gate lama g1–g20 + P3 tetap lengkap dan hijau.
+
+### 6. Kriteria Selesai
+1. Build + smoke + CI hijau 7 viewport, `violations []`, g1–g23 + P3 lolos; 0 error/external/overflow; budget §30 tetap; font/kontras tetap.
+2. Visual Director: Studio caseback view bersih + movement/engraving terlihat, export card layak dibagikan, ukuran strap rapi; Atelier rail + timegrapher trace + firing readout terasa presisi; Maison living colophon kaya editorial dengan stills tajam + specimen; 404 berkarakter; dokumen bersih.
+3. Commit terpisah per area (`§33 studio craft`, `§33 atelier rail & trace`, `§33 maison living & 404/docs`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 7. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, `/studio?view=back` state, `/atelier?ch=4` bab aktif, `/maison` stills loaded, 404 links) → screenshot Studio caseback/Atelier trace/Maison desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, ringkasan gate g21–g23 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §28 Verdict Ulang Director — LULUS (P0/P1 teratasi)
+
+**Audit basis:** commit `2b8e5a6`, CI run `52071214265` (success), artifact `audit-v4` id `17962016248`; `report.json`: 343 points, `violations []`, overlapMax 0.05, minContrast 4.85 (≥4.5), 0 console error/external; 22 gate rows termasuk g1–g11 + P3, probe beat Coda d1920 (`beatsOnly`, `beatsMax<=1`), 63 screenshot full-UI.
+
+**Verifikasi visual (screenshot baru):**
+- **Coda wrist** (`d1440/p375/t768/d1920-coda-3-full.jpg`): sekarang terbaca jelas sebagai lengan berjas wol charcoal berlipat + manset katun bone + pergelangan hangat + jam; tidak ada lagi rim gerigi/tabung; fade menyatu ke field. **LULUS.**
+- **Atelier bab 02** (`d1440/p375-at-02-full.jpg`): ram press, billet 316L berstempel `316L`, die block, dan case ring blank ber-bore terbaca jelas dengan contact shadow. **LULUS.**
+- **Coda beat overlap** (`d1920-coda-3-full.jpg`): hanya satu beat terlihat; probe gate 10/11 `beatsMax<=1` lolos di 7 viewport. **LULUS.**
+- **P1:** tab Studio desktop 5 kolom satu baris; patina epilogue lebih dalam (dial aged, steel warm, leather gelap). **LULUS.**
+- Catatan non-blocking: `d1440-studio-full.jpg` pada artefak ini menangkap jam dalam posisi terputar (samping) — reset rotasi sebelum screenshot full-UI pada batch Studio berikutnya (§33/§34).
+
+**Status:** §28 **LULUS FINAL**. §28b (Callout Layer) dan §28c (CI Parallelization) sekarang boleh dieksekusi; §28c disarankan lebih dulu agar audit berikutnya lebih cepat.
+
+---
+
+## §34 On the Wrist — Anatomy, Tailoring & Studio Try-On
+
+> **Urutan eksekusi:** setelah §33 selesai (membutuhkan rig wrist final §28/§30, varian + deep link §29, Fit guide §31, dan Studio caseback/strap length §33). Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `threejs-geometry`, `threejs-materials`, `threejs-textures`, `threejs-lighting`, `threejs-animation`, `threejs-performance`, `threejs-interaction`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`.
+
+### 0. Tujuan & Batasan
+- Jadikan bagian tubuh pemakai jam (**Coda "On the Wrist"**) sebagai *hero shot* yang meyakinkan seperti fotografi produk, lalu bawa rig yang sama ke **Studio "On the wrist" try-on** untuk semua model/varian — fitur jual paling kuat.
+- **Jangan** menambah tangan/jari, tubuh, wajah, atau simulasi kain physics penuh; tetap crop tengah lengan. Tanpa dependency baru, tanpa request eksternal/HDRI eksternal, tanpa audio. Jangan ubah copy/harga/varian/rute; reduced-motion tetap statis; semua gate g1–g23 + P3 tetap hijau dan tidak dilonggarkan.
+
+### 1. Anatomi & Kulit (`src/gl/models/wrist.js`, `src/gl/texturelab.js`)
+- **Profil pergelangan:** lathe/loft anatomis (taper ~0.98 → 1.25, rasio ellipse ~1.23/0.60, panjang ~5.0–5.2) dengan sedikit tonjolan tulang pergelangan (ulnar styloid) halus, ridge tendon lembut, dan wrist crease tipis; siluet tidak boleh terbaca silinder.
+- **Material kulit:** `MeshPhysicalMaterial` sheen ~0.35 (`sheenColor #E8C3A6`), albedo warm-neutral `#B9896C` dengan variasi halus procedural (sedikit lebih merah di bawah strap, sedikit lebih terang di punggung pergelangan), pore/roughness normal map dari `texturelab`, hint vellus/peach fuzz via roughness/normal (bukan strand), tanpa efek uncanny.
+- **Kontak & tekanan:** kulit sedikit tertekan di bawah strap (indentasi ~0.01–0.02) dan sedikit menonjol di tepi strap; caseback menempel tanpa gap; bayangan kontak jam → kulit, cuff → kulit, lengan → kertas; AO di bawah strap/case.
+
+### 2. Tailoring & Kain (`src/gl/models/wrist.js`)
+- **Cuff kemeja:** placket overlap dengan jahitan tepi, **kancing manset + lubang kancing** (geometri kecil/instanced), celah dalam manset gelap tipis, tenun katun normal map; cuff mengintip ~1–1.5 cm di luar ujung jas.
+- **Sleeve jas:** wol charcoal `#22242a` dengan twill weave normal, **lipatan/breaks lembut** (3–4 crease halus di sisi lengan) dan ketebalan hem (bukan tepi kertas), sedikit lapisan dalam terlihat; fade ke field tetap seperti sekarang.
+- **Strap & hardware:** tepi strap bevel, stitching, keeper duduk di kurva, buckle/tang rata, tension strap; semua nama mesh smoke (`forearm`, `cuff`, `sleeve`, `keeper-0`, `keeper-1`, `buckle`, `clasp`) dipertahankan; tidak ada part melayang.
+
+### 3. Coda — Wrist Roll, Light Sweep & Micro-Callout
+File: `src/gl/worlds/wrist.js`, `src/story/coda.js`, `src/gl/env.js`/`materials.js`, `src/ui/callouts.js`, `index.html`, `src/styles/showcase.css`.
+- **Beat 3 ("Turn it to the light."):** wrist root ikut berputar halus (~±6–8°) mengikuti progres `q` (bukan hanya kamera); refleksi/env berputar sehingga kilau menyapu crystal/indices/bezel, kain menangkap raking light, bayangan bergeser di kertas. Tambah **idle micro-breathing** sangat halus (mati saat reduced-motion).
+- **Beat 1–2:** lipatan sleeve/cuff "settle" lembut saat lengan naik; strap tension + keeper slide + clasp close punya pulse visual halus (tanpa audio); ambang `BND`, HUD, dan CTA tidak berubah.
+- **Opsional micro-callout beat 3:** maksimal **1** callout (`SAPPHIRE · AR-COATED` atau `42 MM ON THE WRIST`) via modul callout §28b — muncul setelah wrist settle (q ~0.85) lalu memudar sebelum CTA; desktop saja atau mobile bila ruang cukup; tidak pernah overlap copy/HUD/CTA; hidden di luar Coda (perluas gate 12).
+- Reduced-motion: pose final statis (tanpa roll/sweep/breathing), callout tetap terbaca bila aktif.
+
+### 4. Studio — "On the Wrist" Try-On + Light Scenes
+File: `src/gl/worlds/studio.js`, `src/ui/studio.js`, `src/gl/models/wrist.js`, `src/config/models.js`/`specs.js`, `src/router.js` (query §29), `index.html`, `src/styles/studio.css`.
+- **Toggle `Object / On the wrist`** (≥44px, `aria-pressed`) di viewer Studio: mode wrist memakai rig pergelangan + model/varian/panjang strap yang sedang dipilih (warna case/dial/strap/bezel mengikuti varian; bracelet/strap sesuai model). `data-studio-mode="object|wrist"` di `.view--studio`.
+- **Deep link & share:** `?view=wrist` diperluas dari parser §29/§33; `Copy link` menyertakan `view=wrist`; restore saat load/popstate; Reset standard mengembalikan object view + varian default.
+- **Interaksi:** drag memutar pergelangan (yaw terbatas ±35° dari pose 3/4, atau 360° halus — pilih yang tidak merusak framing), keyboard nudge tetap; **hotspot tetap `<button>`** dan memproyeksikan ke jam di pergelangan (kartu + focus §28b bekerja); **Loupe §29** bekerja di mode wrist; **Caseback §33** hanya di mode object (klik Caseback saat wrist → kembali object + view back); **Fit guide §31** mengubah proporsi pergelangan (lingkar 13–21 cm) di mode wrist; **Save card §33** memakai snapshot wrist bila mode wrist.
+- **Light scenes:** kontrol `Daylight / Evening / Night` (segmented ≥44px, `aria-pressed`) tersedia di Studio (minimal mode wrist): mengganti env/lampu (daylight netral, evening hangat, night redup dengan **lume glow** pada Depth/indices); field tetap kontras ≥4.5:1 dan teks panel tidak berubah warna bermasalah; reduced: pergantian instan tanpa animasi.
+- **Mobile:** pergelangan + jam berada di area viewer atas, tidak menutup tab/panel/hotspot/kartu; tanpa overflow horizontal; panel varian & harga tetap berfungsi; tidak ada layout shift.
+
+### 5. Audit Gate 24 (`g24-wrist`) + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke:** part bernama wrist tetap ada; bounding box keeper/buckle di envelope; cek geometri baru (kancing manset/crease) tidak NaN; budget mesh/tris dilaporkan dan tidak melebihi **< 260 mesh / < 220k tris** total (atau budget §30 + maks +10% dengan alasan).
+- **Gate 24 (p375 & d1440):**
+  - Coda: beat 3 menampilkan wrist (pixel diff vs beat 0), beat 3 callout (bila ada) terlihat di q≈0.9 dan hidden di CTA; gate 10/12 tetap lolos; reduced statis tanpa error.
+  - Studio wrist: klik toggle → `data-studio-mode="wrist"`, canvas berbeda (diff > threshold), panel varian & harga tetap jalan, pilih varian mengubah canvas, hotspot diklik membuka kartu, drag mengubah canvas, `?view=wrist` restore, `Copy link` memuat `view=wrist`, Reset kembali object + default; Loupe terbuka; Caseback mengembalikan object/back; Fit slider mengubah proporsi; light scenes mengubah canvas (Night lume Depth > Daylight); 0 error/overflow; reduced instant.
+  - Gate lama g1–g23 + P3 tetap lengkap dan hijau.
+- **Screenshot baru:** `d1440-coda-3-full.jpg` & `p375-coda-3-full.jpg` (terbarui), `d1440-coda-beat3-callout-full.jpg` (bila ada), `d1440-studio-wrist-full.jpg`, `p375-studio-wrist-full.jpg`, `d1440-studio-wrist-night-full.jpg`.
+
+### 6. Kriteria Selesai
+1. Build + smoke + CI hijau 7 viewport, `violations []`, g1–g24 + P3 lolos; 0 error/external/overflow; kontras & font tetap; budget mesh/tris dilaporkan.
+2. Visual Director: Coda beat 3 terasa seperti foto lengan berjas + manset + jam (anatomi, lipatan kain, kancing, kontak/tekanan strap, kilau crystal); Studio mode wrist meyakinkan untuk 5 model + varian, light scenes berguna, mobile rapi; tidak ada regresi gate/tray/deep link/callout/loupe.
+3. Commit terpisah (`§34 wrist anatomy & tailoring`, `§34 coda roll & callout`, `§34 studio wrist try-on & lights`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 7. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, `/studio?view=wrist` mode wrist, toggle Object/Wrist, light scene Night, `/coda` beat 3 tidak overlap) → screenshot Studio wrist/Coda desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, ringkasan gate g24 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §30a Technical Reference & Dimension Model (menyatu dengan §30 Detail Pass)
+
+> **Sifat:** addendum untuk §30/§33/§34. Dikerjakan bersamaan dengan §30 (jangan menunggu batch lain). Jangan menyalin file/gambar/PDF/STEP pihak ketiga ke repo; hanya memakai angka, rasio, dan prinsip teknik. Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `threejs-geometry`, `threejs-materials`, `threejs-performance`, `awwwards-master-director`, `web-design-guidelines`.
+
+### 0. Referensi (acuan engineering, bukan aset)
+- **Miyota NH35A / NH06B, Epson VL57B, Ronda technical drawings** — prinsip: hand-fitting stack height (hour/minute/second), dial diameter & dial feet, casing ring, stem/crown centerline, clearance jarum ke crystal.
+- **OpenMovement OM10** (open source) — proporsi main plate, bridge, gear train, barrel/ratchet, posisi jewel/screw untuk Veil & Atelier ch04–05.
+- **Mun Watches Orion case drawings** — konstruksi case body + stepped caseback, bevel, double-domed sapphire, gasket; total height konsisten.
+- **Wikimedia Commons / Project Gutenberg escapement diagrams** (public domain) — geometri escape wheel, pallet fork, balance + hairspring, rasio roda gigi.
+- **Watch Design Lab / Marathon OS checklist** — case bore & depth, hand-to-crystal clearance, crown/stem, lug-to-lug, wrist fit, estimasi berat.
+- **Larangan:** jangan pakai nama/merek asli, logo, atau trade dress model nyata; jangan unduh/salin PDF, STEP, atau gambar ke `public/`; semua geometri/tekstur tetap procedural.
+
+### 1. Single Source Dimensi `src/config/dims.js`
+- Ekspor `DIMS` per model/calibre dalam **milimeter** (dan helper konversi ke unit scene, mis. `U = 1 / 21` atau sesuai skala case yang ada): `caseDia`, `caseHeight`, `lugToLug`, `lugWidth`, `dialDia`, `rehaut`, `handStack` (hour/minute/second/chrono), `crystalDome`/`crystalThickness`, `crystalInnerClearance`, `crownDia`/`crownLen`, `stemZ`, `bezelHeight`, `strapWidth`, `strapThickness`, `weightEst` (opsional).
+- Angka wajib **konsisten dengan copy/model yang sudah ada** (Origin 42mm, Depth 44mm/300m, Veil 5.8mm, Split, Orbit; jangan mengubah copy). Isi field yang belum ada dengan nilai desain wajar dan dokumentasikan di komentar; jadikan sumber tunggal untuk watch/variants/wrist/Studio/Fit guide §31/callout/blueprint.
+- `checkDimensions(modelId)` murni (tanpa Three/DOM): mengembalikan `{ ok, errors[] }` — `handStack.top < crystalInnerClearance`, `dialDia < caseDia - 2*rehaut`, `crown` sejajar `stemZ`, `lugWidth === strapWidth`, rasio lug-to-lug/case wajar, tidak ada nilai ≤0/NaN. Dipakai di `test/smoke.mjs` untuk 5 model.
+
+### 2. Penerapan ke Geometri & Visual
+- `src/gl/watch.js`/`variants.js`/`wrist.js`: turunkan posisi/tinggi jarum, crystal dome + clearance, dial ratio, crown/stem, lug/strap width dari `DIMS` (bukan magic number tersebar). Ubah profil case agar mencerminkan konstruksi nyata: case band + bevel + stepped caseback, gasket line, crystal dome; pastikan tidak ada jarum menembus crystal dan dial tidak terpotong rehaut di semua pose.
+- Veil/Atelier ch04–05: susun ulang proporsi gear train/bridge/barrel mengikuti prinsip OM10 (rasio roda gigi tetap konsisten dengan 3Hz / 6 beat/s); pastikan smoke timing/ratio tetap lolos.
+- Fit guide §31: pakai `lugToLug`, `caseDia`, `caseHeight` dari `DIMS` untuk rekomendasi & visual rasio pergelangan; Studio `Save card`/Dossier memakai `caseDia`/`caseHeight` yang sama.
+- **Blueprint line-art (Atelier bab 01 + Maison):** SVG procedural dari `DIMS` — siluet case/crystal/dial + dimension line (`Ø42.0`, `L2L`, tinggi, lug) dengan font mono, terintegrasi dengan sketsa ch01; bukan gambar impor. Reduced: statis; tanpa overflow.
+
+### 3. Audit & Smoke
+- `test/smoke.mjs`: `checkDimensions` ok untuk 5 model; assert geometri watch (hand stack di bawah crystal, dial dalam rehaut, crown/stem sejajar, lug–strap match) memakai `DIMS`; budget §30 tidak turun.
+- Gate 16 (`g16-craft`) diperluas: `DIMS`/checkDimensions lulus, screenshot macro tetap; bila blueprint SVG ditambahkan, cek elemen ada & non-kosong.
+- Lapor angka `DIMS` ringkas di laporan akhir; 0 error/external/overflow; gate lama tetap hijau. Langkah Terakhir mengikuti §30 (preview :4173, tunnel, self-check, browser_close, lapor).
+
+---
+
+## §35 Motion System — "Maison in Motion" (Full Choreographed Animation)
+
+> **Urutan eksekusi:** setelah §34 selesai (membutuhkan seluruh rig/komponen final §28–§34). Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `threejs-animation`, `threejs-shaders`, `threejs-postprocessing` (hanya untuk teknik ringan non-heavy), `threejs-performance`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`.
+
+### 0. Prinsip: "Full Animation" yang Terkurasi
+- Semua rute dan momen utama punya motion yang dirancang — **bukan** berarti semua elemen bergerak terus-menerus. Awwwards menilai koreografi, ritme, dan restraint; gerakan konstan di teks justru menurunkan kualitas. Target: setiap interaksi/scroll/transisi terasa hidup dan disengaja, 60fps di desktop, tetap nyaman di HP, dan `prefers-reduced-motion` menghormati aksesibilitas.
+- Tanpa dependency baru (GSAP + Lenis + Three.js + CSS sudah ada), tanpa audio, tanpa custom cursor, tanpa postprocessing berat (bloom/DOF penuh), tanpa request eksternal. Jangan mengubah copy/harga/rute/fungsi; jangan melonggarkan gate g1–g24 + P3; jangan membuat animasi yang menunda interaksi atau membuat screenshot gate menangkap state setengah jadi.
+
+### 1. Motion Tokens & Bahasa Gerak (`src/core/motion.js`, `src/styles/motion.css`)
+- Token CSS: `--dur-instant: 120ms`, `--dur-fast: 180ms`, `--dur-base: 280ms`, `--dur-scene: 560ms`, `--dur-cinema: 1100ms`, `--dur-hero: 1500ms`; easing: `--ease-out: cubic-bezier(.16,1,.3,1)`, `--ease-in-out: cubic-bezier(.65,0,.35,1)`, `--ease-spring: cubic-bezier(.34,1.56,.64,1)` (spring hanya untuk overlay/tombol kecil, bukan teks panjang).
+- Helper murni (diuji smoke): `stagger(i, step, base)`, `sceneTimeline`/durasi, `motionPath(reduced)` → `{ duration: 0, immediate: true }` saat reduced. Satu ticker GSAP + satu rAF render; sinkronkan Lenis → ScrollTrigger → GSAP → Three.js `ticker`.
+- Prinsip: hanya `transform`/`opacity`/`clip-path`/filter ringan (hindari layout thrash); `will-change` selektif dan dilepas setelah selesai; tidak ada flash >3Hz (WCAG); tidak ada teks body yang terus bergerak.
+
+### 2. Choreography per Layer
+File: `src/main.js`, `src/styles/motion.css`/`base.css`/`showcase.css`/`atelier.css`/`studio.css`/`maison.css`, `src/ui/*`, `src/gl/worlds/*`, `src/gl/models/*`, `src/story/*`.
+1. **Loading & hero entrance:** staged timeline ≤1.5s (wordmark rule draw → nav fade → H1 line-mask stagger → sub/cue → camera watch settle; hero tidak memblokir klik). WebGL init: poster→canvas crossfade 400ms + shimmer hairline; font swap tanpa lompatan layout.
+2. **Route transitions & continuity:** wipe/FIELD fade untuk `/`, `/studio`, `/atelier`, `/maison`, `lost`; FLIP/shared-element untuk wordmark & header rule; Showcase→Studio mempertahankan model terpilih dengan kamera fly-through yang sudah ada + easing baru; `/studio`→`/` kembali ke chapter model terpilih; durasi 360–520ms (reduced <400ms/instan); state router tidak menunggu animasi.
+3. **Scroll & editorial reveals:** line-mask/clip reveal heading aktif ≤650ms, stagger body/kicker; ghost numerals parallax ringan; HUD readout digit roll/count; progress hairline; chapter keluar cepat; ScrollTrigger scrub untuk elemen dekoratif (bukan copy yang sedang dibaca); semua dibersihkan saat route leave.
+4. **Micro-interactions UI:** magnetic underline nav, fill brass sweep tombol, monogram meridian line draw/rotate saat hover, tray count bump + badge pop, drawer/sheet spring + item stagger, swatch hover lift + selected ring pulse, option change subtle pop, copy-link/status toast slide, hotspot pulse ring (halus), callout draw-on + label slide, modal/dialog backdrop fade + panel scale/spring, focus ring pulse halus.
+5. **Watch & 3D mechanical life (sinergi §29/§30/§32/§34):** balance 3Hz & escape tick 6×/s; gear train mengikuti rasio; sweep chrono 1/6s (Split); moonphase/star dome (Orbit); rotor/barrel (Origin/Veil); light sweep/env rotation per bab; exploded parts stagger + reassemble; particle dissolve ember/liquid; lume glow pulse di Depth night; wrist roll/breathing + sleeve settle + keeper slide + clasp pulse; caseback flip; loupe lens spring; callout anchor dot pulse.
+6. **Atelier & Maison & 404:** sketsa ch01 draw-on (stroke-dashoffset), press impact impulse halus (micro-shake ram + dust/paper jolt, bukan gempa), kiln pulse 3× di ch03, part assembly stagger ch04, timegrapher trace draw ch05, epilogue patina sweep; Maison reveal on enter + stills clip/parallax tipis + specimen hover + monogram grid draw; 404: jam berdetak + balance wind animation.
+7. **Ambient layer (opsional ringan):** dust motes/paper grain drift sangat halus, breathing camera; hanya saat tab visible & view aktif; otomatis mati di reduced / quality low (§31).
+
+### 2a. Transition Score — Satu Partitur untuk Transisi Rute *(amandemen Director pasca audit §29/§30 ronde 1)*
+
+**Keputusan: pertahankan arsitektur yang ada, ganti cara mengaturnya.** Persistent WebGL stage + shader wipe tema-aware + fly-through kamera + stagger DOM justru teknik yang paling cocok untuk proyek ini. **JANGAN** ganti ke View Transitions API (akan kalah terkontrol dengan stage WebGL persistent), jangan tambah library. Yang dibenahi: dari "beberapa animasi paralel dengan timing lepas" menjadi **satu koreografi per transisi**. Rujukan kode: `src/router.js` (`is-route-wipe`, `swapTo`, `applyTheme`), `src/gl/router.js` (`modeFor`, `variantFor`, `play`), `src/gl/wipe.js`, `src/styles/motion.css` (`.route-wipe`), `src/styles/base.css` (`.view.is-leaving/.is-entering .view-inner > *`).
+
+1. **Satu timeline konduktor per transisi rute.** Saat ini hairline `.route-wipe` selesai 380ms sedangkan wipe 560ms → terasa dua efek terpisah. Satukan: hairline kuningan digambar mengikuti tepi wipe (muncul/hilang seiring progress mask shader), DOM fade-out/fade-in dan lerp field/aksen tema di-fold ke durasi total yang sama (wipe 560ms, fly 700ms), semuanya read dari token `--dur-*` §1 (tidak ada angka magic baru). Satu `gsap.timeline()` per navigasi; kelas transisi dipasang/dilepas oleh timeline itu saja.
+2. **Scope transisi `.view-inner` dipersempit.** Aturan `.view-inner > *` saat ini kena juga anak `position: fixed` (penyebab bug loupe "meluncur dari 0,0" di §29). Terapkan entrance/leave hanya ke blok konten (mis. tambah kelas eksplisit `.view-anim` pada section/blok yang memang dianimasikan, atau `:not([data-static])`); elemen overlay/fixed (loupe, tray, drawer, HUD, callout) tidak boleh mewarisi transisi rute.
+3. **Cross-fade env/tema saat ganti model di Studio.** Orbit saat ini instan menjadi navy tanpa transisi. Tambah env/background cross-fade ±400ms saat berpindah model (termasuk warna field halaman) — wajib menyatu dengan perbaikan P0-3 audit (penerapan `THEMES.orbit` ke CSS vars saat Orbit aktif).
+4. **FLIP/shared-element untuk elemen yang "pindah".** Wordmark + header rule (sudah direncanakan §2.2) ditambah kartu produk Studio→Showcase dan tray→dossier: ukur `getBoundingClientRect` sebelum/sesudah, animasi hanya `transform` (FLIP), tanpa dependency baru. Jika FLIP kartu terasa berisik, cukup cross-fade + slide pendek — prioritas rendah, jangan korbankan 60fps.
+5. **Konten fly mode tidak boleh "pop".** DOM swap terjadi di p≥0.32 penerbangan Showcase↔Studio; assert rute baru sudah `ready` (font/asset/first render) sebelum konten terlihat, atau tunda swap ke ambang yang aman. Tidak boleh ada frame dengan konten setengah masuk.
+6. **Varian wipe bermakna, bukan arbitrer.** Atelier = ripple (pertahankan), 404 = chromatic (pertahankan); pertimbangkan varian *light-sweep/brass band* untuk rute yang masuk/keluar Studio sebagai pembeda identitas. Pixel dissolve generik hanya untuk kasus yang tak terkategori. Jangan buat lebih dari 4 varian.
+7. **Anti-tumpang-tindih transisi.** Navigasi kedua saat transisi pertama berjalan harus di-queue atau di-reject (bukan menumpuk dua wipe/DOM fade sekaligus); cek juga `popstate` dan deep-link restore (`?model=...` §29) tidak memicu wipe ganda.
+
+### 2b. Transition Refinement — Koreografi Transisi Tingkat Lanjut *(amandemen Director, 2026-12-29)*
+
+Semua butir di bawah adalah bagian dari satu motion conductor (§2a.1); token dari §1; tidak menambah dependency; tetap 60fps dan `prefers-reduced-motion` aman.
+
+1. **Theme crossfade per model (paper ↔ dark) — 560ms sinkron dissolve.** Ganti pergantian token warna instan di batas model dengan crossfade `--field`, `--fg`, `--fg-dim`, `--accent`, `--line` (mis. via `@property`/WAAPI atau JS lerp root style) selama 560ms (`--dur-scene`) yang dimulai di titik tengah dissolve (TURNS) dan selesai bersamaan dengan selesai dissolve; env map/background 3D dan grain ikut crossfade. Teks harus tetap terbaca selama transisi (jangan turun di bawah 4.5:1 pada frame tengah; bila perlu switch warna teks di 50%). `prefers-reduced-motion`: instan. Debug: `__meridianStats().motion.themeMix` (0..1).
+
+2. **Chapter text handoff — satu bab di layar, arah mengikuti scroll.** Hapus crossfade opacity 300ms yang membuat dua bab tumpang-tindih saat scroll cepat (penyebab ghost heading pada screenshot finale §32). Ganti dengan handoff scrub-linked: bab keluar `opacity 1→0` + `translateY 0→-4px` dalam 160ms setara progress; bab masuk `opacity 0→1` + `clip-path inset(0 0 100% 0)→inset(0)` / line-mask stagger baris (kicker → heading → body → readout) dalam 420ms; hanya satu bab `is-active` penuh pada posisi diam; saat scroll balik, animasi reverse (keluar/masuk bertukar). Pada lompatan (`scrollToModel`/`1–5`/index tick), target langsung masuk penuh tanpa memutar bab perantara (snap). Reduced-motion: hard swap ≤120ms. Debug: `motion.chapter = { from, to, p }`.
+
+3. **Calibre-specific dissolve per model (bukan generik).** Partikel dissolve mengikuti material model: **Origin** serpihan gilt/ember hangat; **Depth** gelembung air halus naik; **Orbit** debu bintang/moon dust; **Split** percikan kuningan + satu garis sweep chrono; **Veil** serpih kaca/bridge tipis. Warna partikel diinterpolasi dari palet model asal → model tujuan sepanjang 900ms (±, seragam semua pasangan); jumlah partikel dalam budget existing (`particles.js` cloud yang ada, tanpa draw call baru berarti); low-tier/reduced: ganti crossfade 200ms tanpa partikel. Pastikan tidak ada frame kosong di tengah (jam keluar dan masuk overlap minimal 15% waktu).
+
+4. **Direction-aware route transition & continuity rute baru.** Urutan rute untuk arah wipe: `showcase (0) → studio (1) → atelier (2) → maison (3) → journal (4)`; rute maju = wipe kiri→kanan, mundur/`popstate` = kebalikan; kedalaman history menentukan arah. Varian per tujuan (bukan arbitrer): Studio = brass light-sweep; Atelier = ripple; Maison = curtain; 404 = chromatic; **Reserve = brass sweep (dipakai juga Coda → Reserve)**; **For brands = brass band/ledger sweep**; **Journal = paper slide**; daftar varian satu sumber `WIPE_VARIANTS`. `Showcase ↔ Studio` memakai fly-through yang ada: masuk Studio mempertahankan model terpilih; kembali ke Showcase mengembalikan chapter/model terakhir (bukan reset ke atas) dengan kamera menyambung; deep-link (`?model=`) langsung tanpa wipe. Semua rute baru §38/§39 wajib masuk peta ini; tidak boleh ada rute yang jatuh ke wipe generik tanpa alasan.
+
+5. **Coda end card (penutup alur).** Setelah beat The Suit hold + CTA (§36b), saat footer mendekat: frame film meredup ke field (gradient/opacity scrub, bukan cut), lalu end card: hairline horizontal menggambar (scaleX 0→1, 600ms) + wordmark MERIDIAN + satu baris `Time, without the noise.` + `Reserve a private viewing` (link `/reserve`). Scrub-linked dan reverse saat scroll naik; reduced-motion: end card statis muncul tanpa animasi. Jangan mengubah timing beat 0–3 atau frame-0 match-cut §36b; gate g28 hanya ditambah assertion end card.
+
+6. **Modal/drawer/overlay origin transitions.** Compare, Dossier, Tray drawer, Index overlay, Shortcuts dialog: buka dengan `transform-origin` / `clip-path` dari pusat tombol pemicu (radius/inset 280ms `--ease-out`, isi stagger halus 40ms), tutup reverse 220ms; kartu Compare → Dossier memakai FLIP posisi kartu ke sheet (transform only, tanpa dependency). Fokus tetap sesuai gate lama; reduced ≤120ms. Tidak ada overlay yang muncul tanpa origin kecuali via deep-link.
+
+7. **Reduced-motion, low-tier & mobile parity.** Reduced: semua transisi rute = cross-dissolve `opacity` 120ms tanpa wipe/partikel, disertai announcement route via live region + fokus ke `h1` rute baru; chapter hard swap; modal 120ms fade. Low-tier/saveData: tanpa partikel dissolve (crossfade 200ms), wipe disederhanakan, durasi tidak lebih lama. Mobile (≤899px): durasi transisi ×0.8, tidak ada chromatic/ripple berat.
+
+### 2c. Boot & Loading States — "Loading yang jujur, bukan teater" *(amandemen Director, 2026-12-29)*
+
+**Keputusan: perlu boot loader ringan untuk kesiapan nyata (cold load WebGL/font), TIDAK perlu spinner atau loading palsu berdurasi tetap; navigasi rute klien tidak pernah menampilkan loader.**
+
+1. **Kapan loader muncul:** hanya saat cold load rute pertama dan kesiapan nyata belum selesai setelah **180ms** (mencegah flash pada warm cache). Jika `ready` < 180ms → `#boot` tidak pernah ditampilkan (0 frame). Tidak ada durasi minimum buatan; setelah siap, exit ≤ 500ms. Overlay `#boot` dibuat oleh JS (bukan elemen terlihat di HTML statis), `aria-hidden="true"`, tidak memblokir boot aplikasi di belakangnya; `h1` tetap ada di DOM dan accessible; tanpa focus trap; klik/Esc melewati loader seketika.
+2. **Milestone nyata (bukan timer palsu):** `fonts` (`document.fonts.ready`) → `stage` (frame WebGL pertama siap, atau keputusan fallback poster/no-gl/reduced-data) → `route` (view aktif siap). Progress arc = rasio milestone selesai (0..1 monoton); expose `__meridianStats().boot = { shown, milestones: { fonts, stage, route }, progress, startedAt, readyAt, ms }`. Label mono mengikuti milestone: `Setting the type` → `Winding the movement` → `Ready`.
+3. **Visual loader (editorial, bukan spinner):** field `#0b0d0c`, hairline lingkaran meridian (SVG/canvas) yang arc-nya menggambar mengikuti progress milestone, wordmark MERIDIAN di tengah, satu baris mono kecil status di bawah. Exit: arc menutup penuh + field wipe/curtain naik 450ms (satu timeline dengan hero entrance §2.1, tidak dobel durasi). **Failsafe keras:** jika milestone belum lengkap setelah **3500ms**, paksa reveal (overlay keluar) dan lanjut dengan poster/fallback; catat `boot.failsafe = true` (tanpa console error).
+4. **Koordinasi dengan §39 §8 (First-visit opening):** opening first-visit adalah **kelanjutan exit `#boot`**, bukan overlay kedua berurutan — total boot + opening first-visit ≤ 2.2s; kunjungan berikutnya dalam sesi: tanpa opening, exit `#boot` cukup fade 250ms. `prefers-reduced-motion`, `saveData`, atau `data-quality="low"`: `#boot` tidak beranimasi (langsung poster/hero; boleh fade ≤120ms) dan opening dilewati.
+5. **Loading di dalam aplikasi (tanpa spinner):**
+   - Prefetch dunia Coda/film (§36): indikator hairline tipis `[data-film-progress]` dekat CTA Coda yang terisi sesuai progres preload frame (deterministik dari jumlah frame termuat), poster di bawah film sampai frame siap; tidak pernah menutupi CTA.
+   - Studio: ganti model/varian memakai crossfade lembut 200ms + poster fallback, tanpa loader halaman.
+   - WebGL tidak tersedia / context lost / reduced-data: poster tampil segera; loader tidak pernah menunggu WebGL.
+   - Navigasi rute (`/studio`, `/atelier`, `/reserve`, dst.) dan modal tidak menampilkan loader (konten sudah di bundle).
+6. **Debug deterministik untuk screenshot audit:** query `?boot=hold` menahan `#boot` pada progress 0.66 hanya untuk pengambilan screenshot (tidak memengaruhi perilaku normal, tidak muncul di produksi tanpa query); dipakai gate untuk `d1440-boot-mid.jpg`.
+7. **Smoke (`test/smoke.mjs`, fungsi murni):** `bootShouldShow(elapsed, ready, reduced)` → true hanya bila `elapsed >= 180 && !ready && !reduced`; `bootProgress({fonts,stage,route})` monoton 0..1; `bootLabel(progress)` mapping 3 label; `bootFailsafe` konstanta 3500; `routeTransition(from, to, direction)` → `{ variant, dir }` sesuai tabel varian §2b.4 (termasuk rute baru reserve/brands/journal/lost); `chapterHandoff(q)` → `{ outOpacity, inOpacity, inClip }` monoton, 0 tumpang-tindih pada q=1.
+
+### 2d. Universal State Transitions — Coverage Audit *(amandemen Director, 2026-12-29)*
+
+> **Button base:** satukan tombol memakai token & varian §39.12 (base `.btn` + primary/secondary/tertiary, teks solid `--accent-on`, radius 0).
+
+**Keputusan: "full transition" bukan berarti semua elemen bergerak terus; artinya SETIAP perubahan state pada elemen interaktif dan setiap kemunculan blok konten punya easing yang disengaja.** Tiga lapis:
+
+1. **Lapis 1 — State transitions wajib untuk semua kontrol interaktif.**
+   - Cakupan selector (semua rute): `a[href]`, `button`, `[role="button"]`, `input`, `select`, `textarea`, `summary`, `[tabindex="0"]`, `.swatch`, `.studio-tab`, `.rail button`, `.index-pages a`, `.index-item`, `[data-index-tick]`, `[data-index-compare]`, `[data-index-studio]`, `.compare-card`, `.compare-card-link`, `.tray-btn`, `.finale-btn`, `.back-top`, `.foot-links a`, `.hotspot`, `.callout a`, `.modal-close`, `[data-dossier-print]`, `[data-open-index]`, `[data-open-tray]`, `[data-model-jump]`, `[data-save-card]`, `[data-lume-room]`, serta kontrol baru §38 (`/reserve`, `/for-brands`) dan §39 (Journal, Shortcuts, Opening).
+   - State & nilai: rest → hover (160–220ms, properti: color/background-color/border-color/transform/box-shadow/opacity); hover → active/pressed (90–120ms, `transform: scale(.985)` atau `translateY(1px)`); focus-visible (ring/outline 120ms, tidak pernah dihapus); selected/`aria-pressed="true"`/`aria-current` (background/border 200ms); disabled (opacity 160–200ms). Link teks memakai animated underline (pseudo-element `scaleX(0→1)` dari kiri, 220ms `--ease-out`) bukan hanya ganti warna.
+   - **Perbaikan temuan lama (wajib):** `.foot-links a:hover { color }` (base.css:626) tambah `transition: color 180ms var(--ease-out)` + underline scaleX; `.btn-primary:hover { transition-duration: 0s }` (studio.css:23) ganti 140–180ms; audit semua `:hover` (24 blok) yang belum punya `transition` dan lengkapi. Jangan pakai `transition: all` untuk kode baru (tulis properti eksplisit).
+   - Hover transform hanya di `@media (hover: hover) and (pointer: fine)`; di sentuh, feedback lewat `:active`. Jangan transisikan properti layout (`width`, `height`, `top`, `left`, `margin`).
+
+2. **Lapis 2 — Enter choreography untuk blok konten (bukan "pop").**
+   - Saat rute/bab/modal/tray/index/journal/artikel/for-brands/reserve muncul: stagger 40ms (kicker → heading → body → meta/CTA), `opacity 0→1` + `translateY(8–12px)` atau clip reveal, 420–620ms, `--ease-out`; baris list/kartu stagger 30–50ms (Index rows, compare cards, Maison cards, Atelier chapters, For-brands offer cards, Journal entries, Reserve fields); tidak ada blok konten yang muncul tanpa easing (kecuali elemen yang memang di-scrub).
+   - Scroll-reveal satu kali (IntersectionObserver/ScrollTrigger) untuk bagian di bawah fold; tidak mengubah opasitas teks yang sedang dibaca; reduced: langsung terlihat.
+
+3. **Lapis 3 — Ambient/dekoratif (hemat, tetap seperti §2.7).** Ghost numeral parallax, hairline draw, grain drift, monogram hover; mati di reduced/low-tier. Tidak ada animasi loop pada teks body.
+
+4. **Aturan performa & aksesibilitas:** hanya `transform`, `opacity`, `clip-path`, `color`, `background-color`, `border-color`, `box-shadow`, `filter` ringan; `will-change` selektif dilepas setelah selesai; `prefers-reduced-motion: reduce` → transisi warna/opacity ≤120ms, tanpa transform/scale/loop, fokus & underline tetap jelas; kontras tetap ≥4.5 di semua state; target sentuh tidak berubah.
+
+5. **Debug & Gate (`g25-motion` tambahan):**
+   - Expose `window.__meridianStats().motion.coverage = { total, missing: [], routes: {...} }` (read-only).
+   - **Gate (p375 & d1440, semua rute utama):** untuk semua elemen interaktif terlihat (di luar disabled, di luar `prefers-reduced-motion`): `getComputedStyle(el).transitionDuration` punya ≥1 nilai > 0 dan `transitionProperty` bukan `none` → `missing == []`; minimal 8 kontrol utama diuji state nyata via Playwright (`hover` mengubah salah satu color/background/border/transform/opacity/box-shadow; `mouse.down` mengubah transform/background; `focus()` via keyboard memunculkan outline/box-shadow; link nav/footer mengubah underline/scaleX); rute `/reserve` & `/for-brands` inputs: fokus mengubah border/outline/box-shadow, pesan error muncul dengan fade/slide ≤160ms (bukan snap); reduced-motion: `transitionDuration` elemen dekoratif ≤0.12s / transform none, `hover` kontrol tetap berubah warna; tidak ada horizontal overflow baru, 0 console error.
+   - **Smoke (`test/smoke.mjs`):** ekspor `INTERACTIVE_SELECTORS`; `hasStateTransition(style)` → false untuk `transition-duration: 0s`/`none`; `stateTransitionFor('button'|'link'|'input'|'card'|'tab')` → `{ duration, props }` memakai token §1; `isAllowedTransitionProp(prop)` menolak width/height/top/left; fixture gagal terdeteksi.
+   - **Screenshot:** `d1440-hover-states.jpg` (opsional deterministik: hover nav + footer link + primary button sekaligus via `page.hover` sebelum screenshot).
+
+### 2e. Showcase "The Turn" — Peninjauan & Penyesuaian Transisi Antar-Jam *(amandemen Director, 2026-12-29)*
+
+**Status saat ini:** transisi antar-jam **sudah ada** — `TURNS` (4 segmen 0.022 progress: Origin→Depth→Orbit→Split→Veil) menjalankan *The Turn*: particle dissolve dari `sampleCloud` model A→B (`createDissolve`, `gl/particles.js`), 4 karakter `TURN_FX` (swirl/additive/warna A→B), kamera `turnPose` (interpolasi pose bab-4 A ke bab-1 B + pull-back + orbit 28°), dan intertitle 1 baris copy per turn. Probe gate lama sudah mengecek turn (beat null + intertitle `.is-on`).
+
+**Kenapa terasa "tidak ada transisi" / perlu disesuaikan:** jendela turn sangat singkat (2.2% scroll) sehingga mudah terlewat; pada t=0.12–0.88 jam A dan B **hilang total** (hanya partikel generik, siluet/material hilang); `useEnv(t < 0.5 ? A : B)` adalah **hard switch** di tengah; token tema paper/dark ikut snap; partikel belum khas per kaliber; kamera bisa melompat dari/sway bab 4; reduced/low-tier masih memakai dissolve yang sama; intertitle bisa tumpang-tindih dengan fade chapter.
+
+**Perubahan wajib (tanpa mengubah `TURNS`, `MODELS`, `FINALE_START`, `chapterRange`, atau teks 4 intertitle):**
+1. **Envelope visual lebih panjang (tanpa memindah timeline).** Anticipation: di bab 4 tiap model (q lokal 0.86–1.0) tepi jam mulai melepas partikel halus namun jam tetap solid. Full dissolve di dalam segmen turn `t∈[0,1]`. Settle: di bab 1 model baru (q lokal 0–0.10) partikel bergabung kembali ke siluet solid. Semua dihitung dari progress (`p`), deterministik, bukan time-based.
+2. **Geometry ↔ cloud handoff (tidak pernah hilang total).** Root A terlihat dan memudar bertahap hingga t≈0.35 sambil partikel "lahir" dari permukaan (posisi = vertex cloud A); root B mulai tersusun dari posisi partikel target pada t≈0.65 dan solid pada t≈0.88 (bukan pop tiba-tiba). Pada t=0.5 selalu ada cloud partikel + minimal satu siluet solid/terbaca (A atau B). Tidak ada frame kosong.
+3. **Partikel khas kaliber + interpolasi palet.** Sesuai §2b.3: Origin = serpihan gilt/ember; Depth = gelembung air; Orbit = debu bintang; Split = percikan kuningan + garis sweep chrono; Veil = serpih kaca. Performa perilaku particle (kecepatan, ukuran, arah, additive) berbeda per pasangan; warna A→B dari palet model (ganti `TURN_FX` menjadi parameter `turnFx(i)` yang diekspor); jumlah partikel tetap dalam budget cloud existing (≤24k desktop / ≤10k mobile).
+4. **Env & theme crossfade sepanjang turn.** Hapus hard switch `t < 0.5`; interpolasi pencahayaan/background sepanjang t (crossfade env A→B via intensity/exposure atau blended env; CSS token lewat `themeMix` §2b.1); puncak perubahan di t=0.5 tetapi halus; kontras teks intertitle/HUD tetap ≥4.5 di semua t.
+5. **Kamera kontinu.** Pose awal turn = pose akhir bab 4 model A pada frame yang sama (termasuk sway/parallax bab); pose akhir = pose awal bab 1 model B; arc pull-back + orbit 28° dipertahankan; tidak ada snap posisi/FOV di batas turn. Akhir bab 4 tiap model = jam utuh (`explode=0` §8b), awal bab 1 utuh.
+6. **Intertitle scrub-linked.** Teks 4 baris tetap. Reveal per baris dengan line-mask/stagger (kicker → num/name → line) 420ms setara progress, keluar 160ms, sinkron dengan §2b.2 sehingga tidak ada teks bab + intertitle yang tumpang-tindih saat scroll cepat; reverse saat scroll balik. Reduced: crossfade teks ≤120ms.
+7. **Reduced-motion & low-tier.** Reduced: crossfade solid A→B 200ms (opacity) tanpa partikel, kamera lerp tanpa orbit arc berlebih, intertitle tetap muncul. Low-tier/saveData: partikel ≤40% atau crossfade; tanpa additive berat. Debug `motion.turn` tetap valid.
+8. **Scrub, snap & lompatan.** Semua envelope fungsi murni `progress`; shimmer halus boleh memakai `time` (dibekukan saat reduced). `scrollToModel`/rail/`1–5`/index jump langsung menampilkan model tujuan solid tanpa memutar turn perantara. `prefers-reduced-motion` tidak memicu partikel saat load/scroll.
+9. **Debug & Gate (`g25-motion` tambahan; probe turn lama tetap harus lolos):**
+   - Debug read-only `window.__meridianStats().motion.turn = { i, t, solidA, solidB, cloud, envMix, themeMix }` (0..1) saat berada di segmen turn/anticipation/settle; `null` di luar.
+   - **Gate (p375 & d1440):** untuk keempat turn di t=0.5: `motion.turn.i === turn`, `cloud >= 0.5`, `solidA > 0.05 || solidB > 0.05`, `envMix` di rentang transisi (bukan 0/1), pixel canvas berbeda dari kedua ujung (t=0.02 dan t=0.98), dan area lit tidak kosong; di t=0.2 `solidA > 0`, di t=0.8 `solidB > 0`; token field mid-turn bukan sama persis dengan kedua ujung (crossfade berjalan) atau `themeMix` di (0.05,0.95); intertitle `.is-on` terlihat di t=0.5 dan **tidak ada** `.chapter.is-active` dengan opacity >0 yang tumpang-tindih dengannya; `turnFx(i)` berbeda nyata antar 4 pasangan (smoke: konfigurasi partikel/palet unik), tidak ada frame tanpa solid/cloud; snap via `1–5` tidak menyisakan `motion.turn` non-null; reduced: crossfade tanpa partikel (`motion.turn.cloud === 0`, `solid` salah satu >0.9 sepanjang t, durasi ≤200ms), intertitle tetap.
+   - **Screenshot tambahan:** `d1440-turn-mid-full.jpg` (turn 2 Depth→Orbit di t=0.5, scrollStory ke `TURNS[1]` midpoint, tunggu settle canvas 2 frame), `p375-turn-mid-full.jpg` (opsional bila stabil).
+
+### 2f. Living Time & Feedback Micro-moments *(amandemen Director, 2026-12-29)*
+
+**Keputusan: dipakai — versi ramping, hanya dua butir di bawah. Tidak menambah kategori animasi baru; tidak menyentuh pose cerita Showcase.**
+
+1. **Jam menunjukkan waktu nyata (hanya Studio; Showcase tetap pose cerita).**
+   - Di Studio: hour/minute hand + detik mengikuti waktu lokal perangkat; nilai dihitung dari `Date.now()` (update 1×/detik atau di rAF yang sudah ada, bukan timer terpisah). Readout mono kecil di panel spec: `Local time · 14:32:08`.
+   - Toggle `Show local time` (`aria-pressed`, ≥44px) di toolbar/panel Studio: on (default) = waktu lokal; off = pose kampanye `10:09:36` statis deterministik. Saat mode kampanye, readout menampilkan `10:09:36`.
+   - **Showcase/Atelier/lineup final tidak diubah:** hands tetap mengikuti pose chapter/keyframe yang sudah ada (termasuk §28/§7a mechanical storytelling). Jangan ganti dengan waktu nyata di sana.
+   - **Determinisme audit:** query `?time=HH:MM:SS` membekukan jam pada waktu itu (dipakai gate/screenshot); tanpa query = waktu lokal. Gate lain yang memotret Studio tanpa query harus memakai `?time=10:09:36` atau menunggu `liveTime.mode` stabil.
+   - Reduced-motion: jam tetap waktu lokal tetapi detik melompat per detik (tanpa sweep halus). Low-tier: detik per detik. Biaya render: hanya rotasi objek hand yang sudah ada.
+   - Debug: `window.__meridianStats().watch.liveTime = { mode: 'local' | 'campaign' | 'frozen', h, m, s }` (read-only).
+   - Smoke: `clockPose(ms, mode)` → `{h,m,s}`; `handsFromTime(h,m,s)` (cek sudut 10:09:36); `liveTimeLabel({h,m,s})` format 24 jam `HH:MM:SS`.
+   - **Gate (tambahan `g25-motion`/`g20b` aditif):** Studio tanpa query → `liveTime.mode === 'local'`, dalam 1.2 dtk nilai `s` berubah, readout cocok dengan `new Date()` ±2 dtk; toggle off → `mode === 'campaign'`, readout `10:09:36`; `?time=10:09:36` → `mode === 'frozen'` dan nilai persis; pose watch Showcase untuk chapter yang sama tidak berubah (regresi g20/g20b tetap); reduced: dua sampel 100ms terpisah menunjukkan detik yang sama (tanpa sweep) dan readout tetap berjalan per detik.
+
+2. **Feedback micro-moment untuk aksi (inline, tanpa toast bertumpuk).**
+   - Aksi: `Copy brief` (`/reserve`), `Save configuration card` (Studio §39.2), `Print certificate`/`Print dossier` (Dossier), `Open email draft` (Reserve/Brands): tampilkan konfirmasi **inline** di area status yang sudah ada (live region `aria-live="polite"`): ikon check SVG menggambar (`stroke-dashoffset` 200ms `--ease-out`) + teks status (mis. `Brief copied`, `Card saved`, `Draft opened`), kembali ke label semula setelah 2.5 dtk. Tombol tidak berubah ukuran (tanpa layout shift).
+   - Tidak ada confetti, ripple besar, atau toast bertumpuk. Press feedback tetap mengikuti §2d.
+   - Reduced-motion: check muncul instan tanpa draw, teks status tetap.
+   - **Gate (aditif `g25-motion`/`g29`):** klik `Copy brief` → status `Brief copied` terlihat + ikon check ada + live region mengumumkan, 0 console error; `Save card` → `Card saved`; reduced: durasi draw ≤120ms dan status tetap muncul.
+
+### 2g. Scrollytelling Depth Pass *(amandemen Director, 2026-12-29; aditif — tidak mengubah gate g20/g20b/g25 yang ada)*
+
+Empat peningkatan kecil–sedang untuk pengalaman scrollytelling Showcase. Semua deterministik dari progress/pointer, tanpa dependency baru, tetap 60fps, `prefers-reduced-motion` aman, dan tidak mengubah pose/teks/urutan bab.
+
+1. **URL chapter sync — shareable progress.** Deep-link `?model=<id>&ch=1..4` sudah dibaca & dipulihkan (`parseShowcaseQuery`, popstate §29) — pertahankan. Tambah **penulisan** URL saat user scroll: di `/` (bukan rute lain), saat chapter model aktif berubah (debounce 350ms), `history.replaceState({ key: 'showcase' }, '', '/?model=<id>&ch=<n>')`; di intro/turn/finale → `replaceState` ke `/` (tanpa query). **Jangan** `pushState` (tidak menambah history); jangan menimpa query Studio/Reserve; abaikan saat `is-transitioning` atau saat fokus di input. Debug: `__meridianStats().motion.deepLink = { model, ch } | null`. Gate: scroll ke Orbit bab 2 → ≤800ms URL memuat `model=orbit&ch=2`, `history.length` tidak bertambah, reload URL yang sama membuka chapter yang sama; intro/finale → URL tanpa `ch`; 0 console error. Smoke: `buildShowcaseQuery(model, ch)` round-trip dengan `parseShowcaseQuery`; input tak valid → `''`/`null`; `chapterFromProgress(q)` memetakan progress ke `{ model, ch }` untuk 5×4 chapter + null di intro/turn/finale.
+
+2. **Shader pre-compile / warm-up.** Sebelum frame pertama sebuah world terlihat (Showcase model, Studio, Atelier, Coda): panggil `renderer.compileAsync?.(scene, camera)` (fallback `renderer.compile(scene, camera)`) untuk material yang akan tampil, lalu render satu frame tersembunyi/warm-up sebelum reveal — mencegah jank kompilasi shader di frame pertama scroll. Tidak menambah overlay/loader; masuk hitungan milestone `boot.stage` §2c; failsafe tetap. Debug: `__meridianStats().boot.warm = { compiled, ms }`. Gate: `warm.compiled >= 1`, `warm.ms` wajar (<2500ms), tidak ada console error/warning shader; tidak menunda CTA/teks (h1 tetap terlihat sesuai gate lama).
+
+3. **Free-look saat hold (drag ringan, auto-return).** Di bab tenang Showcase (chapter 1, 2, 4 tiap model — **bukan** chapter 3 exploded, bukan turn/finale, bukan saat scroll bergerak): pointerdown di canvas + drag ≥6px horizontal/vertikal memberi offset rotasi halus pada root watch — clamp **yaw ±24°**, **pitch ±10°**, damping spring; lepas pointer → kembali ke 0 dalam ≤700ms; setiap scroll/wheel/touchmove langsung reset ke 0. Hanya `pointer: fine` desktop dan `!prefers-reduced-motion`; tidak aktif di low-tier? (boleh aktif, tanpa spring berlebih). Tidak boleh merebut klik/hover elemen interaktif (link, hotspot, callout, CTA, rail) — drag hanya dimulai bila target `canvas` dan gerakan melewati ambang. Ditambahkan di atas pointer parallax §32.6 (offset dijumlahkan, tetap ≤6px untuk parallax). Debug: `motion.freeLook = { active, yaw, pitch, returning }` (radian). Gate: di `origin-1` tenang, drag mouse 80px → `|yaw| ≥ 0.15` & `active === true`; tunggu 900ms setelah release → `|yaw| < 0.02`; scroll 100px → yaw 0 segera; klik CTA/link tetap bekerja; reduced-motion: drag tidak mengubah yaw (`0`); 0 console error.
+
+4. **X-ray case toggle di bab exploded (chapter 3).** Tombol `[data-xray]` (`aria-pressed`, ≥44px, label `X-ray case` / `Close X-ray`, ikon garis) dalam klaster kontrol bab 3 (`pointer-events: auto` hanya saat chapter aktif, pola sama dengan kontrol §32/§39; jangan bertabrakan dengan `[data-lume-room]` §39.3 di depth-3/veil-3 — susun dalam satu baris kontrol bab). Saat ON: material case middle, bezel, caseback, crystal, crown/stem milik model aktif menjadi **ghost** (transparent, opacity ~0.16, depthWrite false, roughness ~0.5, doubleSide) sehingga movement solid terlihat in-situ; movement, dial, hands, strap tetap solid. Transisi opacity 200ms (reduced: instan). Default **OFF** (screenshot/gate lama tidak berubah); otomatis reset OFF saat pindah model/chapter/route; tidak memicu request/aset baru. Debug: `watch.xray = { on, ghosted }` (ghosted = jumlah mesh yang di-ghost). Gate: di `origin-3` q≈0.45 klik `[data-xray]` → `xray.on === true`, `ghosted ≥ 4`, pixel area case berubah halus vs sebelum (diff 2–40/255, bukan hilang); klik lagi → `on === false`; pindah bab → reset `false`; tidak menutupi teks/CTA (overlap probe tidak berubah); reduced: toggle tetap berfungsi statis; 0 error. Screenshot tambahan: `d1440-xray-origin-exploded-full.jpg` (Origin bab 3 q=0.45, xray ON, tunggu settle).
+
+**Gate §4 tambahan (`g25-motion` / `g20b` aditif):** deep-link sync (URL & reload), pre-compile (`boot.warm`), free-look (drag → yaw → auto-return → reset saat scroll; disabled di reduced), xray (toggle, reset, pixel diff, screenshot). Smoke: `buildShowcaseQuery`, `chapterFromProgress`, `clampFreeLook(yaw, pitch)`, `xrayState(on)`.
+
+### 2h. Scroll-Linked Macro Zoom *(amandemen Director, 2026-12-30; aditif — menggantikan dolly 9,5% khusus `DETAIL` §32.2 dengan zoom terpadu)*
+
+Zoom kamera Showcase yang digerakkan penuh oleh progres scroll (`p` global → `model`, `ch`, `q` bab 0..1). Tanpa tombol/wheel capture, tanpa dependency baru, 0 draw call/tekstur baru, scroll tetap native, `prefers-reduced-motion` aman.
+
+1. **Envelope per bab (C1, deterministik):** `zoomEnvelope(q) = smoothstep(0.12, 0.48, q) * (1 - smoothstep(0.62, 0.92, q))` → 0 di `q=0` dan `q=1` sehingga tidak ada lompatan di batas bab/transisi. Fungsi murni diekspor dari config/world (mis. `src/config/showcase.js` atau `worlds/showcase.js`) bersama `zoomAmp(model, ch)` dan `zoomDistanceScale(ch, q) = 1 - zoomEnvelope(q) * zoomAmp(model, ch)`.
+2. **Amplitudo berjenjang (jarak kamera sepanjang forward vector, mempertahankan look):**
+   - Bab tenang (`ch` 1 dan 4, kecuali `veil-1` bila dianggap detail): **8%** (`amp 0.08`).
+   - Bab detail sedang (`ch` 2 yang bukan `DETAIL`): **14%**.
+   - Bab detail/macro (`ch` 3 semua model + set `DETAIL` §32.2: `origin-3`, `depth-2`, `depth-3`, `orbit-3`, `split-3`, `split-4`, `veil-3`): **22–26%** (`amp 0.24`), clamp sehingga jarak kamera tidak pernah < 1,15 × radius subjek (tidak menembus case/crystal).
+   - Finale lineup: pull-back halus **6%** saat lineup masuk (zoom-out reveal), kembali normal di akhir.
+   - Hapus cabang dolly 9,5% lama agar tidak dobel; zoom §2h jadi satu-satunya sumber.
+3. **Look drift halus (opsional, deterministik):** di bab macro, target look bergeser ≤6% radius subjek ke arah anchor detail (`userData` part terkait bila ada, else pusat) dengan bobot envelope yang sama; tidak mengubah layout teks (`nt`) dan tidak menggeser pose antar-bab.
+4. **Kompatibilitas & paritas:**
+   - Free-look §2g dan pointer parallax §32.6 dijumlahkan **setelah** zoom; reset free-look tetap jalan.
+   - Turn §2e, pose bab, teks, urutan, dan Coda tidak berubah. `layout` kiri/tengah/kanan & fill portrait p375 tetap dihormati; tidak boleh menambah overlap teks >0,5% di mid-chapter (bila perlu turunkan amp bab itu, jangan geser teks).
+   - `prefers-reduced-motion`: `zoomDistanceScale === 1` di semua `q` (pose statis). Low-tier: amplitudo sama (hanya kamera). Pause saat `document.hidden`/rute nonaktif seperti loop lain.
+5. **Debug:** `__meridianStats().motion.zoom = { model, ch, q, push, amp, scale, dist }` (`push` = envelope 0..1, `scale` = faktor jarak) saat Showcase aktif; `null` di rute lain.
+6. **Gate §4 tambahan (`g25-motion` / `g20b` aditif; gate lama tidak dilonggarkan):**
+   - Bab macro (mis. `origin-3` q≈0.45): `motion.zoom.scale ≤ 0.86` (≥14% lebih dekat) dan `dist` turun vs entry; bab tenang (mis. `veil-1` q≈0.45): `0.88 ≤ scale ≤ 0.97`; di `q≈0.98` semua bab `|scale - 1| ≤ 0.02`; finale `pull-back` terukur ≥5% atau `scale ≥ 1.05` saat lineup.
+   - Reduced-motion: `scale === 1` di entry/mid/exit; 0 console error; overlap probe lama tetap ≤0,5%.
+   - Smoke: `zoomEnvelope(0)=0`, `zoomEnvelope(0.5)≈1`, `zoomEnvelope(1)=0`, monoton naik 0–0.48 & turun 0.92–1, `zoomDistanceScale(ch, 0)=1`, `zoomDistanceScale(detail, 0.5) ≤ 0.8`, clamp jarak minimum terjaga.
+   - Screenshot tambahan: `d1440-zoom-origin-3-mid.jpg`, `d1440-zoom-veil-1-mid.jpg`, `p375-zoom-orbit-2-mid.jpg` (masing-masing tunggu settle di q≈0,5).
+
+### 3. Reduced-Motion, Quality & Performa
+- `prefers-reduced-motion: reduce`: tanpa parallax, tanpa idle/drift, tanpa stagger/decorative scrub, transisi ≤120ms atau instan; fungsi (jam hidup, chrono, loupe, deep link, fitur) tetap jalan; gate g9/reduced lama tetap.
+- `data-quality` (§31): tier low/medium boleh mematikan partikel ambient, memperpanjang/melewati animasi dekoratif, menurunkan DPR; jangan mematikan fungsi.
+- Budget: tidak menambah draw call berarti; animasi 3D memakai objek yang sudah ada; total JS gzip tetap wajar (≤ +15 kB dari baseline §30); audit CI tidak timeout; pause semua loop saat `document.hidden`/route nonaktif.
+
+### 4. Audit Gate 25 (`g25-motion`) + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke:** helper stagger/easing/durasi deterministik; `motionPath(true)` → durasi 0/immediate; tidak ada NaN.
+- **Gate 25 (p375 & d1440):**
+  - Hero load: setelah `load` + ≤1.6s, H1/wordmark/sub terlihat penuh (opacity 1, transform none), tidak ada overlay penghalang klik; timeline selesai.
+  - Route transition: navigasi `/`→`/studio`→`/atelier`→`/maison`→`/` menandai kelas transisi yang dibersihkan setelah selesai; konten rute baru terlihat; 0 error; reduced → instan (<400ms).
+  - Route transition (tambahan §2a): hanya ada **satu** transisi rute aktif pada satu waktu (navigasi kedua saat wipe berjalan → queue/reject, tidak menumpuk); hairline `.route-wipe` dilepas dalam ±80ms dari akhir wipe (satu timeline, bukan dua efek lepas); elemen overlay/fixed (`.studio-loupe`, tray, drawer, HUD, callout) tidak memiliki `transition-property` transform/opacity yang berasal dari aturan `.view-inner`; fly Showcase↔Studio: tidak ada frame dengan konten baru setengah terlihat sebelum swap (sample di p≈0.35–0.45 harus konten lama utuh atau baru utuh).
+  - Reveal: chapter aktif opacity 1 & heading terlihat ≤650ms setelah scroll berhenti; tidak ada heading stuck opacity 0.
+  - Micro-interaction: hover/focus tombol utama punya transition-duration >0; tray drawer buka/tutup dengan kelas animasi & bersih setelahnya; monogram hover tidak error.
+  - 3D motion: di Studio, dua sampel canvas berjarak ~600ms berbeda (jam hidup/balance); Split chrono Start menggerakkan sweep; Depth Night lume berubah; tidak ada page error.
+  - Reduced: `emulateMedia({ reducedMotion: 'reduce' })` → durasi transisi elemen dekoratif ≈0/≤120ms, tidak ada idle/parallax class aktif, fungsi utama tetap; route transition reduced: cross-dissolve ≤120ms + live region announce + fokus pindah ke `h1` rute baru.
+  - **Transitions §2b:** theme crossfade antar-model: `motion.themeMix` bergerak 0→1 dalam ≤700ms dan kembali 0 di akhir, token field berubah halus (bukan snap) — sampel 2 titik (sebelum & sesudah) berbeda; chapter handoff: setelah scroll berhenti di `depth-3`/`orbit-2` hanya ada 1 `.chapter.is-active` dan opacity bab lain 0, tidak ada teks bab lain terlihat, tanpa tumpang-tindih; dissolve per model: 5 pasangan model memiliki konfigurasi partikel berbeda (dibaca dari debug `motion.dissolve`/konfigurasi smoke) dan tidak ada frame kosong di tengah; rute baru: `routeTransition` memetakan `/reserve` → brass sweep, `/for-brands` → brass band, `/journal` → paper slide, `lost` → chromatic; arah maju vs `popstate` berbeda (debug `motion.lastRoute = { from, to, variant, dir }`); Showcase→Studio→Showcase mengembalikan model/chapter yang sama; Coda end card terlihat saat scroll ke akhir (`.coda-end`/`[data-coda-end]` opacity 1, wordmark + tagline + link `/reserve`, inVp, tanpa overlap) dan mengecil lagi saat scroll naik; modal Compare/Dossier/Tray/Index memiliki `transform-origin` dari pemicu (bukan pojok 0,0) dan kelas transisi bersih setelah selesai.
+  - **Boot §2c:** cold load (context baru): setelah `load` + ≤3.5s `#boot` tidak ada/tersembunyi dan hero terlihat; bila `boot.shown === true` maka exit selesai ≤ 500ms setelah `boot.readyAt`; `boot.milestones` ketiganya selesai; warm reload: `boot.shown === false` atau total ≤1.2s; reduced-motion: `boot.shown === false` dan hero/poster terlihat ≤400ms; dengan `?boot=hold` screenshot `d1440-boot-mid.jpg` menampilkan overlay arc + wordmark + label (deterministik); klik/Esc saat `?boot=hold` menutup overlay; Coda film progress `[data-film-progress]` ada dan nilainya 0..1 saat preload (fase §36); rute klien tidak pernah menampilkan `#boot`.
+  - **State transitions §2d:** di semua rute utama (`/`, `/studio`, `/atelier`, `/maison`, `/journal`, `/reserve`, `/for-brands`, `/lost`), kumpulan elemen interaktif terlihat → tidak ada yang `transitionDuration` semua 0s / `transitionProperty: none` (`motion.coverage.missing == []`, `total >= 20`); ≥8 kontrol utama diuji hover nyata berubah style (color/background/border/transform/opacity/box-shadow), ≥3 tombol utama berubah saat mouse down (`:active`), ≥2 input di `/reserve` berubah border/outline saat fokus, link nav/footer mengubah underline/transform; `.foot-links a` & `.btn-primary` tidak lagi snap (durasi > 0); reduced: durasi transisi dekoratif ≤0.12s, tanpa transform, hover kontrol tetap berubah warna; `hover-states` screenshot opsional tidak flaky.
+  - **Turn §2e:** untuk tiap turn i (0..3) di t=0.5: `motion.turn = { i, t, solidA, solidB, cloud, envMix, themeMix }` valid, `cloud >= 0.5`, `solidA > 0.05 || solidB > 0.05`, pixel canvas mid ≠ ujung kiri/kanan dan lit > ambang, `envMix`/`themeMix` di antara 0 dan 1; t=0.2 `solidA > 0`; t=0.8 `solidB > 0`; intertitle `.is-on` terlihat di t=0.5 tanpa chapter aktif tumpang-tindih; `turnFx(i)` unik untuk 4 pasangan; snap `1–5` tidak menyisakan `motion.turn`; reduced: `cloud === 0`, salah satu `solid > 0.9` di t=0.5, intertitle tetap; probe turn lama (beat null + itOn) tetap lolos.
+  - **Living time & feedback §2f:** Studio tanpa query `liveTime.mode === 'local'` dan detik berjalan (readout cocok `new Date()` ±2 dtk); toggle `Show local time` → `campaign` (`10:09:36`); `?time=10:09:36` → `frozen` persis; Showcase chapter hand pose tidak berubah; reduced tanpa sweep halus; klik `Copy brief`/`Save card` → status inline (`Brief copied`/`Card saved`) + ikon check + live region, tanpa layout shift; reduced draw ≤120ms.
+  - **Depth pass §2g:** URL sync `?model=&ch=` via replaceState (history length tetap, reload membuka chapter sama, intro/finale tanpa `ch`); `boot.warm.compiled >= 1` tanpa error/warning shader; free-look di chapter tenang (drag 80px → |yaw| ≥0.15, auto-return <0.02 dalam 900ms, scroll reset, reduced disabled, klik CTA tetap); xray toggle di chapter 3 (on/off, reset saat pindah, pixel diff halus, overlap probe tidak berubah); screenshot `d1440-xray-origin-exploded-full.jpg`.
+  - **Macro zoom §2h:** bab macro `origin-3` q≈0.45 `motion.zoom.scale ≤ 0.86` dan `dist` turun vs entry; bab tenang `veil-1` q≈0.45 `0.88 ≤ scale ≤ 0.97`; `q≈0.98` semua bab `|scale-1| ≤ 0.02`; finale pull-back ≥5%; reduced `scale === 1`; 0 error/overflow, overlap tetap ≤0.5%; smoke `zoomEnvelope`/`zoomDistanceScale`; screenshot `d1440-zoom-origin-3-mid.jpg`, `d1440-zoom-veil-1-mid.jpg`, `p375-zoom-orbit-2-mid.jpg`.
+  - Tidak ada horizontal overflow baru, 0 console error/external, gate g1–g24 + P3 tetap lengkap dan hijau.
+- **Screenshot tambahan:** `d1440-tray-open-full.jpg`, `p375-tray-open-full.jpg`, `d1440-atelier-ch01-full.jpg`, `d1440-maison-reveal-full.jpg`, `d1440-boot-mid.jpg` (deterministik via `?boot=hold`), `d1440-coda-endcard-full.jpg` (end card Coda, tunggu settle), `d1440-turn-mid-full.jpg` (turn 2 Depth→Orbit t=0.5), opsional `p375-turn-mid-full.jpg` dan `d1440-hover-states.jpg`. Jangan membuat gate bergantung pada screenshot mid-animasi yang flaky.
+
+### 5. Kriteria Selesai
+1. Build + smoke + CI hijau 7 viewport, `violations []`, g1–g25 + P3 lolos; 0 error/external/overflow; kontras/font tetap; budget §30/§34 tidak turun.
+2. Visual Director: seluruh rute terasa "hidup" dengan koreografi konsisten (hero, transisi rute, reveal, micro-interaction, mekanik jam, Atelier/Maison/404), transisi rute terasa seperti **satu koreografi** (hairline + wipe + DOM fade + tema pada satu timeline, §2a), tidak norak/over-animated, 60fps desktop, mobile nyaman, reduced-motion benar-benar tenang tapi fungsional.
+3. Commit terpisah (`§35 motion tokens & hero/route`, `§35 motion scroll & micro`, `§35 motion 3d & atelier/maison`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 6. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, kelas transisi bersih, heading chapter opacity 1, `data-quality`, reduced-motion check) → screenshot hero/Studio/tray/Atelier desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, ringkasan gate g25 + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+---
+
+## §28c Verdict Director — LULUS (dengan catatan performa non-blocking)
+
+**Verifikasi:** commit `58eb03b`, CI run `52081756529` (success, artifact `audit-v4` id `17965018487`). Artifact diunduh & dicek ulang: `summary {points 343, overlapMax 0.05, minContrast 5.06, consoleErrors 0, external 0, violations []}`, 7 vp lengkap, gate set identik dengan baseline (`1,2,3,4,6,7,8,9,10,11,p3-tray,p3-overlay-tray`), 385 file. Workflow sesuai spec: `prepare` (input `vps`), matrix 7 shard `fail-fast:false` + timeout 15m, cache Playwright, `concurrency` cancel-in-progress, `merge` + `analyze.py` tak berubah, `audit-v4` tetap. Wall-clock turun dari 34–42m → **12m38** (shard tercepat 2m14, merge 23s).
+
+**Catatan non-blocking (bukan syarat):** target ≤8m belum tercapai karena shard `d1440` (11m49) menjalankan seluruh shot suite + gates g1–g11/P3; shard `p375` 7m07. Percepatan lanjutan (mis. memecah d1440 menjadi job shots vs gates) baru boleh dipertimbangkan saat `run.mjs` boleh disentuh (batch §28b/§29), dan tidak wajib.
+
+**Status:** §28c **LULUS**. Lanjut ke **§28b Callout Layer**.
+
+---
+
+## §28b Verdict Director — BELUM LULUS (P0 visual: callout Coda menimpa jam, label hilang, leader line hanya stub)
+
+**Basis audit:** commit `54ebe8d`, CI run `52103645374` (success), artifact `audit-v4` id `17974650987` (diunduh & dicek ulang): `points 345, overlapMax 0.05, minContrast 4.85, consoleErrors 0, external 0, violations []`; 7 vp; gate g1–g12 + P3 hijau; g12 report: Coda desktop 4 aktif / mobile 2, Atelier 1 label per bab, Showcase 5 callout hanya di bab detail, Studio focus/drag/Esc/reduced lolos; reset pose Studio sudah benar (`d1440-studio-full.jpg` tidak lagi terputar) — terima kasih.
+
+**Masalah visual (dari screenshot artefak):**
+- **P0-a — Coda beat 0 (`d1440-coda-0-full.jpg`, `p375-coda-0-full.jpg`):** label justru **menumpuk di atas dial/jam**, bukan di sisi luar dengan leader line ke part exploded. Di desktop hanya **2 dari 4** label yang tampak terlihat (`CASE · 316L STEEL`, `DIAL · GRAND FEU ENAMEL`) padahal gate mencatat op=1 untuk `cal` & `crystal` (rect `824,471` dan `905,353`) — dua label itu tidak tergambar di screenshot (kemungkinan tertutup/tertimpa lapisan lain atau z-index). Di mobile 2 label menempel di permukaan jam dan menutupi dial. Ini melanggar spec: "desktop maks 4 (2 kiri, 2 kanan) selama tidak menabrak copy beat; label menempel ke part exploded dengan leader line + occlusion-aware". Perbaiki: posisikan label di **luar siluet jam** (kiri: CASE, CAL; kanan: DIAL, SAPPHIRE atau sesuai ruang), leader line elbow minimal ~48–80px dari anchor part ke tepi label, label tidak boleh overlap siluet jam (screen bbox) maupun label lain; pastikan keempatnya benar-benar terlihat (`document.elementFromPoint` di pusat label mengembalikan label/anak label, z-index di atas canvas). Mobile: maks 2 label di luar siluet jam, leader line tetap ada.
+- **P0-b — Leader line hanya stub 16px di semua view:** g12 mencatat `len: 16` untuk hampir semua callout (Atelier 02/03/04, Showcase origin-3/depth-2/orbit-3/split-3/veil-3, Coda case/cal); hanya `dial`/`crystal` yang 34.4px. Itu bukan elbow leader line yang spec minta — terlihat seperti titik + garis pendek di samping part. Perbaiki perhitungan titik label: label diletakkan lebih jauh dari anchor (di margin bebas), path SVG berbentuk elbow/kuadrat nyata (anchor → keluar dari part → horizontal ke tepi label), panjang ≥ 48px di desktop (≥ 32px mobile) dan tidak terpotong.
+- **P0-c — Showcase `origin-3` (`d1440-origin-3-full.jpg`, `p375-origin-3-full.jpg`):** label `CAL. M-01 · 21 JEWELS · 21,600 VPH` membentang **di atas movement** (menutupi perlage/gear) dan ujungnya nyaris menyentuh heading "Open the back…" di desktop; di mobile label melintasi disc movement. Pindahkan label ke area bebas (mis. kanan-atas/kiri-atas disc di luar siluet movement dan berjarak ≥ 24px dari blok heading), leader line elbow ke part; bila ruang tidak cukup di mobile, perkecil teks/perpendek? **Tidak boleh mengubah teks** — boleh menurunkan jumlah baris? Tidak; cukup geser posisi / izinkan label 2 baris mono dengan lebar terbatas. Cek juga 4 callout Showcase lain setelah perbaikan leader line.
+
+**Perkuat gate 12 (jangan longgarkan, tambah assertion agar tidak lolos lagi):**
+- Setiap callout aktif: lebar/tinggi label > 0, `elementFromPoint(pusat label)` adalah label/anak label, dan label **tidak overlap** dengan screen-bbox proyeksi part/jam (gunakan anchor collection/`Box3` proyeksi atau minimal bbox canvas region jam) dan tidak overlap antar-label (overlap area 0).
+- Coda beat 0 desktop: jumlah label **terlihat** (opacity>0.8, rect di dalam viewport, elementFromPoint cocok) === 4; mobile === 2.
+- Leader line aktif: `len >= 48` (desktop) / `>= 32` (mobile) dan path punya ≥ 2 segmen (elbow) atau kurva; bukan garis lurus stub.
+- Screenshot `d1440-coda-0-full.jpg`, `p375-coda-0-full.jpg`, `d1440-origin-3-full.jpg` wajib memperlihatkan kondisi di atas.
+
+**Yang sudah lulus (jangan diubah):** Atelier 6 label mapped + hanya bab aktif (posisi 02/03/04 sudah rapi, namun ikut perbaikan leader line), Coda tidak bocor di beat 1/bottom/top/finale/back/studio/atelier dan reduced, Showcase 0 callout di bab lain, Studio hotspot focus/drag/Esc/toggle/reduced, gate g10 hijau, 0 error/overflow.
+
+**Status:** §28b **BELUM LULUS** — perbaiki P0-a/b/c + assertion gate 12, push commit terpisah, CI hijau, lapor run + artifact + URL preview. Setelah lulus baru lanjut §29.
+
+---
+
+## §36 The Film — Scroll-Scrubbed Image Sequence (Home "On the Wrist" film)
+
+> **Urutan eksekusi:** setelah §35 selesai (frame dirender dari rig final §28/§30/§34 + motion §35; kalau rig berubah, frame harus di-render ulang). Jangan sentuh `HERMES_TASK.md`.
+> Load skill: `awwwards-master-director`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `threejs-exporters`, `threejs-performance`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`.
+
+### 0. Keputusan Teknis & Batasan
+- **Pilih image sequence (WebP frames di canvas 2D), bukan scroll-linked `<video>`**: scrubbing frame-akurat di semua browser (iOS Safari tidak bisa seek `currentTime` mulus), tidak butuh codec/autoplay policy, dan tidak bergantung pada decoder. Tidak ada video/audio di runtime.
+- Film = **satu adegan "On the Wrist"** (rig §34): lengan berjas + manset + jam, kamera mengorbit lembut dari 3/4 depan → profil → 3/4 belakang → kembali ke depan sambil **light sweep** menyapu crystal/bezel dan jam hidup (detik berjalan). Dirender offline dengan kualitas lebih tinggi dari runtime (DPR 2, lampu/env lebih kaya) dari scene Three.js proyek sendiri — **bukan** aset pihak ketiga.
+- Tanpa dependency runtime baru (Pillow/ffmpeg hanya untuk pipeline offline; Pillow sudah dipakai `analyze.py`). Tanpa request eksternal saat runtime; semua frame di `public/film/` (self-hosted, boleh karena aset proyek sendiri). Tanpa audio. Jangan ubah copy/harga/rute/fungsi; gate g1–g25 + P3 tetap hijau dan tidak dilonggarkan.
+- Jangan pakai GSAP pin yang mengubah layout; cukup CSS `position: sticky` di dalam section tinggi (~240vh) + progress scroll dari Lenis/ScrollTrigger yang sudah ada.
+
+### 1. Pipeline Render Offline (`tools/film/render.mjs`, `package.json` script `film:render`)
+- **Hook capture deterministik** di aplikasi (mis. `?capture=film` di route `/` atau modul `src/gl/worlds/film.js` yang dipakai juga untuk runtime preview): menyembunyikan seluruh UI/DOM (header, HUD, poster, canvas utama) kecuali kanvas film; clock dibekukan; `window.__filmFrame(t)` dengan `t ∈ [0,1]` memposisikan kamera orbit + env/light sweep + waktu jam deterministik lalu render satu frame (tanpa idle/breathing/reduced).
+- Script Playwright (Chromium yang sudah ada) membuka preview build lokal, memanggil `__filmFrame(t)` untuk tiap frame, screenshot kanvas, konversi ke WebP via Pillow:
+  - **Desktop:** 96 frame, 1280×720, WebP q≈68–74 → `public/film/d-000.webp … d-095.webp`; total **≤ 4.5 MB**.
+  - **Mobile:** 48 frame, 720×405, WebP q≈66–72 → `public/film/m-000.webp … m-047.webp`; total **≤ 1.2 MB**.
+  - **Poster:** `public/film/poster.webp` (frame 0 desktop, ≤ 120 KB) + `poster-m.webp` (≤ 60 KB).
+  - **Manifest** `public/film/manifest.json` (atau `src/config/film.js`): jumlah frame, dimensi, daftar file/prefix, total byte, versi.
+- Frame di-commit ke repo (deterministik; jalankan ulang `npm run film:render` hanya bila rig/lighting berubah). Dokumentasikan perintah + waktu render di laporan.
+
+### 2. Runtime — Section `#film` di Home
+File: `index.html`, `src/ui/film.js`, `src/styles/film.css`, `src/main.js`, `src/story/*`/`src/router.js` bila perlu.
+- **Penempatan:** section `#film` di home **setelah hero, sebelum Showcase chapters** (atau setelah chapter terakhir sebelum footer — pilih yang tidak mengganggu urutan baca; rekomendasi: setelah hero). Label kicker mono `THE FILM — ON THE WRIST`, heading editorial (Bodoni) singkat, 4–5 caption per beat (mis. `01 · Brushed, bevelled, assembled by hand.`, `02 · On the wrist.`, `03 · Turn it to the light.`, `04 · Time, kept.` — copy Inggris faktual, konsisten dengan copy yang ada), tanpa CTA wajib.
+- **Stage:** wrapper tinggi ~`240vh` (mobile ~`220vh`), di dalamnya stage `position: sticky; top: 0; height: 100svh` dengan `<canvas class="film-canvas">` (cover, DPR dibatasi `min(devicePixelRatio, 2)` desktop / 1.5 mobile) + poster `<img>`/background sebagai fallback sebelum frame siap.
+- **Scrub:** progress = posisi scroll stage (0 → 1) dari ScrollTrigger/Lenis yang sudah ada; frame index = `clamp(round(p * (n-1)), 0, n-1)`; gambar hanya saat index berubah (rAF; tidak ada loop saat idle/off-screen/hidden). Mapping murni `filmFrameAt(p, n)` diekspor untuk smoke. Tidak ada smoothing lag berat (boleh lerp ≤ 1 frame) dan tidak ada scroll-jacking.
+- **Loading:** poster tampil instan; pilih set `d-*` atau `m-*` berdasarkan lebar (`< 768px` → mobile; re-evaluasi saat resize melewati breakpoint). Preload semua frame dengan `Image` + `decode()` secara bertahap (prioritas frame 0, tengah, akhir lalu sisanya); scrub aktif setelah frame yang dibutuhkan siap, jika belum siap tampilkan frame terdekat yang sudah ada (jangan blank). Lazy: mulai preload hanya saat section mendekati viewport (`rootMargin: 50%`). Jika fetch gagal → poster tetap, tanpa error console.
+- **Captions:** 4–5 caption di DOM (bisa dibaca screen reader, `aria-hidden` hanya untuk kanvas); berganti berdasarkan beat progress (fade 240–300ms, hanya satu caption terlihat pada satu waktu — pakai kelas + `visibility` agar tidak ada dua caption overlap seperti pelajaran Coda); posisi di margin bebas, tidak menutupi jam/wrist; kontras ≥ 4.5:1.
+- **Reduced-motion:** tidak ada pin/scrub; tampilkan poster + semua caption sebagai blok statis berurutan (tanpa preload seluruh frame — cukup poster). Tanpa error.
+- **Resilience:** tanpa JS/WebGL tetap menampilkan poster + caption; route lain tidak memuat frame (preload hanya di `/`); keluar route → hentikan observer/rAF dan lepas listener.
+- **Quality (§31):** tier `low` → set mobile/lebih sedikit frame atau poster statis; `data-quality` tetap dihormati.
+- **R1. Reduced data (disetujui user, 2026-12-29):** bila `navigator.connection.saveData === true` atau `prefers-reduced-data: reduce` (bila didukung), film berperilaku seperti reduced-motion: **poster + caption statis**, tidak ada preload frame `film/*.webp`, tanpa pin/scrub; Maison stills tetap `loading="lazy"` + `decoding="async"`; tier quality minimum `low`/`medium` sesuai `quality.js`. Gate 26 menambah probe `addInitScript` yang men-stub `navigator.connection = { saveData: true }` sebelum load: poster terlihat, caption terbaca, 0 request `film/*.webp` selain poster, 0 error.
+
+### 3. Audit Gate 26 (`g26-film`) + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke:** manifest valid (jumlah & dimensi sesuai, file ada, total byte ≤ budget desktop/mobile); `filmFrameAt(0,n)=0`, `filmFrameAt(1,n)=n-1`, monoton, clamp untuk p<0 / p>1; tidak NaN.
+- **Gate 26 (p375 & d1440):**
+  - Section `#film` ada di home; poster terlihat sebelum frame siap (atau frame 0); setelah preload selesai (tunggu hingga semua frame `complete`, timeout wajar), scroll ke progress ~0.15 dan ~0.65: indeks frame berubah, pixel canvas berbeda (diff > threshold), tidak ada frame kosong/putih; canvas meng-cover stage tanpa overflow horizontal.
+  - Caption: pada tiap sampel hanya ≤ 1 caption terlihat (opacity > 0.5), tidak overlap teks/jam (overlap area 0 terhadap stage label/heading), kontras ≥ 4.5:1.
+  - Sticky: stage tetap menempel selama section di-scroll (top ≈ 0 di tengah section), lalu lepas setelah section selesai; halaman setelahnya tidak tertutup.
+  - Set frame sesuai viewport: p375 memuat `m-*` saja (tidak mengunduh `d-*`), d1440 memuat `d-*`; total byte yang diunduh ≤ budget; 0 request eksternal; 0 console error.
+  - Reduced-motion (`emulateMedia`): tidak ada pin/scrub aktif, poster terlihat, semua caption terbaca, 0 error; tidak mengunduh seluruh frame.
+  - Reduced-data (`saveData` stub): tidak ada pin/scrub, poster + caption terlihat, tidak ada request frame `film/*.webp` (hanya poster), 0 error.
+  - Route lain (`/studio`, `/atelier`): tidak ada request `film/*.webp` dan tidak ada elemen film aktif; kembali ke `/` berfungsi.
+  - Gate g1–g25 + P3 tetap lengkap dan hijau; screenshot lama tidak berubah karena section baru (kecuali urutan full-page home).
+- **Screenshot baru:** `d1440-film-start-full.jpg`, `d1440-film-mid-full.jpg`, `p375-film-start-full.jpg`, `p375-film-mid-full.jpg`, `d1440-film-reduced-full.jpg`.
+
+### 4. Kriteria Selesai
+1. `npm run film:render` menghasilkan frame sesuai manifest & budget; build + smoke + CI hijau 7 viewport, `violations []`, g1–g26 + P3 lolos; 0 error/external/overflow; font/kontras tetap; laporan mencantumkan jumlah frame, dimensi, total MB desktop & mobile, waktu render.
+2. Visual Director: film terasa sinematik (wrist + manset + jam, orbit halus, light sweep di crystal, tidak patah-patah saat scrub cepat, tidak blur karena kompresi berlebih), caption rapi, poster menarik, mobile ringan & mulus; reduced-motion statis tapi tetap editorial.
+3. Commit terpisah (`§36 film render pipeline & frames`, `§36 film section scrub + gate 26`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 5. Langkah Terakhir (Wajib)
+1. **Server lokal:** `npm run build && node test/smoke.mjs`; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. **Tunnel publik:** cloudflared di latar belakang, tunggu URL `https://*.trycloudflare.com` di `/data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log`, laporkan.
+3. **Self-check Playwright MCP (Browserless Cloud) atau fallback lokal bila 401:** buka URL trycloudflare → `browser_console_messages` (0 error) → `browser_evaluate` (scrollWidth ≤ innerWidth, scroll ke `#film` progress 0.15 vs 0.65 frame index berubah, hanya 1 caption terlihat, `/studio` tidak memuat `film/*.webp`) → screenshot `#film` desktop+mobile → `browser_close` (wajib bila MCP tersedia).
+4. **Lapor ke Director:** URL preview, commit, run CI, artifact, ringkasan gate g26 + budget frame + screenshot baru, catatan deviasi. Update `PROGRESS.md`.
+
+## §36b "The Suit" — Match-Cut 3D Wrist → Image Sequence (Coda Finale)
+
+> **Urutan eksekusi:** setelah §36 selesai & lulus, sebelum §37. Memakai rig wrist §34 + pipeline film §36. Jangan sentuh `HERMES_TASK.md`. Jangan turunkan/melonggarkan gate g1–g27 + P3.
+> Load skill: `awwwards-master-director`, `gsap-framer-scroll-animation`, `lenis-smooth-scroll`, `threejs-exporters`, `threejs-geometry`, `threejs-materials`, `threejs-textures`, `threejs-lighting`, `threejs-animation`, `threejs-performance`, `frontend-design`, `ui-ux-pro-max`, `web-design-guidelines`.
+
+### 0. Konsep & Batasan
+- **Ide user (disetujui Director):** Coda berakhir sinematik — wrist 3D Origin M-01 di beat 3 ("Turn it to the light.") naik ke pose akhir, lalu **match-cut mulus** ke image sequence frame-by-frame: orang berjas, tangan merapikan dasi, jam menghadap depan kamera; keluar sebagai satu gerakan kontinu, bukan dua efek terpisah.
+- **Satu arah saja:** 3D live → sequence → hold frame akhir + CTA. **Jangan** kembali ke 3D di ujung (dua match-cut = risiko jump & boros frame; CTA duduk tenang di atas frame akhir).
+- **Model:** Coda = Origin M-01 (`01 ORIGIN · ON THE WRIST`), jadi sequence juga Origin M-01 dengan varian/strap yang sama dengan Coda — tidak ada mismatch model dan tidak perlu render 5 model.
+- **Pengecualian batasan §34 (hanya scene offline capture, BUKAN runtime 3D):** boleh ada torso berjas charcoal, kemeja putih + kerah, dasi sutra, dan tangan/jari yang merapikan dasi. **Tanpa wajah** (crop dagu/leher → pinggang), tanpa tubuh penuh berjalan; scene ini tidak diimpor ke bundle runtime utama.
+- **Image sequence hanya di dua tempat:** §36 (Home film) dan §36b (Coda suit). Tidak ditambah di bagian lain. Tanpa dependency runtime baru, tanpa audio, tanpa request eksternal; semua frame self-hosted di `public/film/suit/`. Tanpa mengubah copy/urutan/CTA Coda yang ada dan tanpa mengubah harga/varian/rute.
+
+### 1. Scene Capture Offline (`src/gl/scene/suit.js`, `tools/film/render-suit.mjs`, script `npm run film:suit`)
+- **Scene:** rig wrist §34 (kulit, manset kemeja, lengan jas, Origin M-01, strap) + ekstensi offline: torso/jas charcoal dengan lapel & twill, kemeja putih + kerah, dasi sutra (deep navy/burgundy, diagonal weave normal map), tangan dengan jari memegang/menyesuaikan knot & daun dasi. Pose akhir: satu tangan merapikan dasi, pergelangan jam menghadap kamera depan, crystal menangkap light sweep.
+- **Hook capture** `?capture=suit` (entry/chunk terpisah atau dynamic import khusus capture): sembunyikan UI, freeze clock, `window.__suitPose(t)` untuk t ∈ [0,1] memetakan pose kamera + tangan + dasi + wrist + light secara deterministik. **Frame 0 = pose identik dengan state 3D live di titik swap** (kamera, FOV, jarak, model, env/light, pose wrist, DPR/aspect, look). Pakai konstanta bersama `SWAP_POSE` yang diimpor baik oleh world Coda maupun scene capture agar tidak drift.
+- **Storyboard 48 frame desktop / 24 mobile:**
+  - f0–f6: hold pose 3D-matched (front 3/4, lengan berjas + cuff + Origin), kamera mundur halus 0–4%.
+  - f7–f20: pull-back memperlihatkan jas, kemeja, dasi; tangan naik ke knot, merapikan dasi; cuff jatuh setengah inci; jam tetap fokus.
+  - f21–f36: tarikan dasi selesai, tangan turun sedikit, pergelangan berputar ~10–15° sehingga dial menghadap depan kamera; light sweep menyapu crystal/bezel.
+  - f37–f47: settle ke hero frame (torso berjas, dasi lurus, jam depan, kontras tenang) untuk CTA.
+- **Grade film sama** dengan Phase A live: grain halus, halation/bloom tipis di highlight, vignette lembut, color grade hangat-netral; live canvas diberi overlay CSS/canvas identik (grain + grade) di Phase A sehingga swap tak terlihat. Grade di-bake ke frame.
+- **Output:**
+  - Desktop: 48 frame, 1280×720, WebP q≈70–74 → `public/film/suit/d-000.webp … d-047.webp`, total **≤ 2.4 MB**.
+  - Mobile: 24 frame, 720×405, WebP q≈68–72 → `public/film/suit/m-000.webp … m-023.webp`, total **≤ 0.8 MB**.
+  - Poster: `public/film/suit/poster.webp` (frame akhir d-047, ≤ 110 KB), `poster-m.webp` (≤ 55 KB), `poster-first.webp` (frame 0, ≤ 110 KB) untuk fallback/reduced.
+  - `public/film/suit/manifest.json`: jumlah, dimensi, prefix, total byte, versi, `swapIndex: 0`.
+- Pipeline memakai Playwright Chromium + Pillow §36 (`npm run film:suit`), deterministik, frame di-commit. Chunk capture **tidak boleh** masuk graph import runtime utama (dynamic import hanya untuk `?capture=suit`/script) sehingga budget JS g16 tidak naik.
+
+### 2. Runtime Coda — Beat 4 "The Suit"
+File: `index.html`, `src/story/coda.js`, `src/ui/suit-film.js` (baru), `src/styles/showcase.css`, `src/gl/worlds/wrist.js`, `src/main.js`.
+- **Beat 4 baru** di `.coda-beats` setelah beat 3 (sebelum `.coda-cta`), `data-beat="4"`; tinggi Coda ditambah ~`170vh` desktop / ~`150vh` mobile (stage sticky yang sama).
+- **Copy (English, editorial):** kicker `THE SUIT`; heading `For the hours that ask for a jacket.`; body `Jacket on, tie straightened, the cuff falls a half-inch. The watch turns to face the room — a thin bright line at the edge of the day.` Readout mono opsional `01 ORIGIN · ON THE WRIST` (tanpa angka/klaim baru). Caption film maksimal 2 baris, ada di DOM & terbaca screen reader (canvas `aria-hidden="true"`).
+- **Choreography (progress beat 4 q4 ∈ [0,1], fungsi murni deterministik):**
+  - `q4 0–0.10` **Phase A (live 3D):** wrist Origin naik ke pose swap, roll ringan, overlay film-grade fade-in + light sweep crystal; `data-coda-phase="3d"`.
+  - `q4 0.10–0.16` **Swap:** crossfade 3D canvas → canvas sequence (~140–180 ms setara scroll) dengan frame 0 pixel-matched + **glint/sleeve wipe** (gradien highlight tipis diagonal yang menyapu mengikuti crystal) menutup residual; `data-coda-phase="swap"`.
+  - `q4 0.16–0.86` **Phase B (film):** `suitFrameAt(q4, n) = clamp(round(((q4-0.16)/(0.86-0.16))*(n-1)), 0, n-1)`; light sweep, dasi, jam menghadap depan; `data-coda-phase="film"`, `data-suit-frame="<i>"`.
+  - `q4 0.86–1.0` **Phase C (hold):** frame akhir hero hold; CTA Coda muncul seperti sekarang; `data-coda-phase="film-hold"`.
+  - Reversibel: scroll balik q4 < 0.10 → 3D canvas kembali & loop resume deterministik dari state pose.
+- **Performa:** saat Phase B/C aktif, **pause** rAF/render 3D wrist (`visibility:hidden` pada canvas 3D, skip update) untuk hemat GPU; resume saat Phase A. Canvas sequence 2D cover penuh stage, DPR `min(devicePixelRatio, 2)` desktop / 1.5 mobile; rAF hanya saat index berubah; pause saat off-screen/hidden.
+- **Loading lazy:** poster frame 0 tampil saat beat 4 mendekat; frame `film/suit/*.webp` **baru diunduh saat Coda dalam ~1.5 viewport** (IntersectionObserver) dan **tidak pernah** diminta saat load awal atau di rute lain. Preload bertahap (0, tengah, akhir, sisanya) atau window ±6 frame; bila `createImageBitmap` dipakai, lepas bitmap yang jauh dari index untuk batasi memori.
+- **Reduced-motion / reduced-data / tanpa WebGL:**
+  - `prefers-reduced-motion`: tanpa scrub/pin; tampilkan poster hero suit (`poster.webp`/`poster-m.webp`) + semua caption & teks beat 4 statis; tidak preload frame selain poster; 0 error.
+  - `saveData` / `prefers-reduced-data`: poster hero saja, 0 request `film/suit/*.webp` selain poster; caption tetap.
+  - Tanpa WebGL/JS: poster suit + teks beat 4 + CTA tetap terbaca/berfungsi.
+  - Quality tier `low`: poster atau set mobile; `data-quality` dihormati.
+- **A11y:** heading beat 4 `h2` (hierarki Coda tetap), caption kontras ≥4.5:1 di atas frame (scrim gradient bila perlu), tidak overlap teks/CTA/jam, CTA ≥44px. Keluar route → hentikan observer/rAF & lepas listener; `Replay from the top` reset tanpa error.
+
+### 3. Audit Gate 28 (`g28-suit`) + Smoke + Screenshot
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke:** `suitFrameAt(p, n)` clamp 0..n-1, monoton non-turun, endpoint 0 & n-1, tanpa NaN; manifest valid (jumlah/dimensi sesuai, file ada, total byte desktop ≤2.4 MB & mobile ≤0.8 MB, poster ada); `SWAP_POSE` valid (tanpa NaN/Infinity); scene suit/torso/tie tidak masuk import graph bundle runtime entry (cek output build).
+- **Gate 28 (p375 & d1440):**
+  - Beat 4 ada; sebelum scroll ke Coda: **0 request** `film/suit/*.webp` (performance resource entries); setelah scroll ke beat 4: frame terunduh, `data-coda-phase` berpindah `3d → swap → film → film-hold`.
+  - Phase A: canvas 3D terlihat, canvas sequence tersembunyi; Phase B: canvas sequence terlihat, frame index bertambah (sampel q4 ≈ 0.25 & 0.7 → index & pixel canvas berbeda, diff > threshold), 3D tidak dirender (`window.__suit.state.paused3d === true` di Phase B/C).
+  - **Match-cut check:** capture frame 3D terakhir sebelum swap & sequence frame 0 (downscale ke kanvas kecil) → mean abs diff di bawah ambang (mis. ≤ 12/255 setelah grade) — bukti transisi halus.
+  - Caption: maksimal 1 terlihat, 0 overlap dengan heading/teks/CTA; kontras ≥4.5:1.
+  - Reversible: scroll balik q4 < 0.05 → phase `3d`, canvas 3D terlihat, 0 error.
+  - Reduced-motion: tanpa scrub, poster suit terlihat, teks beat 4 + CTA terbaca, 0 error, tidak mengunduh seluruh frame. Reduced-data (stub `navigator.connection = { saveData: true }`): poster saja, 0 request frame `film/suit/*.webp` (hanya poster), 0 error.
+  - Regresi: g1–g27 + P3 tetap; 0 console error/external/overflow/overlap; runtime tris/mesh tidak bertambah dari §34 (scene suit tidak di runtime); `Replay from the top` & CTA tetap jalan.
+- **Screenshot baru:** `d1440-coda-suit-3d.jpg` (akhir Phase A), `d1440-coda-suit-swap.jpg`, `d1440-coda-suit-tie-full.jpg` (mid film: tangan merapikan dasi, jam depan), `d1440-coda-suit-hero-full.jpg` (hold + CTA), `p375-coda-suit-tie-full.jpg`, `p375-coda-suit-hero-full.jpg`, `d1440-coda-suit-reduced.jpg` (poster statis). Retake `d1440-coda-3-full.jpg` & `p375-coda-3-full.jpg` bila berubah.
+
+### 4. Kriteria Selesai
+1. `npm run film:suit` deterministik menghasilkan 48/24 frame + poster + manifest sesuai budget; build + smoke + CI hijau 7 vp, `violations []`, g1–g28 + P3 lolos; 0 error/external/overflow; JS bundle entry tidak membengkak.
+2. Visual Director: transisi 3D → sequence tidak terbaca sebagai cut (frame 0 cocok, grade/grain sama, wipe halus); adegan jas + dasi + Origin terasa fotografi editorial, bukan render; jam menghadap depan dan jelas di akhir; CTA Coda tenang di atas hero frame; mobile rapi.
+3. Commit terpisah (`§36b suit capture scene & frames`, `§36b coda suit beat 4 + gate 28`), push, lapor run CI + artifact + URL preview. Update `PROGRESS.md`.
+
+### 5. Langkah Terakhir (Wajib)
+1. `npm run build && node test/smoke.mjs` hijau; restart preview `:4173`; `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. `cloudflared tunnel --url http://localhost:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 &`, tunggu URL `https://*.trycloudflare.com`, laporkan URL publik baru.
+3. Self-check Playwright MCP pada URL trycloudflare (atau fallback lokal/CI artifact bila 401): `browser_navigate` → `browser_console_messages` (0 error) → `browser_evaluate` (overflow, phase Coda, request suit frame) → `browser_close`.
+4. Update `PROGRESS.md` + lapor Director: URL preview, commit, run CI, artifact, ringkasan `g28-suit` + budget frame + screenshot. Jangan sentuh `HERMES_TASK.md`.
+
+---
+
+## §37 Final Launch QA — Gate `g27-final`, Copy-Truth & Budget Report
+
+> **Urutan eksekusi:** setelah §36 selesai & lulus, sebelum §38 (memverifikasi seluruh rute, model, metadata, dan aset final). Tidak ada fitur visual baru di sini — hanya pengaman rilis. Jangan sentuh `HERMES_TASK.md`. Jangan turunkan/melonggarkan gate g1–g28 + P3; gate ini menambah, bukan mengganti. Setelah §37 LULUS lanjut **§38 Commerce & Acquisition Layer** (dan gate `g27-final` tetap jalan di CI §38 untuk rute baru `/reserve` & `/for-brands`).
+> Load skill: `awwwards-master-director`, `web-design-guidelines`, `better-accessibility`, `better-writing`, `performance-optimization`, `frontend-design`.
+
+### 0. Tujuan & Batasan
+- Menutup celah yang belum dicek gate mana pun sebelum rilis: **integritas tautan**, **struktur heading/landmark/accessible name**, **copy-truth** (semua angka & harga di DOM harus berasal dari `specs.js`/`DIMS`/`models.js`), dan **laporan budget** final. Tanpa dependency baru, tanpa request eksternal, tanpa mengubah copy/harga/urutan 5 model × 4 bab + Coda, tanpa backend/audio/analytics.
+
+### 1. Integritas Tautan & Rute
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `index.html`, `src/ui/router.js` (atau modul nav terkait).
+- Kumpulkan semua anchor internal yang terlihat di tiap rute (`a[href^="/"]`, `a[href^="#"]`, `[data-link]`, `[data-nav]`) di semua view (Showcase, Studio, Atelier, Maison, Coda, 404, modal Compare/Dossier, footer, CTA finale §32, kartu §33).
+- Untuk tiap `href` path internal: harus resolve ke rute yang dikenal (`/`, `/studio`, `/atelier`, `/maison`, `/lost` atau route yang memang ada di router) — **tidak boleh jatuh ke `lost` kecuali href memang `/lost` atau path tak dikenal yang sengaja diuji**. Tidak boleh ada `href="#"`, `href=""`, `href="javascript:"`, atau link yang `preventDefault` tanpa aksi.
+- Untuk tiap `href="#id"`: elemen dengan `id` tersebut harus ada di DOM (kecuali anchor deep-link model yang valid via `?model=`).
+- Klik-simulasi (atau `history`/router evaluate) untuk minimal 8 tautan kunci: nav utama 4 rute, footer `/maison`, CTA Studio dari Showcase, CTA Compare dari finale, Open-in-Studio dari Collection Index, dan link 404 → home; semuanya berakhir di view yang benar (`data-view`/`aria-current`) tanpa console error.
+- Semua `href` eksternal (bila ada, mis. tidak ada) harus 0 — sama seperti gate `external`.
+
+### 2. Heading, Landmark, Alt & Accessible Name
+- Tiap view (`#showcase`, `#studio`, `#atelier`, `#maison`, `#lost`): **tepat satu `<h1>` terlihat** (h1 di view non-aktif boleh ada di DOM tetapi tidak boleh terhitung visible/accessible saat view lain aktif — cek `offsetParent`/`getClientRects`); tidak ada level heading yang melompat (mis. h1 → h3 tanpa h2 di antara heading yang terlihat pada view aktif); urutan heading masuk akal (h2 untuk bab/bagian, h3 untuk sub).
+- Landmark: ada `<header>` (site-head), `<main>` (atau role main) membungkus konten view, `<footer>` (site-foot); minimal satu landmark utama; tidak ada landmark ganda tanpa nama pembeda; `nav` utama punya `aria-label`.
+- Semua `<img>` punya `alt` (dekoratif `alt=""` + `aria-hidden="true"` boleh); semua ikon SVG dekoratif `aria-hidden="true"`; semua `<button>`/`<a>` punya accessible name (teks atau `aria-label`/`aria-labelledby`) — nama kosong = gagal; semua input/slider punya label terasosiasi (`<label for>` / `aria-label` / `aria-labelledby`); fokus terlihat di semua kontrol (`:focus-visible` outline tidak dihapus tanpa pengganti).
+- `html[lang="en"]`, title per rute tidak kosong & unik, meta description per rute ada; `#sr-live` ada (`aria-live="polite"`), modal/dialog punya `role="dialog"`/`aria-modal` dan fokus terkelola (sudah dicek gate lain — pastikan tidak regresi).
+
+### 3. Copy-Truth (DOM = Sumber Angka)
+- Ambil `src/config/specs.js`, `src/config/models.js`, `DIMS` (dari `watch.js`/`shapes.js`): untuk **setiap model** (Origin, Depth, Orbit, Split, Veil), verifikasi angka yang tampil di DOM (Showcase bab detail, Studio panel spec, Compare 11 baris, Fit guide, Dossier, kartu Maison, JSON-LD Product, meta og) konsisten dengan sumber:
+  - harga (`$3,400` dst. — persis sama di kartu/finale/Compare/Dossier/JSON-LD),
+  - diameter case, ketebalan, lug-to-lug, water resistance, calibre (`M-01`..`M-05`), jewels, vph, power reserve, dan nama model/varian.
+- Tidak boleh ada angka basi/placeholder (`undefined`, `NaN`, `[object Object]`, `{{`, `TODO`, `lorem`) di teks DOM yang terlihat pada semua view & modal.
+- Teks disclaimer fiksi ("A fictional object" / "fictional" dsb.) tetap ada di footer/dossier/JSON-LD sesuai §31.
+- Cek ejaan/konsistensi nama: "Meridian" wordmark, "Cal. M-0x", "Côtes de Genève" dsb. tidak terpotong/typo di UI (paling tidak tidak ada string rusak/encoding mojibake `Ã`, `â€`).
+
+### 4. Budget Report Final
+- Tambah blok `budget` di `report.json` hasil merge CI (dari build log + probe runtime):
+  - total ukuran `dist/` (KB), `index-*.js` gzip (KB) + ambang gate g16, total CSS gzip (KB), total `dist/fonts/*` (KB), total `public/film/*` (KB, desktop & mobile) vs budget §36, jumlah file `dist/` .
+  - runtime: `tris`, `meshes`, `textures`, draw calls per model (dari `window.__meridianStats()`), tier quality yang dipakai di d1440 & p375, FPS rata-rata kasar (opsional, informational).
+  - tabel ringkas per model: `tris / meshes / textures / screws / gears / bridges / jewels`.
+- Semua budget harus di bawah ambang yang sudah ditetapkan (§31b: tris ≤90k desktop / ≤48k mobile; §36: total frame ≤ budget desktop/mobile; g16: JS gzip di bawah ambang); bila ada yang melewati, gate gagal dengan pesan jelas (bukan warning).
+- Tulis ringkasan manusiawi ke `PROGRESS.md` (bagian laporan Hermes) dan artifact CI (`budget.json` atau field di `report.json`).
+
+### 5. Gate `g27-final` + Smoke
+File: `tools/audit/run.mjs`, `tools/audit/analyze.py`, `test/smoke.mjs`.
+- **Smoke (`test/smoke.mjs`):** parser/validator copy-truth (fungsi murni yang menerima data spec + teks DOM/string) untuk 5 model → mengembalikan daftar mismatch; test fixture: data benar → 0 mismatch, data dengan satu harga salah → 1 mismatch; link checker pure function untuk daftar href → daftar unresolved; budget aggregator menghitung total byte dari manifest file.
+- **Gate 27 (`g27-final`) dijalankan di p375 & d1440 (dan probe ringan di semua 7 vp):**
+  - `links`: `unresolvedInternal == []`, `hashTargetsMissing == []`, `external == 0`, `clickChecks >= 8` semua `ok`.
+  - `headings`: `h1Visible == 1` per view aktif, `skippedLevels == []`, `landmarks` lengkap (`header/main/footer/nav[aria-label]`), `imgsMissingAlt == 0`, `unnamedControls == 0`, `unlabeledInputs == 0`.
+  - `copyTruth`: `mismatches == []` untuk 5 model × semua field (harga, calibre, jewels, vph, reserve, water, diameter, thickness, lug-to-lug), `stalePlaceholders == []`.
+  - `budget`: semua di bawah ambang (tris, JS gzip, frame film, font, CSS), field `budget` ada & terisi.
+  - Regresi: 0 console error, 0 external, 0 overflow horizontal, 0 overlap, kontras tetap; screenshot `d1440-final-{showcase,studio,atelier,maison,coda}.jpg` + `p375-final-{showcase,studio,maison}.jpg` (retake bila ada perubahan visual sejak §36).
+- **Jangan longgarkan gate lama:** `analyze.py` hanya boleh menambah; bila ada assertion lama yang gagal karena perubahan sah, perbaiki kode (bukan gate) dan catat di laporan.
+
+### 6. Urutan Kerja & Laporan
+1. Implementasi checker + probe `g27-final` (link, heading/landmark/alt/name, copy-truth, budget) — jangan ubah visual.
+2. Perbaiki temuan nyata yang muncul (bila ada) tanpa mengubah copy/harga/urutan.
+3. Build + smoke + CI hijau 7 vp, `violations []`, artifact memuat `budget` + screenshot final.
+4. **Lapor ke Director:** URL preview (fresh trycloudflare), commit, run CI, artifact, ringkasan `g27-final` (jumlah link dicek, mismatch copy-truth 0, tabel budget), daftar screenshot, catatan deviasi. Update `PROGRESS.md`. Jangan sentuh `HERMES_TASK.md`.
+
+### 7. Langkah Terakhir (Wajib)
+1. `npm run build && node test/smoke.mjs` hijau; restart preview lokal `:4173`, `curl -sI http://127.0.0.1:4173/ | head -1` → 200.
+2. `cloudflared tunnel --url http://localhost:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 &`, tunggu URL `https://*.trycloudflare.com`, laporkan URL publik yang baru (jangan pakai URL lama yang sudah mati).
+3. Self-check Playwright MCP pada URL trycloudflare (atau fallback lokal/CI artifact bila 401): `browser_navigate` → `browser_console_messages` (0 error) → `browser_evaluate` (overflow, h1 per view, link count) → `browser_close`.
+4. Update `PROGRESS.md` + lapor Director: URL preview, commit, run CI, artifact, ringkasan `g27-final` + tabel budget + screenshot final.
+
+---
+
+## §38 Commerce & Acquisition Layer — "Reserve" & "For Brands" (disetujui user, 2026-12-29)
+
+> **Urutan eksekusi:** terakhir, setelah §37 LULUS. Jangan sentuh `HERMES_TASK.md`. Gate lama g1–g28 tidak boleh dilonggarkan; gate ini menambah (`g29-acquire`). Situs tetap **tanpa backend, tanpa payment gateway, tanpa script analytics jaringan, tanpa request eksternal** — semua aksi akuisisi memakai `mailto:` / clipboard lokal.
+> **Design guardrails:** semua tombol/latar/kartu di kedua rute mengikuti **§39.12** (button tokens, teks solid `--accent-on`, hairline tanpa shadow, latar field+grain).
+> Load skill: `awwwards-master-director`, `frontend-design`, `taste-copywriting`, `better-writing`, `better-accessibility`, `better-layout`, `better-ui`, `emil-design-eng`, `web-design-guidelines`.
+
+### 0. Tujuan & Batasan
+- Menyiapkan dua jalur monetisasi di situs yang sama: **B2C (`/reserve`)** — waitlist/pratinjau privat 5 model dengan brief yang dikirim lewat aplikasi email pengunjung, dan **B2B (`/for-brands`)** — penawaran lisensi/custom showroom untuk merek jam & agensi.
+- Constraint keras: 0 request jaringan saat load maupun submit (kecuali user sendiri membuka `mailto:`), 0 anchor `http(s)` eksternal default, 0 dependency baru, 0 font/aset eksternal, copy English, tanpa payment/checkout fungsional (slot checkout disiapkan di config tapi default kosong), tidak mengubah copy/harga/urutan 5 model × 4 bab + Coda atau view yang sudah ada, tetap zero-input readable, reduced-motion & saveData aman, `hero/h1` lama tidak berubah.
+
+### 1. Config Tunggal — `src/config/brand.js` (swap point)
+- Ekspor `BRAND` (atau perluas `src/config/site.js`): `{ contactEmail: 'reserve@meridian.example', brandsEmail: 'reserve@meridian.example', bookingNote: 'Rate card on request', checkoutUrl: '' }`; `checkoutUrl` **default string kosong** — selama kosong tidak ada anchor/link checkout yang dirender (bila nanti diisi, itu titik integrasi payment provider dan gate `external` perlu pengecualian eksplisit di spec berikutnya).
+- Semua alamat email, label CTA, dan URL dibaca dari config; jangan hardcode di view. Smoke mengecek tidak ada `http://`/`https://` di config default.
+
+### 2. Rute, Shell & Entry Point
+File: `src/router.js`, `src/config/site.js`, `src/styles/*.css`, `index.html`, `src/main.js` (+ modul baru `src/ui/reserve.js`, `src/ui/brands.js`, `src/core/attribution.js`, `src/core/funnel.js`).
+- Tambah rute: `/reserve` → key `reserve` → `<section id="reserve" class="view view--reserve" data-view="reserve">`; `/for-brands` → key `brands` → `<section id="brands" class="view view--brands" data-view="brands">`. Daftarkan di `EXACT` router, `SITE.routes` (title/desc unik), tema (pakai token paper/field yang ada; tidak ada font/warna baru), dan `setMeta` (og/twitter title+desc per rute; `og:image` reuse `https://meridian.example/og.jpg` 1200×630 — tidak membuat aset OG baru).
+- Tema visual: editorial seperti Atelier/Maison (paper field, hairline `--line`, display serif + mono label), layout desktop dua kolom, mobile satu kolom; animasi masuk halus (fade/4–8px translate, hormati reduced-motion & saveData); tidak ada scroll-jacking.
+- **Entry point wajib (semua harus terlihat, target ≥44px, accessible name jelas):**
+  - Footer nav (`.foot-links`): tambah `Reserve` (`href="/reserve"`) dan `For brands` (`href="/for-brands"`).
+  - Collection Index overlay (`.index-pages`): tambah `RESERVE` dan `FOR BRANDS` di daftar halaman (desktop row & mobile list tetap rapi, overlay tetap scrollable; assertion g20 items/ticks/rows tidak berubah).
+  - Finale CTA (`.finale-cta`): tambah link tersier `Reserve a private viewing` (`data-finale-reserve`, href `/reserve`), di bawah/ samping dua CTA yang ada; **jangan ubah** `data-finale-compare` dan `data-finale-studio` (text/href/selector tetap).
+  - Studio order tray: tambah tombol/link `Reserve this configuration` (`data-tray-reserve`) di bawah aksi tray yang ada; membawa `?model=<selected>&case=…&dial=…&strap=…` sesuai konfigurasi aktif (bila tray kosong, tetap menuju `/reserve?model=<selected>` dengan varian aktif). Jangan mengubah perilaku tambah/hapus/compare tray yang sudah digate.
+  - `/for-brands` saling menaut ke `/reserve` dan `/studio` (contoh nyata), `/reserve` menaut ke `/for-brands` di catatan kecil ("For watch brands").
+
+### 3. `/reserve` — Copy & Perilaku (copy di bawah ini otoritatif; Hermes tidak mengarang klaim/harga)
+- **Kicker:** `RESERVE — PRIVATE VIEWING`
+- **H1:** `Begin with one watch.`
+- **Lede:** `Tell us which MERIDIAN you have in mind and where you are. We will reply with availability, a private viewing, or a visit to the atelier — whichever suits the hour.`
+- **Disclaimer kecil dekat form:** `No payment is taken on this site. A reservation is a conversation, not a transaction.`
+- **Pemilih model (`fieldset` + `legend` "The five"):** 5 radio card berisi `01 Origin — from $2,850` dst. (harga dari `models.js`/`money()`, bukan hardcode), deskripsi satu baris dari data model/copy yang ada. Preselect dari query `?model=` (validasi terhadap 5 id) atau varian Studio (`case`, `dial`, `strap` — bila valid tampilkan ringkas: `Origin · steel case · ivory dial · cognac strap · $2,850`).
+- **Form (label eksplisit, bukan placeholder-only):**
+  - `Name` (wajib, 2–80 karakter)
+  - `Email` (wajib, format email wajar)
+  - `City` (wajib, 2–80 karakter)
+  - `Preferred` (radio: `Private viewing`, `Atelier visit`, `Remote consultation`; default `Private viewing`)
+  - `Message` (opsional, textarea, max 500, counter `0 / 500`)
+- **Tombol:** primer `Open email draft` (`type="submit"`, submit form dicegah default, ≥44px); sekunder `Copy reservation brief` (clipboard, fallback bila clipboard gagal: teks brief terlihat di `<textarea readonly>` / `<pre>` agar bisa di-copy manual).
+- **Validasi (client-side, tanpa jaringan):** submit kosong/invalid → error inline per field (`aria-invalid="true"`, `aria-describedby` ke id error), ringkasan error di live region `role="alert"`, fokus pindah ke field invalid pertama, tidak ada navigasi, funnel `reserve_validation_error` bertambah. Email invalid → 1 error. Valid → bangun `mailto:` dari config (`contactEmail`) dengan `subject` & `body` ter-encode rapi: model + varian + harga, name/city/preferred/message, attribution (utm/ref bila ada), tanpa newline mentah di URL. Set `window.location.href = mailto` (atau klik anchor tersembunyi) agar aplikasi email pengunjung terbuka; halaman tetap di `/reserve` dan menampilkan status live `Draft ready in your mail app. Nothing has been sent yet.` plus `brief preview` (teks yang sama) dan tombol Copy. Funnel `reserve_mailto_open` bertambah.
+- **Attribution (`src/core/attribution.js`):** saat halaman pertama kali dibuka dengan `utm_source|utm_medium|utm_campaign|utm_content|utm_term` atau `ref`, simpan ke `sessionStorage` (`meridian:attribution`); tidak memakai cookie, tidak mengirim jaringan. Tampilkan baris kecil `Source: instagram · social · calibres` di ringkasan bila ada.
+- **Funnel (`src/core/funnel.js`):** counter lokal (sessionStorage + memori) untuk `reserve_open`, `reserve_model_pick`, `reserve_validation_error`, `reserve_mailto_open`, `reserve_copy_brief`, `brands_cta`, `brands_copy_brief`; ekspos read-only lewat `window.__meridianStats().funnel = { counts, attribution }`. Tanpa network beacon.
+- **Edge case:** query model tidak valid → fallback pilihan Origin tanpa error; `prefers-reduced-motion` → tanpa animasi; keyboard-only penuh (Tab, Space/Enter pilih radio, Enter submit); target sentuh ≥44px; teks error tidak hanya bergantung warna; `maxlength` + validasi panjang.
+
+### 4. `/for-brands` — Copy & Perilaku (otoritatif)
+- **Kicker:** `FOR BRANDS — THE SHOWROOM, LICENSED`
+- **H1:** `Your watches deserve a room like this.`
+- **Lede:** `MERIDIAN is a working demonstration of what a mechanical watch can feel like on the web: real-time 3D, horological detail, a scroll-driven film, and an audit that proves it. We license the experience to houses that care about craft.`
+- **Proof strip (mono, 4 item):** `5 calibres` · `7 viewports audited` · `0 external assets` · `1 scroll, zero input`
+- **Tiga penawaran (kartu editorial bernomor, bukan card rounded/shadow):**
+  1. `01 — The Showroom License` · `The complete experience, adapted to your house: Showcase, Studio configurator, Atelier, Maison and film. One-time license, two rounds of brand customisation.` · CTA `Request the license brief`
+  2. `02 — Bespoke Build` · `A new house, a new calibre, a new film. We design and engineer the experience around your collection, from movement detail to launch.` · CTA `Discuss a build`
+  3. `03 — Care & Content` · `A monthly retainer for new models, seasonal films, performance audits and release QA.` · CTA `Ask about a retainer`
+- **Proses (4 langkah):** `01 Conversation — a call about your house, collection and timeline.` / `02 Proposal — scope, rate card and a delivery plan.` / `03 Build — adaptation or bespoke engineering, reviewed in weekly rounds.` / `04 Launch — deploy, QA across seven viewports, and handover.`
+- **What you get (list 6):** `Real-time 3D watch system with procedural materials` · `Horological detail: closed casebacks, movements, exploded signatures` · `Scroll-driven launch film pipeline` · `Configurator, compare and dossier` · `Accessibility and performance audit` · `Deploy to your own host`
+- **CTA block:** `Book a call` (mailto ke `brandsEmail`, subject `For brands — intro call`, body berisi nama/email/perusahaan/budget range dari radio `Under $10k`, `$10k–$25k`, `$25k+`/pesan) + `Copy brief`. Form validasi sama seperti `/reserve` (nama, email, perusahaan opsional, budget radio, pesan opsional). Funnel `brands_cta` / `brands_copy_brief`.
+- **Catatan kecil bawah:** `MERIDIAN is a fictional house; this page describes its design and engineering study.` dan tautan `See it as a client →` ke `/` serta `Reserve a private viewing` ke `/reserve`.
+- Tidak ada harga jasa/angka rate di halaman (hanya `rate card on request`); tidak ada klaim testimonial/logos fiktif; angka proof strip harus tetap benar setelah §37.
+
+### 5. Gate `g29-acquire` (p375 & d1440; probe ringan semua 7 vp) + Smoke + Screenshot
+- **Smoke (`test/smoke.mjs`, fungsi murni):**
+  - `validateReserve(fields)` → peta error: kosong → error name/email/city; email `a@b` valid, `a@` invalid; batas panjang; preferred valid.
+  - `buildReserveMailto(state, brand)` → `mailto:` ke `brand.contactEmail`, subject/body ter-encode (spasi `%20`, newline `%0A`), memuat nama model, harga terformat, varian, nama/kota/preferred, attribution, tidak memuat URL `http` eksternal; input dengan karakter `&`, `?`, `#`, newline tidak merusak URL; `buildBrandsMailto` serupa (subject `For brands — intro call`, budget range).
+  - `parseAttribution(search)` → hanya whitelist key, nilai di-trim/limit; `funnel.reduce(state, event)` immutable, event tak dikenal diabaikan; config default bebas URL eksternal.
+- **Gate 29 (`g29-acquire`):**
+  - **Rute & metadata:** `/reserve` & `/for-brands` resolve (bukan `lost`), masing-masing tepat 1 `h1` terlihat, title/desc unik, og/twitter title+desc terisi, og:image `og.jpg`; `external == 0`, console error 0, overflow horizontal 0, overlap ≤0.5%, kontras teks ≥4.5.
+  - **Entry point:** footer punya 2 link baru; index overlay `.index-pages` memuat Reserve & For brands (desktop row & mobile); finale `data-finale-reserve` terlihat & inVp & ≥44px; klik dari finale → route `reserve`; dari Studio tray `data-tray-reserve` → `/reserve?model=<selected>` dan model terpilih sesuai; semua target ≥44px, accessible name tidak kosong, fokus terlihat.
+  - **`/reserve` fungsional:** deep link `?model=split&case=steel&dial=…` → radio Split checked + ringkasan varian/harga benar (dari config); submit kosong → error ≥3, `aria-invalid`, fokus di field invalid pertama, route tetap `reserve`, `funnel.counts.reserve_validation_error` bertambah; email invalid → error email; isi valid + submit → `mailto` terdeteksi (cek href/URL yang dicoba via instrumentasi, bukan navigasi nyata) berisi `reserve@meridian.example`, model, harga, nama, kota, subject; status live muncul; `Copy reservation brief` → teks brief benar & status `Copied`; tidak ada request jaringan non-lokal selama seluruh alur (listener request); attribution `?utm_source=instagram&utm_medium=social&utm_campaign=calibres` tampil di brief & `__meridianStats().funnel.attribution`; `funnel.counts.reserve_mailto_open >= 1`.
+  - **`/for-brands` fungsional:** 3 penawaran + 4 langkah + 6 item "what you get" ada di DOM; `Book a call` submit valid → `mailto` ke `brandsEmail` subject `For brands — intro call` + budget range; Copy brief; link ke `/reserve` dan `/` bekerja; funnel `brands_cta` bertambah.
+  - **Regresi:** seluruh gate g1–g28 tetap hijau; g20 finale probe mengambil screenshot setelah transisi settle (retake `d1440-finale-collection-full.jpg` bersih bila belum); tidak ada perubahan copy/harga/urutan 5 model.
+  - **Screenshot baru:** `d1440-acquire-reserve.jpg` (state awal, model terpilih), `d1440-acquire-reserve-valid.jpg` (setelah submit valid: status + brief preview), `d1440-acquire-brands.jpg`, `p375-acquire-reserve.jpg`, `p375-acquire-brands.jpg`.
+- **Jangan longgarkan gate lama:** `analyze.py` hanya boleh menambah blok g29; assertion g1–g28 tidak diubah.
+
+### 6. Urutan Kerja & Laporan
+1. Config `brand.js` + `attribution.js` + `funnel.js` + unit smoke functions.
+2. Rute `/reserve` & `/for-brands` (view, copy, layout, form, validasi, mailto, clipboard) + entry point footer/index/finale/tray.
+3. Tambah probe `g29-acquire` + screenshot; build + smoke + CI.
+4. **Lapor ke Director:** URL preview baru, commit, run CI, artifact, ringkasan g29 (state validasi, mailto yang terbentuk, funnel counts, entry point yang dicek), daftar screenshot, catatan deviasi; update `PROGRESS.md`. Jangan sentuh `HERMES_TASK.md`. Setelah §38 LULUS lanjut **§38b Content Production Pack** (bagian 8 di bawah): Hermes memproduksi kalender, copy, dan aset konten 4 minggu ke folder `marketing/`.
+
+### 7. Langkah Terakhir (Wajib)
+1. `npm run build && node test/smoke.mjs` hijau; restart preview lokal `:4173`, `curl -sI http://127.0.0.1:4173/ | head -1` → 200; cek `http://127.0.0.1:4173/reserve` & `/for-brands` → 200.
+2. `cloudflared tunnel --url http://localhost:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 &`, tunggu URL `https://*.trycloudflare.com` baru (jangan pakai URL lama), laporkan URL publik tersebut.
+3. Self-check Playwright MCP di URL trycloudflare (fallback lokal/CI artifact bila 401): `browser_navigate` ke `/reserve` → isi form valid → cek status & brief → `browser_console_messages` (0 error) → `browser_evaluate` (overflow, funnel, external 0) → ulangi cepat `/for-brands` → `browser_close`.
+4. Update `PROGRESS.md` + lapor Director: URL preview, commit, run CI, artifact, ringkasan g29 + screenshot.
+
+---
+
+### 8. Content Production Pack — Hermes sebagai content engine (disetujui user, 2026-12-29)
+
+> Setelah §38 LULUS. Semua produksi konten dikerjakan **Hermes** memakai scene/aset situs yang sudah ada. Tidak ada dependency runtime baru, tidak ada perubahan pada `dist/`/`public/`/scene runtime; output konten disimpan di folder terpisah `marketing/` (tidak ikut bundle). Tetap 0 aset eksternal (font memakai font OFL self-hosted situs, gambar/klip dirender dari situs).
+
+- **Struktur output:**
+  - `marketing/calendar.md` — kalender 4 minggu (§38 rencana): per minggu tema, tanggal, channel (IG/TikTok Reels/YouTube Shorts/LinkedIn/X/Pinterest/email), aset, caption final English, CTA + UTM (`?utm_source=…&utm_medium=…&utm_campaign=…`), KPI.
+  - `marketing/copy/emails.md` — 8 email (2/minggu: waitlist story ×4 + B2B intro/follow-up ×4), subject + preheader + body + CTA `/reserve` atau mailto `For brands`.
+  - `marketing/copy/captions.md` — caption per aset (English, plain, tanpa hype, alt-text untuk tiap visual, hashtag secukupnya).
+  - `marketing/copy/b2b-outreach.md` — template cold email mikro-brand & agensi (≤120 kata + link demo + 1 pertanyaan).
+  - `marketing/assets/w{1..4}/` — aset jadi: still 1080×1350 (feed), 1080×1920 (story/reel cover), 1920×1080 (LinkedIn/YouTube cover), klip vertikal 1080×1920 durasi 8–15 dtk (GIF/WebP atau MP4 bila ffmpeg tersedia di Termux; fallback WebP/GIF dengan Pillow), dan kartu tipografi editorial memakai font display/mono situs.
+  - `marketing/manifest.json` — daftar aset (path, ukuran, dimensi, durasi, channel, minggu, caption key, utm, sumber scene/q bila dari 3D).
+- **Script produksi (tidak masuk bundle):** `tools/content/` + entri `package.json`:
+  - `npm run content:stills` — Playwright headless ke preview `:4173`: tangkap state 3D terbaik (horo macro dial/back 5 model, exploded per model §8b, lume Depth, split chrono/pushers, veil skeleton, Studio konfigurasi 2–3 varian, Coda film frame, `/reserve` & `/for-brands` UI) → crop/resize via Pillow ke ukuran sosial, tanpa elemen UI yang tidak perlu (sembunyikan kursor/hover, settle dulu sebelum capture).
+  - `npm run content:clips` — urutan frame deterministik (playwright `screencast`/frame-by-frame pada q terpilih) → klip vertikal 8–15 dtk (loop mulus untuk exploded/lume/AR sweep/rotor/balance; potongan film §36/§36b di-cut dari frame yang ada, bukan render ulang scene).
+  - `npm run content:cards` — kartu tipografi/quote/spesifikasi 5 model (harga/calibre/jewels/vph/reserve/water dari `specs.js`/`models.js` — tidak boleh hardcode beda) dengan layout editorial konsisten (paper/field, hairline, display serif + mono).
+  - `npm run content:check` — validator murni (Node): manifest lengkap 4 minggu (tiap minggu ≥3 short post + 1 long-form + 2 email), semua file & dimensi/durasi ada dan dalam batas wajar (still ≤ 400 KB, klip ≤ 2 MB, total `marketing/assets` ≤ 40 MB), caption & alt ada, semua UTM valid, angka di kartu/teks = sumber config (0 mismatch), tidak ada URL eksternal selain kanal distribusi di `calendar.md`, dan `git status` tidak mengubah file runtime (`src/`, `public/`, `dist/`).
+- **Peta minggu (sesuai §38):**
+  - **W1 The Calibre:** 5 still exploded + 5 macro movement (carousel "One house, five ways"), 1 klip exploded Origin, 1 klip lume Depth, email #1 "Five ways to keep time", email #2 B2B intro; LinkedIn case study + Awwwards submission copy.
+  - **W2 The Details:** klip AR crystal sweep, klip lume charge/decay, still strap stitch/buckle monogram + ulir mahkota, screen-recording Studio configurator → `/reserve?model=…`, carousel "The details you never see", email #3 "Inside the calibre", email #4 B2B follow-up.
+  - **W3 On the Wrist:** 2 klip pendek potongan film wrist §36, 1 carousel edukasi "What a mechanical watch should do", still 5 model lineup, email #5 "On the wrist", email #6 B2B agensi.
+  - **W4 The Suit:** teaser Coda §36b (klip 10–15 dtk), still hero The Suit + poster reduced-motion, carousel "For the hours that ask for a jacket", 1 long-form/thread behind-the-scenes pipeline (3D → match-cut film), email #7 last-call waitlist, email #8 B2B book a call.
+- **Aturan konten:** English; jujur bahwa MERIDIAN adalah studi fiksi/desain saat memakai kanal publik (kecuali kanal B2B yang menjelaskan lisensi showroom); tidak ada klaim performa/jumlah unit/pabrik/testimonial fiktif; harga & spesifikasi selalu dari config; jangan memakai ulang URL trycloudflare lama (demo link di konten memakai URL preview aktif saat produksi atau domain kanonik).
+- **Langkah Terakhir (Wajib) untuk §38b:** jalankan `npm run content:stills && npm run content:clips && npm run content:cards && npm run content:check` hijau; preview `:4173` + `cloudflared tunnel` baru; buka `marketing/calendar.md` + 2 sampel aset (1 still, 1 klip) secara visual; laporkan commit/artifact `content-pack` (upload folder `marketing/` sebagai artifact CI job `content`), jumlah aset per minggu, ukuran total, dan catat di `PROGRESS.md`. Jangan menyentuh `HERMES_TASK.md` dan jangan mengubah runtime situs. Setelah §38b LULUS lanjut **§39 Brand Objects & Owned Channels** (serial/sertifikat, share card, lume room, brand kit, The Journal, quick-nav, trust copy, opening).
+
+
+## §39 Brand Objects & Owned Channels — Serial Edition, Share Card, Lume Room, Brand Kit, The Journal, Quick-nav, Trust Copy & Opening (disetujui user, 2026-12-29)
+
+> **Urutan eksekusi:** terakhir, setelah §38b LULUS. Jangan sentuh `HERMES_TASK.md`. Gate lama g1–g29 + P3 tidak boleh dilonggarkan/diubah; gate ini menambah **`g30-brand`**. Tetap tanpa backend, tanpa payment gateway, tanpa script analytics jaringan, **0 request eksternal**, tanpa dependency baru, tanpa font/aset eksternal. Copy English. Jangan mengubah copy/harga/urutan 5 model × 4 bab + Coda, teks/selector gate lama (`data-finale-compare`, `data-finale-studio`, `data-index-*`, `data-reserve`, `data-brands`) dan struktur yang sudah diassert.
+> Load skill: `awwwards-master-director`, `design`, `better-colors`, `better-typography`, `frontend-design`, `emil-design-eng`, `taste-copywriting`, `web-design-guidelines`, `better-accessibility`, `slides` (untuk print/brand kit).
+
+### 0. Tujuan
+- Menutup jarak antara "website bagus" dan "rumah jam yang layak dibeli": objek kepemilikan (edisi/serial/sertifikat), loop berbagi (kartu konfigurasi), momen visual (lume room), identitas fisik/digital (brand kit), mesin konten/SEO (The Journal), kenyamanan produk (quick-nav & trust copy), dan kesan pertama (opening).
+
+### 1. Edisi, Serial & Sertifikat
+File: `src/config/edition.js` (baru), `src/ui/dossier.js`, `src/styles/*.css`, `src/gl/models/*` (tekstur caseback §31b), `index.html` (§Dossier modal).
+- `EDITION = { origin: 50, depth: 50, orbit: 50, split: 50, veil: 50 }`; fungsi murni `editionOf(id)` → angka; `serialOf(id, variant)` deterministik dari id + pilihan varian (hash stabil, bukan acak) → `No. 014 / 050` (3 digit padding, 1..edition). Ekspor untuk smoke & `window.__meridianStats().edition = { model, edition, serial }`.
+- **Caseback §31b:** engraving caseback (Origin/Depth solid) dan retaining ring/rotor (Orbit/Split/Veil exhibition) memuat `MERIDIAN`, `EDITION OF 50`, dan `No. 0XX`; tanpa mesh baru di luar budget §31b (cukup tekstur engraving). Serial yang sama dipakai Dossier.
+- **Dossier (`#dossier`)**: tiap baris item menampilkan edisi/serial di bawah nama (`Edition of 50 · No. 014 / 050`); tambah blok **Certificate of Origin & Fifty-Year Guarantee** (`[data-certificate]`) berisi wordmark, `Certificate of Origin`, model + calibre + varian, serial & edisi, `Date of reservation` (tanggal hari ini seperti dossier), garis tanda tangan `For MERIDIAN — Atelier`, dan disclaimer fiksi yang sudah ada. Tombol sekunder `Print certificate` (`data-certificate-print`) → `window.print()` dengan `@media print` yang hanya mencetak sertifikat (sembunyikan tabel dossier, tombol, dan chrome situs); `Print dossier` yang ada tetap mencetak dossier lengkap + sertifikat. Jangan hapus `data-dossier-print` / `data-dossier-sheet`.
+- **Studio:** panel spec menampilkan `Edition of 50` dan `No. 014 / 050` untuk konfigurasi aktif (update saat varian berubah). **Jangan ubah** string `specs` / `price` di Collection Index overlay (g20 mencocokkan persis); Compare boleh menambah baris `Edition` hanya bila gate compare tetap hijau dan assertion diperbarui secara aditif.
+- **`/reserve`:** brief & ringkasan menampilkan edisi/serial yang sama; `data-edition` tersedia untuk gate.
+
+### 2. Shareable Configuration Card — Studio "Save card"
+File: `src/ui/studio.js` (atau `src/ui/shareCard.js` baru), `src/gl/stage.js`/`worlds/studio.js` (capture frame), `index.html`.
+- Tombol `Save configuration card` (`data-save-card`, ≥44px, accessible name) di dekat tombol share link Studio.
+- Render ke `<canvas>` offscreen **1080×1350** (4:5): frame jam 3D aktif (capture aman dari stage — mis. `preserveDrawingBuffer` atau render-to-target saat capture; bukan screenshot halaman), latar field model/paper sesuai tema Studio, wordmark MERIDIAN, `num + name`, harga `money()` untuk konfigurasi aktif, label varian terpilih (`Steel · Bone · Honey`), garis `Edition of 50 · No. 014 / 050`, satu baris brand `Time, without the noise.`, dan URL deep-link (`/studio?model=…`) dalam mono kecil + disclaimer fiksi satu baris. Tidak ada data pribadi.
+- Interaksi: klik → `document.fonts.ready` → gambar → `canvas.toBlob('image/png')` → unduh `meridian-{model}-{varian}.png` via `<a download>`; status live `Card saved`; funnel `share_card_save` bertambah. Tanpa jaringan, tanpa dependency. `prefers-reduced-motion` tidak berpengaruh (png statis). Mobile tetap berfungsi.
+- Debug read-only: `window.__meridianStats().shareCard = { ready, w: 1080, h: 1350, model, price, edition, serial, bytes }` setelah render. Gate: file terunduh PNG 1080×1350, non-kosong (varians piksel di atas ambang), memuat area frame jam (lit pixels), debug terisi, funnel bertambah, 0 error/external.
+
+### 3. Lume Room — "Turn off the lights"
+File: `src/gl/worlds/*`, `src/ui/studio.js`, `src/story/showcase.js`, `src/styles/*.css`, `index.html`.
+- Kontrol `Turn off the lights` (`data-lume-room`, `aria-pressed`) di toolbar Studio dan di bab Showcase `depth-3` & `veil-3` (di dalam area aktif yang sudah menerima pointer; jangan mengubah CTA finale). Toggle `html.lume-room`:
+  - Field menjadi nyaris hitam (`#05070c`), chrome/HUD non-esensial memudar, key/ambient light diturunkan, emissive lume (indices, hands, lume pip Depth; skeleton Veil/Orbit) naik ke puncak (charge penuh), glow halus tanpa postprocessing berat (tetap 60fps; tidak menambah draw call signifikan).
+  - Teks yang tersisa wajib kontras ≥4.5:1 di atas field gelap (kicker/model/exit button terang); tombol yang sama menjadi `Turn the lights on` / ikon × dengan `aria-label` jelas; `Escape` keluar dan mengembalikan fokus; tombol ≥44px. Kembali normal saat pindah rute; tidak disimpan permanen.
+  - `prefers-reduced-motion`: tanpa pulsa/flare animasi (glow statis). `saveData`/low tier: tanpa partikel tambahan. Screenshot `d1440-brand-lume-room.jpg`, `p375-brand-lume-room.jpg`.
+
+### 4. Brand Kit — Ikon, Packaging, Sertifikat & Brand Book
+File: `public/brand/` (aset runtime kecil), `brand/` (folder root, tidak ikut bundle), `index.html` `<head>`, `package.json` script.
+- **Ikon & metadata:** favicon SVG + PNG (16/32), `apple-touch-icon.png` 180×180, `icon-512.png`; semua dari mark wordmark MERIDIAN (hairline circle + M); dirujuk di `index.html` via path lokal (tanpa external); total ≤60 KB. Cek `favicon` lama tidak menunjuk eksternal.
+- **Print kit (`brand/` di root repo, bukan `public/`):** halaman HTML mandiri + CSS print (tanpa dependency, memakai font OFL lokal lewat path relatif atau fallback serif sistem):
+
+  | File | Isi wajib |
+  |---|---|
+  | `brand/box.html` | Box lid (MERIDIAN wordmark + hairline ring), box side (5 model names), box back (colophon fiksi, alamat atelier fiktif, "Edition of 50") — 3 panel, palette paper/ink/brass dari token situs |
+  | `brand/certificate.html` | Sertifikat A5/A4 landscape: judul `Certificate of Origin & Fifty-Year Guarantee`, field model/calibre/variant/serial/edition/date, wordmark, signature line, disclaimer fiksi — sama strukturnya dengan `[data-certificate]` Dossier |
+  | `brand/care-booklet.html` | 8 halaman (A5): Cover, `How it begins`, `Winding & setting`, `Water & gaskets`, `Magnetism`, `Service, every five to seven years`, `Strap care`, `Colophon` — copy final English 60–120 kata/halaman, sesuai fakta umum horologi + framing fiksi |
+  | `brand/hangtag.html` + `brand/sticker.html` | Hangtag dua sisi (model/calibre/serial line) dan stiker bundar 60mm (mark + `Time, without the noise.`) |
+  | `brand/brand-book.md` | Brand book ringkas: logo clearspace/min size, palet + token warna, tipografi (display/mono + peran), grid & spasi, motion token (durasi/easing dari CSS), voice & copy rules (plain, tanpa hype, klaim dari config), serta button/surface/background guardrails §39.12 |
+
+  Tambah `brand/index.html` sebagai galeri preview semua item + `npm run brand:kit` (Playwright → `brand/out/*.pdf` via `page.pdf()`; bila Playwright gagal, tetap hasilkan screenshot JPEG). Upload `brand/` + PDF sebagai artifact CI `brand-kit` (job ringan).
+- **Gate:** semua `<link rel="icon">` lokal 200, tidak ada `http` di `<head>`; screenshot `d1440-brand-box.jpg`, `d1440-brand-certificate.jpg` (dari `brand/certificate.html`), `d1440-brand-care-booklet.jpg`; tidak ada overflow teks di hasil print (cek via screenshot/evaluate).
+
+### 5. The Journal — 3 Esai Editorial (`/journal`)
+File: `src/config/journal.js` (atau `src/content/journal.js`), `index.html` view `#journal`, `src/router.js`, `src/styles/journal.css`, entry footer/index overlay.
+- **Rute & view:** `/journal` (key `journal`, daftar 3 artikel) dan `/journal/:slug` (slug: `mechanical-time`, `caseback`, `care`) — satu view `data-view="journal"` yang merender daftar atau artikel sesuai path; resolveRoute menerima kedua pola; metadata title/desc unik per halaman (daftar & tiap artikel; og/twitter memakai `og.jpg`). Router harus tetap fallback ke `lost` untuk slug tak dikenal.
+- **Daftar:** kicker `THE JOURNAL`, H1 `Notes from the bench.`, lede `Three essays on how a mechanical watch keeps time, why the back matters, and how to live with one for fifty years.`, 3 entri editorial (nomor, judul, dek, `7 min read`, `<time datetime="2026-…">`), CTA balik ke Showcase/Studio. Tautan footer `Journal` (`href="/journal"`) dan halaman di Collection Index overlay (`JOURNAL`), tambahkan juga di `/for-brands` daftar "What you get".
+- **Artikel (masing-masing 500–800 kata English, tanpa link eksternal, tanpa klaim uji/awards fiktif, framing fiksi tetap jelas):**
+  1. **`mechanical-time` — "How a Mechanical Watch Keeps Time"**: mainspring → gear train → escapement → balance & hairspring, beat/vph, reserve; kaitkan ke lima kalibre MERIDIAN (`M-01`…`M-05`) memakai data `specs.js` (jangan hardcode beda); 3–4 `<h2>`.
+  2. **`caseback` — "The Caseback Is the Signature"**: arti caseback solid (Origin/Depth) vs exhibition (Orbit/Split/Veil), gasket, screw, engraving, serial/edition; 3–4 `<h2>`.
+  3. **`care` — "Fifty Years, One Watch"**: perawatan umum yang jujur — servis 5–7 tahun, gasket & water resistance, magnet, winding, strap; tegaskan bukan janji garansi nyata (fiksi); 3–4 `<h2>`.
+- **Layout:** editorial membaca zero-input (lebar baca 62–72ch, drop cap atau kicker, hairline, nomor bab), H1 tepat 1 per halaman, `<article>` + `<time>`, keyboard/scroll normal, reduced-motion statis, 0 overflow, kontras ≥4.5. Akhir artikel: `Continue` ke artikel berikut + CTA `Reserve a private viewing` (`/reserve`) dan `Open in Studio` (`/studio?model=…`). Screenshot `d1440-brand-journal.jpg`, `d1440-brand-journal-article.jpg`, `p375-brand-journal.jpg`.
+- **Bundle:** konten statis; kenaikan JS gzip ≤ 10 KB; tetap 0 external.
+
+### 6. Quick-nav & Keyboard Map
+File: `src/ui/shortcuts.js` (baru), `src/main.js`, `src/story/showcase.js`, `index.html`, `src/styles/*.css`.
+- **Shortcut aktif (satu sumber array `SHORTCUTS` untuk overlay & help):**
+  - `1`–`5`: di Showcase (bukan view lain) lompat ke awal model Origin/Depth/Orbit/Split/Veil memakai `story.scrollToModel(i)`; hanya bila target bukan input/textarea/select/[contenteditable] dan tanpa modifier (Ctrl/Alt/Meta).
+  - `?` (Shift+/) / tombol footer `Shortcuts` (`data-shortcuts-open`, ≥44px, di dekat Back to top): buka dialog `#shortcuts` (`role="dialog"`, `aria-modal="true"`, `aria-labelledby`), daftar shortcut (1–5 model, ? help, Esc close, Tab focus, Arrow keys loupe, Space/Enter activate), fokus masuk, Esc menutup & fokus kembali ke pemicu; klik backdrop menutup.
+  - `Escape`: menutup dialog/lume room/overlay yang sedang terbuka (jangan dobel dengan handler lama yang sudah menutup modal/index/loupe — pastikan tidak konflik).
+  - Abaikan semua shortcut angka saat modal/overlay terbuka atau saat user mengetik di form Reserve/For brands; saat `?` di dalam input ketik biasa (bukan modifier) tetap mengetik `?`.
+- **Rail progress:** indikator kecil `01 / 05` + label model di rail Showcase (elemen mono, `aria-hidden` atau teks jelas) yang mengikuti model aktif; tetap memenuhi target sentuh rail yang ada.
+- **Gate:** di Showcase tekan `3` → model Orbit aktif (HUD `01 / 05` → `03 / 05`); buka `#shortcuts` via `?` dan tombol footer, Esc menutup & fokus kembali; di `/reserve` fokus ke input Email lalu ketik `3` dan `?` → tidak ada navigasi/lompatan model, nilai input benar; tidak ada console error. Screenshot `d1440-brand-shortcuts.jpg`.
+
+### 7. Reserve Trust Copy
+File: `index.html` (view reserve §38), `src/ui/reserve.js`, `src/styles/*.css`.
+- Tambah blok sidebar `What happens next` (urutan bernomor, mono label):
+  - `01 — Your mail app opens with a complete draft. Nothing is sent from this page.`
+  - `02 — We reply within two working days.`
+  - `03 — We confirm availability, a viewing slot or an atelier visit. No payment is taken here.`
+- Baris kecil privasi: `No cookies, no tracking scripts. Your details stay in your mail app until you send them.`
+- Tampilkan edisi/serial (`Edition of 50 · No. 014 / 050`) di ringkasan model, dan sertakan di brief mailto. Copy ini ditambahkan; jangan mengubah label/selector g29 yang sudah ada. Perbarui g29 (aditif) agar blok `What happens next` terlihat, ≥3 langkah, dan teks privasi ada; screenshot `d1440-acquire-reserve.jpg` ikut terbarui.
+
+### 8. First-visit Brand Moment — "The Opening"
+File: `src/ui/opening.js` (baru), `src/main.js`, `index.html`, `src/styles/*.css`.
+- Hanya di `/` (bukan deep link `?model=`), sekali per sesi (`sessionStorage 'meridian:opened'`), durasi total ≤1.3 dtk, overlay `#brand-open` (`aria-hidden="true"`, `pointer-events:none` setelah 0.9 dtk): field `#0b0d0c` + hairline caseback circle/arc yang menggambar + wordmark MERIDIAN + tagline `Time, without the noise.`, lalu fade membuka hero. Hanya `transform`/`opacity` (tanpa layout shift, tanpa menunda boot/render di belakangnya; h1 tetap di DOM & accessible segera).
+- **Skip total (tanpa overlay) bila:** `prefers-reduced-motion`, `saveData`, `data-quality="low"`, atau `sessionStorage` sudah menandai sesi; juga hilang seketika saat klik/keydown pertama. Bila JS gagal, overlay tidak ada.
+- **Koordinasi §35 §2c:** bila `#boot` ditampilkan pada cold load, opening adalah kelanjutan exit `#boot` (bukan dua overlay berurutan; total boot + opening first-visit ≤ 2.2 dtk); bila `#boot` tidak tampil (ready <180ms), opening berdiri sendiri ≤1.3 dtk. Jika `#boot` exit sudah memuat wordmark/tagline, opening tidak mengulang wordmark dua kali — cukup menyambung dari frame exit.
+- Gate: load pertama `/` (context bersih) → overlay ada (atau sudah menyatu dengan exit `#boot`), setelah ≤2.2 dtk (termasuk boot) terhapus dari DOM & hero terlihat; reload di sesi sama → overlay tidak muncul; konteks reduced-motion → tidak muncul; screenshot `d1440-brand-open.jpg` ditangkap deterministik (mis. `?boot=hold&opening=hold` atau timestamp ~350 ms); h1 terlihat setelah selesai; 0 error.
+
+### 9. Gate `g30-brand` (p375 & d1440; regresi ringan 7 vp) + Smoke + Screenshot
+- **Smoke (`test/smoke.mjs`, fungsi murni):** `editionOf/serialOf` (rentang 1..edition, format `No. 0NN / 050`, deterministik untuk input sama, beda varian boleh beda serial); `certificateFields(model, variant, date)` lengkap; `shareCardFilename(model, variant)` slug aman; `matchShortcut(eventLike, ctx)` → aksi/none (abaikan editable/modifier/modal); `countWords(text)` untuk artikel Journal 500–800; `journal` slug valid (`mechanical-time`, `caseback`, `care`) dan lainnya → null; `print kit` file list ada.
+- **Gate 30 (`g30-brand`):**
+  - **Edisi/sertifikat:** Dossier menampilkan `Edition of 50` + `No. 0NN / 050` untuk item tray, `[data-certificate]` ada dengan field lengkap, `Print certificate` memicu print (dicek via `beforeprint`/print CSS: di media print, tabel dossier & chrome `display:none`, sertifikat terlihat); Studio menampilkan edisi/serial; `/reserve` brief memuat edisi/serial; `__meridianStats().edition` terisi.
+  - **Share card:** klik `[data-save-card]` → download PNG 1080×1350, bytes > 40 KB, `shareCard` debug `{w:1080,h:1350}` + lit pixels, funnel `share_card_save >= 1`; 0 error/external.
+  - **Lume room:** toggle on/off di Studio (dan link/trigger di bab depth-3) → `html.lume-room` berubah, bg luminance < 0.02, `aria-pressed` benar, Esc menutup & fokus kembali, teks tersisa kontras ≥4.5 (evaluate), reduced-motion tanpa animasi; screenshot `d1440-brand-lume-room.jpg`, `p375-brand-lume-room.jpg`.
+  - **Brand kit:** `<link rel="icon">` lokal resolve 200, tidak ada URL eksternal di head; file `brand/*.html` ada dan screenshot print `d1440-brand-box.jpg`, `d1440-brand-certificate.jpg`, `d1440-brand-care-booklet.jpg` ada; artifact `brand-kit` terunggah.
+  - **Journal:** `/journal` + 3 slug render, masing-masing 1 `h1` terlihat, word count 500–800, meta title/desc unik, link footer/index ada, CTA ke `/reserve` & `/studio` bekerja, 0 overflow, 0 console error, 0 external; screenshot `d1440-brand-journal.jpg`, `d1440-brand-journal-article.jpg`, `p375-brand-journal.jpg`.
+  - **Quick-nav:** `3` di Showcase → Orbit; `?` buka dialog & Esc tutup (fokus kembali ke pemicu); tombol footer `Shortcuts` buka; di `/reserve` input email menerima `3` & `?` tanpa navigasi; rail `01 / 05` berubah; screenshot `d1440-brand-shortcuts.jpg`.
+  - **Trust copy & opening:** blok `What happens next` 3 langkah + privasi di `/reserve`; opening tampil sekali, hilang ≤1.6 dtk, tidak muncul saat reload/reduced/saveData/low; screenshot `d1440-brand-open.jpg`.
+  - **Regresi & budget:** semua gate g1–g29 hijau; JS gzip tetap di bawah ambang g16 (kenaikan Journal ≤10 KB); tidak ada aset eksternal; `window.__meridianStats()` tetap read-only.
+- **Jangan longgarkan gate lama:** `analyze.py` hanya menambah blok g30 (dan penyesuaian aditif g29 untuk trust copy); assertion g1–g29 tidak diubah.
+
+### 10. Urutan Kerja & Laporan
+1. `edition.js` + serial/certificate Dossier + studio panel + reserve brief + tekstur caseback (koordinasi dengan §31b).
+2. Share card Studio + debug/funnel.
+3. Lume room (Showcase depth-3/veil-3 + Studio).
+4. Brand kit (`public/brand` ikon + `brand/` print kit + `brand:kit` + artifact).
+5. Journal (3 esai + rute + footer/index/for-brands link).
+6. Quick-nav/shortcuts + rail progress; trust copy Reserve; opening first-visit.
+7. Probe `g30-brand` + screenshot + smoke; `npm run build && node test/smoke.mjs`; CI hijau; artifact `audit-v4` + `brand-kit`.
+8. **Lapor ke Director:** URL preview baru, commit, run CI, artifact, ringkasan angka g30 (serial/edition, share card bytes, kontras lume room, word count Journal, hasil shortcut, opening timing), daftar screenshot + PDF brand kit, catatan deviasi; update `PROGRESS.md`. Jangan sentuh `HERMES_TASK.md`.
+
+### 11. Langkah Terakhir (Wajib)
+1. `npm run build && node test/smoke.mjs` hijau; cek `curl -sI http://127.0.0.1:4173/ | head -1` → 200, plus `/journal`, `/journal/caseback`, `/reserve`, `/for-brands`, `/studio` → 200; `npm run brand:kit` menghasilkan `brand/out/*.pdf` (atau screenshot).
+2. Restart preview lokal `:4173`; `cloudflared tunnel --url http://localhost:4173 > /data/data/com.termux/files/usr/tmp/opencode/cf-tunnel.log 2>&1 &`, tunggu URL `https://*.trycloudflare.com` baru dan laporkan (jangan pakai URL lama).
+3. Self-check Playwright MCP di URL trycloudflare (fallback lokal/CI artifact bila 401): `/` (opening sekali, reload tidak muncul), `/studio` (Save card terunduh + Lume room), `/journal/caseback` (artikel terbaca, word count), `/reserve` (trust copy + serial), shortcut `3` & `?`; `browser_console_messages` 0 error; `browser_evaluate` overflow 0 & external 0; `browser_close`.
+4. Update `PROGRESS.md` + lapor Director: URL preview, commit, run CI, artifact audit + `brand-kit`, ringkasan g30, screenshot.
+
+### 12. Design System Guardrails — Button, Surface & Background *(amandemen Director, 2026-12-29)*
+
+**Keputusan: tidak ada rombakan visual.** Sistem "Modernist Gallery / Maison Archive" (field rata, hairline 1px, radius 0, serif display + mono, aksen brass) dipertahankan. **Dilarang menambah gradient dekoratif, glassmorphism, box-shadow tebal, atau card rounded.** Dikerjakan Hermes saat §35 (base tombol) dan wajib dipakai semua rute/komponen baru §38 & §39; dirangkum di `brand/brand-book.md` (§39.4).
+
+1. **Token tombol tunggal** di `src/styles/base.css` (satu sumber): `--btn-h: 44px`; `--btn-h-lg: 48px` (hanya CTA utama); `--btn-px: 16px`; `--btn-radius: 0`; `--btn-font: var(--font-mono)`; font-size `0.68rem`; letter-spacing `0.1em`; uppercase. Base `.btn` = inline-flex, align center, gap 8px, border 1px solid transparent, min-height `var(--btn-h)`, padding `0 var(--btn-px)`, radius `var(--btn-radius)`, transisi state mengikuti §2d.
+2. **Tiga varian + state konsisten:**
+   - **Primary** (solid): `background: var(--accent); border-color: var(--accent); color: var(--accent-on)`; hover `background: var(--fg); border-color: var(--fg); color: var(--field)`; active `translateY(1px)` / `scale(.985)`.
+   - **Secondary** (outline): transparent, `border-color: var(--line)` (`var(--accent)` untuk CTA finale), `color: var(--fg)`; hover `border-color: var(--fg)` + `color: var(--accent-text)`.
+   - **Tertiary** (teks): transparent tanpa border, underline animated `scaleX` (pseudo-element), min-height 44px; hover `color: var(--accent-text)`.
+   - **Disabled:** opacity `0.45`, `cursor: not-allowed`, tanpa transform.
+   - **Wajib (bug kontras):** semua tombol solid memakai `color: var(--accent-on)` — **bukan** `var(--field)`/`var(--paper)`. `.finale-btn--solid` saat ini `color: var(--field)` di atas brass `#A67C3B` ≈ 3.2:1 (gagal 4.5 untuk teks 10.5px). Hover boleh `fg`/`field`. Gate: kontras teks tombol solid ≥4.5 di kelima tema (`origin`, `depth`, `orbit`, `split`, `veil`) + tema rute.
+3. **Migrasi tanpa memecah selector gate:** `.btn-primary`, `.finale-btn`/`.finale-btn--solid`, `.tray-btn`, `.index-btn`, `.index-close`, `.studio-copy`, `.studio-tab`, `.studio-opt`, `.compare-pick`, `.studio-reset`, `.back-top`, `.arrow-link`, dan semua tombol §38/§39 mewarisi base + varian; **nama kelas lama tetap ada** (boleh alias CSS) agar `data-*`/selector gate lama tidak patah. Radius `0` untuk semua kontrol persegi (hapus campuran 2px di `.studio-copy`/`.studio-tab`); bulat hanya untuk swatch/dot (`border-radius: 50%`) dan rail pill mobile (`999px`).
+4. **Hairline & surface:** kartu/daftar/panel memakai hairline `1px solid var(--line)` (border-top/bottom untuk list; border penuh untuk panel seperti `.studio-card`), **tanpa radius, tanpa box-shadow**. Modal tetap `--paper`. Halaman baru (`/reserve`, `/for-brands`, `/journal`, brand pages) wajib mengikuti pola yang sama — dilarang membuat card dengan shadow/rounded/gradient.
+5. **Latar (background):** field rata dari tema + `.grain` existing (3.5%) adalah satu-satunya layer latar; **jangan** menambah gradient dekoratif, mesh, glow, atau glass. Ritme halaman editorial panjang (Maison, Journal, For-brands, Reserve) dicapai lewat tipografi & hairline: kicker/nomor bab, ghost numeral, rule antar-bagian, ruang kosong. Pengecualian yang sudah ada dan tetap boleh: scrim modal, gradient caption di atas media film §36/§36b (syarat kontras), dan wipe transisi.
+6. **Gate & smoke (aditif):** `g25-motion`/`g30-brand` memeriksa: (a) teks tombol solid kontras ≥4.5 di 5 tema; (b) tidak ada `border-radius` ≠ 0px pada kontrol persegi (kecuali swatch/dot/rail pill); (c) tidak ada `box-shadow` pada card/list (kecuali ring fokus & dot); (d) semua tombol ≥44px; (e) `getComputedStyle` tombol primary di semua rute memakai `--accent-on` (bukan `--field`). Smoke: ekspor `BUTTON_TOKENS = { h: 44, hLg: 48, px: 16, radius: 0 }`, `buttonVariantClasses` → `primary|secondary|tertiary`, `isLegacyButtonClass(name)` → true untuk semua kelas lama; fixture `color: var(--field)` pada solid harus terdeteksi gagal. Screenshot lama yang memuat tombol (finale, studio, tray, index, acquire) diambil ulang setelah migrasi; tidak ada screenshot baru wajib.
+
+
+---
+
+## §28b Verdict Director (ronde 2) — BELUM LULUS (P0: leader Coda saling silang menembus jam, garis nyasar di beat 3)
+
+**Basis audit:** commit `98a8371`, CI run `52122205744` (success), artifact `audit-v4` id `17981681511` (diunduh ulang): `points 345, overlapMax 0.05, minContrast 5.2, consoleErrors 0, external 0, violations []`; g1–g12 + P3 hijau.
+
+**Yang sudah bagus (pertahankan):**
+- Atelier at-02/03/04: label di margin bebas, leader elbow panjang (264–415px) mengarah ke part (`d1440-at-02/03/04-full.jpg`, `p375-at-04-full.jpg`) — rapi.
+- Showcase origin-3: label pindah ke atas di luar movement, leader diagonal 356px, gapCopy 42px; mobile wrap 2 baris rapi (`d1440/p375-origin-3-full.jpg`). 4 model lain gapCopy ≥26px, leader 377–408px.
+- Coda mobile (`p375-coda-0-full.jpg`): 2 label di bawah jam, di luar siluet, leader pendek vertikal ke part — bagus.
+- Gate 12 tambahan berfungsi (elementFromPoint, jumlah, gapCopy, segmen); tidak ada callout bocor di beat 1/bottom/top/finale/back/studio/atelier.
+
+**P0-a — Coda beat 0 desktop: semua leader saling silang & menembus jam (`d1440-coda-0-full.jpg`).**
+Label ditempatkan di sisi yang berlawanan dengan anchor-nya: label kiri `CASE` (anchor di case band kanan, x≈955) & `CAL` (anchor gear kanan, x≈1016); label kanan `SAPPHIRE CRYSTAL` (anchor crystal ring kiri, x≈888) & `DIAL` (anchor dial kiri, x≈810). Akibatnya keempat garis melintang seluruh jam, saling bertumpuk/nyaris kollinear (`CASE` dan `DIAL` di y≈406/409 tampak seperti satu garis panjang menembus dial & case), dan panjang leader 281–427px. Perbaiki: **tentukan sisi label dari posisi anchor relatif pusat siluet** (anchor di kiri → label kiri, kanan → label kanan; hasil wajar: `DIAL` + `SAPPHIRE CRYSTAL` di kiri, `CASE` + `CAL` di kanan), leader jadi pendek (target ≤ ~200px desktop), tidak ada path yang menembus interior siluet jam (kecuali segmen pendek dari dot ke tepi part terdekat), dan **tidak ada dua leader yang berpotongan/bertumpuk**. Mobile biarkan pola sekarang (label di luar, leader pendek).
+- Tambahan gate 12: (1) sisi label harus sama dengan sisi anchor relatif pusat siluet; (2) total panjang leader per callout ≤ 220px (desktop) / ≤ 140px (mobile); (3) tidak ada dua leader yang berpotongan (segment intersect test di data gate); (4) path leader tidak boleh memotong interior siluet jam.
+
+**P0-b — Coda beat 3: garis leader nyasar tanpa label (`d1440-coda-3-full.jpg`).**
+Terlihat dua garis horizontal panjang melintasi pergelangan/jam (y≈408 & y≈478) tanpa label — garis leader beat 0 yang masih dalam transisi fade-out saat screenshot diambil; di l1280/d1920/t768/p375 tidak tertangkap hanya karena timing. Ini akan terlihat nyata saat user scroll cepat dari beat 0 ke beat 1+. Perbaiki: saat callout nonaktif (pindah beat / keluar Coda / route lain), **sembunyikan garis leader secara instan** (jangan andalkan transition opacity; set `visibility:hidden`/`display:none` pada `.callout-line` yang nonaktif di tick yang sama, atau durasi fade-out 0) sehingga tidak pernah ada garis tanpa label. Tambahan gate 12: setelah beat 0 ditinggalkan (sampel di beat 3 / CTA), semua `.callout-line` harus `visibility:hidden`/`display:none` (bukan hanya `opacity===0`), dan screenshot `-full.jpg` Coda beat 3 diambil setelah memastikan lines hidden.
+
+**Non-blocking:** pemilihan 2 label mobile (DIAL + CASE) berbeda dari contoh prioritas di spec (CASE + CAL) — boleh, tidak perlu diubah.
+
+**Status:** §28b **BELUM LULUS** — perbaiki P0-a & P0-b + assertion gate 12, push, CI hijau 7 vp, lapor run/artifact/URL preview. §29 menunggu setelah ini lulus.
+
+---
+
+## Catatan Lintas-Batch untuk §29–§36 (Callout Layer, Siluet 3D, Z-index)
+
+> **Berlaku untuk semua batch setelah §28b.** Baca sebelum mengerjakan §29, §30, §32, §33, §34, §35, §36. Jangan mengubah `HERMES_TASK.md`.
+
+1. **Callout = satu sistem (`src/ui/callouts.js`).** Semua callout baru di §32 (exploded caseback `origin-3`, inspection camera per bab) dan §34 (micro-callout Coda beat 3) wajib memakai controller §28b — jangan buat label/leader manual. Konsekuensi yang harus dipatuhi:
+   - Sisi label otomatis dari posisi anchor relatif pusat siluet (tidak boleh terbalik / leader melintang objek).
+   - Leader elbow nyata, panjang ≤ 220px desktop / ≤ 140px mobile, tidak ada dua leader berpotongan, path tidak memotong interior siluet part.
+   - Nonaktif = `visibility:hidden`/`display:none` instan di tick yang sama (bukan fade opacity) — tidak boleh ada garis/label nyasar di beat/bab/route lain, termasuk setelah scroll cepat.
+   - Label di luar siluet objek dan berjarak clearance dari copy/HUD/rail/CTA; maks 1 callout per bab Showcase, maks 4/2 di Coda beat 0, maks 1 di Coda beat 3.
+   - Gate 12 tetap berlaku untuk semua callout baru; jangan melonggarkan assertion-nya.
+
+2. **Mesh latar wajib `userData.bg = true`.** Setiap mesh besar non-subjek yang ditambahkan di §30/§32/§34 (sky dome, moon backdrop, backdrop plane, dust/particle volume, field floor besar) harus ditandai `userData.bg = true` agar tidak masuk sampling siluet callout. Siluet = gabungan part subjek saja. Saat geometri detail §30 atau exploded §32 mengubah siluet/anchor, setel ulang anchor & prioritas label; gate 12 harus tetap hijau tanpa dilonggarkan.
+
+3. **Z-index overlay.** Callout layer berada di `z-index: 6`. Overlay/modal baru — Loupe §29, Compare panel §31, Save card/dossier & dialog §33, inspection overlay §32, tray drawer — harus berada **di atas** callout (`z-index` lebih tinggi) dan memanggil `setActive(false)`/menyembunyikan callout view saat terbuka; saat ditutup, callout kembali hanya jika view & beat/bab masih aktif. Tidak boleh ada label menempel di atas loupe/dialog/compare.
+
+4. **Route & overlay hygiene.** Saat pindah rute, membuka overlay, atau `document.hidden`, semua callout nonaktif (lines hidden instan) dan observer/rAF view dihentikan. Saat `prefers-reduced-motion`, callout static di bab/beat masing-masing tanpa animasi draw.
+
+5. **Audit & screenshot.** Gate 12 menambah wait/settle di shard `p375`/`d1440`; gate 26 (§36) menambah wait preload frame. Jaga total waktu shard `d1440` tetap < 15 menit (timeout shard). Screenshot `-full.jpg` yang memuat callout harus diambil setelah callout settle & line nonaktif hidden. Perubahan full-page home karena §32/§36 bukan regresi.
+
+6. **Tidak berubah:** copy, harga, rute, tray, deep link, workflow §28c (`audit-v4`, matrix 7 vp), budget mesh/triangle §30, dan gate g1–g12 + P3.
+
+---
+
+## §28b Verdict Director (ronde 3) — BELUM LULUS (P0: dot leader tidak menempel ke part yang benar; label CAL hilang + dot yatim di l1280/d1920)
+
+**Basis audit:** commit `8bc0cd7`, CI run `52146291050` (success), artifact `audit-v4` id `17991243919` (diunduh ulang): `points 345, overlapMax 0.05, minContrast 4.85, consoleErrors 0, external 0, violations []`; g1–g12 + P3 hijau.
+
+**Yang sudah beres (pertahankan):**
+- Sisi label Coda desktop sudah benar (d1440: kiri `SAPPHIRE CRYSTAL` + `DIAL`, kanan `CASE` + `CAL`), tidak ada leader saling silang, panjang 71–170px.
+- Leader nonaktif kini hidden instan: `d1440-coda-3-full.jpg` bersih tanpa garis sisa (P0-b ronde 2 selesai).
+- `p375-coda-0-full.jpg` dan `t768-coda-0-full.jpg`: 2 label di luar jam, leader pendek tepat ke part (dial & case).
+- Atelier at-02/03/04 & Showcase origin-3 + 4 model lain tidak berubah, tetap bagus.
+
+**P0-a — Dot leader melayang / menempel ke part yang salah (d1440, l1280, d1920):**
+Pemilihan dot "tepi part" + skor depth membuat ujung leader tidak lagi berada di part yang dinamai:
+- `d1440-coda-0-full.jpg`: dot `SAPPHIRE CRYSTAL` (801,340) melayang ~55px di kiri ring crystal; dot `DIAL` (744,407) melayang di dekat jarum ~48px kiri dial; dot `CASE` (1068,409) menempel di ring paling kanan (caseback/bezel), bukan case band tengah; dot `CAL` (1121,480) menempel di ring kanan, bukan gear/movement (gear di ~985,470).
+- `l1280-coda-0-full.jpg`: sama — dot SAPPHIRE & DIAL melayang di ruang kosong, dot CASE di ring kanan.
+- `d1920-coda-0-full.jpg`: sama, plus dot `CAL` yatim di (1473,570) tanpa label/garis.
+Perbaiki: **dot = proyeksi anchor asli pada part yang dinamai** (anchor di `calloutAnchors()` sudah benar di ronde sebelumnya: crystal ≈(888,385), dial ≈(810,408), case ≈(955,409), gear ≈(1016,476) pada d1440 — jangan digeser ke bbox edge part lain). Label tetap di sisi anchor (auto-side), leader elbow dari dot → keluar part → tepi label. Leader boleh melewati part exploded tetangga (memang harus menyeberang ring), jadi longgarkan aturan "tidak memotong setengah siluet berlawanan" menjadi: **tidak memotong seluruh interior jam** (boleh menyeberang maksimal 1 part tetangga / ≤ ~120px di dalam siluet). Naikkan batas panjang leader desktop menjadi **≤ 340px** (CASE dari dot 955 ke label kanan 1239 = ~285px, wajar), mobile tetap ≤ 140px. Tetap: tidak ada dua leader berpotongan, label di luar siluet, clearance copy/HUD.
+
+**P0-b — l1280 & d1920: jumlah label Coda beat 0 tidak 4; ada dot yatim:**
+- `l1280-coda-0-full.jpg` hanya 3 label (CAL tidak muncul), `d1920-coda-0-full.jpg` hanya 3 label (CAL tidak muncul) + dot yatim di (1473,570). Gate 12 hanya menguji p375 & d1440 sehingga lolos. Perbaiki: di semua viewport desktop ≥1024px (l1024, l1280, d1440, d1920) Coda beat 0 wajib 4 label terlihat; dot hanya digambar bila line/label aktif (tidak boleh ada dot yatim); tentukan breakpoint jelas (<1024px → 2 label mobile/tablet seperti t768/p375; ≥1024px → 4 label).
+
+**Perkuat gate 12 (tambahan, jangan longgarkan yang lama):**
+- Jalankan cek Coda beat 0 (DOM ringan) juga di **l1280 dan d1920** (atau minimal d1920 + l1280): jumlah label terlihat === 4, tidak ada dot yatim, semua label inside viewport, tidak overlap siluet.
+- Assertion **dot di part**: setiap dot callout harus berada di dalam screen-bbox part yang dinamai (gunakan `part` box / anchor debug dari `calloutAnchors`; toleransi ±8px). `SAPPHIRE` → crystal, `DIAL` → dial, `CASE` → case band, `CAL` → movement/gear.
+- Assertion leader tidak memotong seluruh interior siluet (boleh ≤120px di dalam / maks 1 part tetangga) dan panjang ≤340px desktop / ≤140px mobile; tidak ada leader berpotongan.
+- Screenshot `d1440/l1280/d1920-coda-0-full.jpg` harus menunjukkan 4 label dengan dot di part masing-masing.
+
+**Status:** §28b **BELUM LULUS (ronde 3)** — perbaiki P0-a & P0-b + gate, push, CI hijau 7 vp, lapor run/artifact/URL preview. §29 menunggu setelah ini lulus.
+
+---
+
+## §28b Verdict Director (ronde 4) — LULUS
+
+**Basis audit:** commit `ec25569` (HEAD, live preview `https://creative-expanding-naturally-carlo.trycloudflare.com` → 200, aset `index-ClIo2-Wu.js` = `dist/` lokal), CI run `52167242590` (success, head `ec25569`), artifact `audit-v4` run `52167242590` diunduh ulang: `points 352, overlapMax 0.05, minContrast 5.2, consoleErrors 0, external 0, violations []`; g1–g12 + P3 hijau 7 vp. (Playwright MCP Browserless Cloud membalas 401 — kuota free plan habis — jadi audit berbasis artifact CI + review kode/gate + screenshot, sama seperti ronde 2–3.)
+
+**P0-a — dot di anchor part (SELESAI):**
+Diverifikasi dari `coda0-probe` + crop 4× di keempat desktop (`d1440`, `l1280`, `d1920`, `l1024`): tiap leader kini mulai tepat di titik proyeksi `calloutAnchors()` part-nya sendiri — dial di muka dial, crystal di bidang crystal (over dial), case di ring case, cal di anchor movement (l1024: tepat di roda gigi yang terlihat; d1440/l1280/d1920: di rim kanan dial, titik anchor movement di belakang dial pada pose exploded). Tidak ada lagi dot melayang 48–55px di ruang kosong. Leader keluar ke arah luar part, panjang ≤ 330px desktop (d1440 maks 295, l1280 316, d1920 330, l1024 222; batas 340) dan ≤ 133px mobile (batas 140). Lintasan di dalam box part tetangga hanya 9–52px (start di dot yang memang berada di box tetangga pada tumpukan exploded) — tidak ada yang memotong interior jam.
+
+**P0-b — 4 label di semua desktop (SELESAI):**
+`coda0-probe` di 7 vp: `d1440/l1280/l1024/d1920 = 4 label aktif + 4 line aktif`, `p375/p412/t768 = 2 label (case+dial)`; breakpoint `<1024px → 2`, `≥1024px → 4` eksplisit. Tidak ada dot/leader yatim (`check_no_orphan_dots` lolos; semua line nonaktif `visibility:hidden`). `d1440/l1280/d1920/l1024-coda-0-full.jpg` menunjukkan 4 label, semua di luar siluet & viewport, tanpa dua leader berpotongan (`d1440`: kedua leader kiri paralel; `l1280`: label kiri wrap 2 baris 137px; `d1920`: DIAL/SAPPHIRE kiri, CASE/CAL kanan). `coda-3-full.jpg` bersih tanpa sisa leader.
+
+**Gate 12 (diperkuat, lolos):** coda-beat0 probe jalan di 7 vp; assertion dot-in-part-box ±8px, side map, leader ≤340/140, ≤1 part tetangga ≤120px, outward, no-cross, no-orphan-dot, label di luar siluet + in-viewport semua hijau. Pengecualian neighbor-box yang memuat dot (commit `ec25569`) diterima — box part exploded saling tumpang tindih dan angka mentah lintasan tetap 9–52px.
+
+**Regresi:** tidak ada — `origin-3`, 4 model Showcase lain, `at-02/03/04`, Studio, Atelier, tray, 404 tidak berubah; `violations []`.
+
+**Status:** §28b **LULUS**. Lanjut ke **§29 Experience Pack — Live Horology, Watchmaker's Loupe & Deep Links** (spesifikasi di `HERMES_TASK.md` §29), lalu §30 → §30a → §31 → §32 → §33 → §34 → §35 → §36. Wajib ikuti "Catatan Lintas-Batch untuk §29–§36" (callout satu sistem, `userData.bg`, z-index overlay, route/overlay hygiene, audit/screenshot, tidak melonggarkan gate).
+
+---
+
+## Verdict Director — §29 Experience Pack + §30 Detail Pass + §30a Dimension Model (ronde 1) — BELUM LULUS
+
+**Basis audit:** HEAD `0ef12fe`, CI run `52253438929` (success 11/11), artifact `audit-v4` id `18034246020`: `points 360, overlapMax 0.05%, minContrast 5.26, consoleErrors 0, external 0, violations []`; g1–g16 + P3 hijau 7 vp. Gate teknis yang lolos: `g13` live time tick + Split Start/Stop/freeze/Reset + kontrol 44px; `g14` loupe on/off/drag/Arrow/Esc + transition 0s; `g15` deep link `?model=orbit&case=rose&dial=green&strap=cognac` restore/reload/copy link; `g16` 5 model 107–126 mesh, 39.150–43.612 tris, 16–19 tekstur, JS main gzip 137 kB; `dims ok` 5 model. **Catatan: `p1.lit > 500` di g14 tidak membuktikan isi lensa (lihat P0-2).**
+
+**Yang sudah beres (pertahankan):**
+- Detail §30 terbaca nyata di macro: guilloché/clous dial, applied indices + lume, faceted hands, domed crystal, crown teeth, strap stitching, perlage + column wheel + ruby jewels di Split `split-3`, billet brushing + engraving `316L` di `at-02`. Model Origin/Depth/Split/Veil di Studio terlihat jauh lebih meyakinkan (p375-craft-origin juga bagus).
+- `DIMS` single source + `blueprintSVG` (`src/ui/blueprint.js`) ada dan dipasang di Atelier ch01 (`[data-blueprint="origin"]`).
+- Coda beat 0 sampel `0.14` (`d1440-coda-0-full.jpg`) 4 label rapi; `d1440-coda-3-full.jpg` bersih; model Live/Split/deep-link berfungsi.
+
+**P0-1 — HUD Studio menimpa kicker di desktop (semua shot 1440).**
+`.studio-hud` (`.studio-live`: `LOCAL TIME · 10:09:37 · 6 BEATS/S`) duduk di kiri-atas `.studio-viewer` (fixed, `top:14px; left:var(--pad-x)`), persis di atas `.hero .kicker` (`THE STUDIO — 360° · MATERIALS · SPECS`) → teks tumpang-tindih tidak terbaca di `d1440-studio-loupe-full.jpg`, `d1440-studio-split-full.jpg`, dan semua `d1440-craft-*.jpg`. Di p375 bersih (HUD di posisi lain). Perbaiki: pindahkan live readout ke area bebas (mis. sejajar tombol Loupe di kanan-atas viewer, atau kiri-bawah di atas hint), tidak boleh intersect `.hero` (kicker/title/sub), `.studio-side`, atau kontrol chrono. Tambah assertion gate 13: bbox `.studio-live` dan `.hero--studio` tidak beririsan (dan tidak overlap `.studio-side`), di d1440 & p375.
+
+**P0-2 — Watchmaker's Loupe hitam total (fitur inti tidak berfungsi visual).**
+`d1440-studio-loupe-full.jpg` & `p375-studio-loupe-full.jpg`: lensa bulat solid `#0b0a08` hanya berisi badge `CASE` dan tag `2.5×`; tidak ada jam ter-magnify sama sekali. Penyebab paling mungkin: `loupe.js draw()` men-`drawImage` kanvas WebGL yang transparan (tanpa latar field) di atas fill gelap, posisi default lensa di titik yang bukan jam, dan/atau buffer sudah ter-clear sebelum terbaca. Perbaiki:
+- Lensa wajib menampilkan area jam ter-magnify 2.5× dengan latar field/warna halaman (bukan hitam), default center di atas dial/part (mis. proyeksi pusat watch), ikut pointer/drag/Arrow, dan tetap update saat watch berputar.
+- Perkuat gate `g14`: selain rect/pressed/pix-diff, assert lensa berisi konten jam (mis. ≥15% piksel berbeda dari field/fill dan bukan satu warna dominan >75%, variance/entropy minimal; atau bandingkan crop screenshot lensa dengan 2.5× area sumber). Screenshot `d1440-studio-loupe-full.jpg` & `p375-studio-loupe-full.jpg` harus jelas menunjukkan detail jam di dalam lensa.
+
+**P0-3 — Studio Orbit: teks gelap di atas latar malam (kontras gagal).**
+`d1440-craft-orbit.jpg`: dome/starfield Orbit mengisi seluruh viewport (bukan hanya stage) sehingga background halaman navy, sementara heading `Make it yours.`, body copy, dan hint `DRAG TO TURN` tetap `#12110E` → kontras ±1.2:1, tidak terbaca. Perbaiki: saat model Orbit aktif di Studio terapkan `THEMES.orbit` ke CSS vars root (`--field:#0A0D1C`, `--fg:#ECEAE2`, `--fg-dim`, `--accent`) dan body/canvas bg, kembalikan tema studio untuk model lain; atau batasi star dome ke area stage saja. Pastikan semua kontrol (tab, panel opsi, CTA, Loupe, chrono, tabs, tanda `aria-pressed`) tetap ≥4.5:1. Tambah gate kontras Studio per model (minimal Orbit) dan screenshot `craft-orbit` harus terbaca.
+
+**P0-4 — Callout Coda hilang saat sway (scroll ~0.16).**
+`d1440-craft-coda.jpg` (diambil di progress Coda ≈0.16, beat 0 masih aktif) hanya menampilkan **1 label** (`CASE · 316L STEEL`); `DIAL`, `CAL`, `SAPPHIRE CRYSTAL` hilang, padahal jam sudah berotasi/sway dari pose beat-0 0.14. Label di-hide oleh occlusion-hysteresis / `no-slot` saat anchor bergeser. Perbaiki: di sepanjang beat 0 Coda (semua fase sway) 4 label desktop harus tetap muncul dan mengikuti anchor (update slot, jangan hide karena occlusion di pose exploded); gate 12 harus memeriksa minimal 3 sampel progress di beat 0 (mis. 0.14, 0.15, 0.16 atau ±sway) dan mewajibkan 4 label + 4 line aktif di semua sampel desktop. Screenshot `d1440-craft-coda.jpg` harus menunjukkan 4 label.
+
+**P1 (non-blocking, mohon sekalian):**
+- Blueprint §30a belum ada bukti visual di artefak (tidak ada `d1440-at-01-full.jpg`); tambahkan screenshot full Atelier ch01 yang memperlihatkan gambar blueprint + teksnya.
+- Ukuran `d1440-craft-*.jpg` 2044×1656 (tidak sama dengan viewport 1440×900); samakan clip/skala atau dokumentasikan.
+
+**Status:** §29 + §30 + §30a **BELUM LULUS (ronde 1)** — perbaiki P0-1..P0-4 + gate (g12, g13, g14, kontras Studio), push, CI hijau 7 vp, lapor run/artifact/URL preview. §31 menunggu setelah ini lulus.
+
+---
+
+## Verdict Director — §29 Experience Pack + §30 Detail Pass + §30a Dimension Model (ronde 2) — LULUS
+
+**Basis audit:** HEAD `cecd6fc`, CI run `52293950361` (success 13/13: prepare, audit ×7 vp, audit-b d1440/p375, audit-new d1440/p375, merge), artifact `audit-v4` id `18050975423` diunduh ulang & diverifikasi: `points 367, overlapMax 0.05, minContrast 5.05, consoleErrors 0, external 0, violations []`. (Playwright MCP Browserless Cloud tetap 401 — audit berbasis artifact CI + review kode/gate + verifikasi visual screenshot, sama seperti ronde sebelumnya.)
+
+**P0-1 — HUD Studio vs kicker (SELESAI):**
+`d1440-studio-loupe-full.jpg`: kicker `THE STUDIO — 360° · MATERIALS · SPECS` bersih tanpa tumpang-tindih; live readout pindah ke klaster kanan-atas sejajar tombol Loupe. g13 bbox: d1440 live {l 619.2, r 855.2} vs kicker {l 57.6, r 325.6} → overlap 0; p375 live (t 269.3–282.7) vs kicker (t 70–85.9) → overlap 0; `sw==cw` semua vp.
+
+**P0-2 — Loupe (SELESAI):**
+`d1440-studio-loupe-full.jpg`: lensa menampilkan strap + dial ter-magnify 2.5× dengan latar field krem (bukan hitam), chip `STRAP`, pill `2.5×`. `p375-studio-loupe-full.jpg`: lensa menampilkan dial ter-magnify, chip `DIAL`. g14: d1440 `part STRAP` pix1 {dom 0.084, edge 0.060}; p375 `part DIAL` {dom 0.419, edge 0.024}; drag, Arrow, Esc, reduced semuanya lolos. (Catatan non-blocking: `pix2` d1440 dom 0.941 diambil setelah lensa di-drag ke area kosong — bukan kondisi default; screenshot default sudah membuktikan konten.)
+
+**P0-3 — Orbit kontras (SELESAI):**
+`d1440-craft-orbit.jpg`: halaman Orbit pakai tema malam — kicker emas, heading/body/hint krem di navy, kontras terbaca jelas; star dome jadi latar yang disengaja. g13 probe tema: bodyBg rgb(10,13,28), bgLum 0.004, kontras title 16.03 / kicker 12.26 / sub 6.91 / live 6.91 / tool 16.03 / opt 16.03 / price 16.03 (semua ≥4.5). Model lain tetap tema terang (corner craft-origin/depth/split/veil = rgb 237,233,224) — `applyStudioAccent` hanya menukar tema untuk Orbit. Kontrol (tab, panel, CTA, Loupe) tetap kontras.
+
+**P0-4 — Callout Coda beat 0 (SELESAI):**
+`d1440-craft-coda.jpg` (2880×1800) menunjukkan 4 callout lengkap: SAPPHIRE CRYSTAL, DIAL · GRAND FEU ENAMEL, CASE · 316L STEEL, CAL. M-01 · 21 JEWELS — leader line elbow, label di luar siluet, tidak overlap. g12 `coda-beat0-samples` 4 progress (0.10/0.14/0.16/0.19): 4 label di semua desktop (d1440/d1920/l1280/l1024) dan 2 label di mobile (p375/p412/t768), semua sampel. Penyebab lama (lompatan dingin 0→0.16 sebelum beat aktif) diperbaiki dengan warm jump.
+
+**P1 (SELESAI):**
+- Blueprint §30a terbukti visual: `d1440-at-01-full.jpg` menampilkan gambar teknik 42.0 mm / 12.5 thin + sketsa berdimensi (Ø42.0, 12.5, 10.4, 22.0 lug) di Atelier ch01 "It begins as a line."; shot `{vp}-at-01-full.jpg` ada di 7 vp.
+- Shot craft-coda/craft-at02 kini 2880×1800 (= 2× window 1440×900). Sisa `d1440-craft-{origin,depth,orbit,split,veil}.jpg` masih 2044×1656 — **non-blocking**, boleh diseragamkan di batch berikutnya.
+
+**Regresi:** tidak ada — g1–g16 + P3 hijau 7 vp, `violations []`, 0 error/external/overflow, kontras min 5.05, font loaded. Sharding baru (gates 9–12 di job `audit-b`) membuat d1440 tidak timeout — diterima.
+
+**Status:** §29 + §30 + §30a **LULUS (ronde 2)**. Lanjut ke **§31 Sellable & Launch Pack** (spesifikasi di `HERMES_TASK.md` §31), lalu §32 → §33 → §34 → §35 (sudah diamandemen subsection 2a "Transition Score") → §36. Wajib ikuti "Catatan Lintas-Batch untuk §29–§36".
+
+**Re-audit ulang (Director, 2026-12-28):** verdict LULUS di atas **dikonfirmasi ulang** dari artifact yang sama (`audit-v4` id `18050975423`, run `52293950361`, head `cecd6fc`, 13/13 job): gate lengkap (d1440 17 / p375 18 / vp lain 2 probe coda), analyzer hanya menambah assertion (tidak ada yang dihapus/dilonggarkan), kode fix P0-1..P0-4 diverifikasi di commit `861c16f`, screenshot `p375-studio-full.jpg` & `d1440-at-01-full.jpg` bersih. Tidak ada perubahan.**Catatan:** §31 masih WIP di working tree (belum di-commit, belum ada run CI) — belum diaudit.
+
+---
+
+## Audit Director — §31 Sellable & Launch Pack (ronde 0) — BELUM SELESAI / BUILD GAGAL
+
+**Basis audit (2026-12-29 01:xx):** `git fetch` → `origin/main` tetap `cecd6fc` (§30 ronde 2). Tidak ada commit baru, tidak ada branch/stash, CI run terakhir tetap `52293950361` (success, §30 ronde 2). Working tree hanya berisi WIP §31 belum di-commit (mtime 28 Des 23:16–23:24) — **tidak ada artifact baru untuk diaudit.**
+
+**Build gagal (4 error, `vite build`):**
+1. `src/config/dims.js:12` — `export const DIMS = {` terhapus (diff hanya menyisakan komentar) → `PARSE_ERROR Expected a semicolon…`.
+2. `src/ui/compare.js:2–3` — baris `import { COMPARE_ROWS, specEntry } from '../config/specs.js';` dobel → `COMPARE_ROWS` & `specEntry` already declared.
+3. `src/ui/studio.js:10` — `import { initDossier } from './dossier.js'` padahal `src/ui/dossier.js` tidak ada di repo.
+4. `src/ui/studio.js:21` — `const fit = …;  const dossier = initDossier(…)` dua statement/ekspresi hasil edit terputus.
+
+**Gap terhadap spec §31 (belum dikerjakan):**
+- Pod A: Compare masih tabel inline di `/compare` (bukan dialog `role="dialog"` maks 3 model + `Open in Studio` + `Clear` + `Close` + focus trap); Fit guide masih input mm + "Check" (bukan slider 13–21 cm + readout `WRIST 17 CM · 42 MM CASE · BALANCED` + kategori/bar); Dossier hanya download `.txt` ("Download spec sheet"), belum dialog/print view `@media print` + `window.print()` + tombol `Print dossier` di tray.
+- Pod B: `/maison` belum ada (`src/router.js` hanya menambah `/compare`), belum ada view Colophon, link footer, metadata (`og.jpg` 1200×630, og/twitter tags, canonical, JSON-LD Organization+ItemList 5 Product), `robots.txt`, `sitemap.xml`, `site.webmanifest`, `apple-touch-icon.png`.
+- Pod C: `quality.js` hanya fungsi pemilih tier statis; belum ada `html[data-quality]` runtime + FPS hysteresis + pause/resume; belum ada shortcut `1–5`/`←→`/`?` dialog, `#sr-live`, `@media (prefers-contrast: more)`/`forced-colors`, uji zoom 720×450.
+- Gate & bukti: belum ada `g17-sell`, `g18-story`, `g19-resilience` di `tools/audit/*`, belum ada shard CI baru, belum ada screenshot `compare-full`, `studio-fit-full`, `maison-full`, `dossier-print`, belum ada smoke `specs.js`.
+
+**Status:** §31 **BELUM LULUS / belum dapat diaudit** (bukan ronde perbaikan — pekerjaan belum selesai). Hermes: pulihkan & selesaikan working tree sesuai spec §31 di atas, pastikan `npm run build && node test/smoke.mjs` hijau, lengkapi Pod A/B/C + gate g17–g19 + screenshot, commit terpisah per pod, push, CI hijau 7 vp `violations []`, lalu Langkah Terakhir (preview `:4173`, cloudflared tunnel, self-check Playwright MCP/fallback, `browser_close`, lapor URL + run + artifact + ringkasan, update `PROGRESS.md`). §32 tetap menunggu.
+
+---
+
+## Audit Keseluruhan Proyek (2026-12-29) — semua data validasi build CI + artifact asli, bukan WIP lokal
+
+**Basis yang diverifikasi:** `origin/main = HEAD = cecd6fc` (28 Des 2026), CI run `52293950361` **13/13 success** (prepare, audit ×7 vp, audit-b d1440/p375, audit-new d1440/p375, merge), artifact `audit-v4` id `18050975423` (29.8 MB) **diunduh ulang & diverifikasi**: `points 367, overlapMax 0.05, minContrast 5.05, consoleErrors 0, external 0, violations []`. (Browserless Cloud Playwright MCP 401 kuota habis — audit berbasis artifact CI + review kode/gate + visual screenshot; protokol trycloudflare/tunnel siap untuk laporan Hermes.)
+
+**Build + smoke di HEAD bersih (sandbox terpisah, working tree Hermes tidak disentuh):** `npm run build` ✓, `dist/` 1.34 MB / 22 file (404.html + index.html + 10 aset + fonts/favicon), `test/smoke.mjs` ✓ (meshes 106, tris 39.148, tex 9, portrait framing ok, callouts ok, horology ok, dims ok), `index-BddUtJNI.js` gzip **139 kB** (≤ baseline §30).
+
+**Artifact 426 screenshot di 7 viewport (375×812, 412×915, 768×1024, 1024×768, 1280×800, 1440×900, 1920×1080):** coverage showcase 182 / atelier 98 / gate 45 / coda 35 / studio 7. minContrast per vp: d1440 14.0 / d1920 13.7 / l1024 14.09 / l1280 13.84 / p375 5.05 / p412 14.24 / t768 8.93 — semua ≥ 4.5:1. overlapMax per vp: d1440–l1280 0.0 / p375 0.05 / p412 0.0 / t768 0.03 — semua ≤ 0.5%. `has-gl` aktif tanpa `gl-lost` di WebGL shots; 0 URL eksternal saat runtime (hanya `w3.org/2000/svg` namespace di SVG); font self-hosted OFL ×5 dimuat (Archivo 2, BodoniModa 2, IBMPlexMono 2); dist hanya `http://` w3 namespace, tidak ada fetch/XHR/WS/audio/analytics.
+
+**Rute & kontrol:** `/` Showcase, `/studio` (5 model: Origin/Depth/Orbit/Split/Veil; deep link `?model=...`), `/atelier` (7 bab), `/lost` fallback; title/meta/aria-current per rute; `dist/404.html` = shell. Studio gate g13 (tick 10:09:37→38 · 6 BEATS/S, Split Start/Stop/freeze/Reset, keyboard, kontrol 44 px), g14 (loupe on/off/drag/Arrow/Esc/reduced 0s + konten lensa dipastikan), g15 (deep link restore/reload/copy link 44 px tombol), g16 (5 model 107–126 mesh / 39.150–43.612 tris / 16–19 tekstur).
+
+**Verdik per bagian (terbaru):**
+- §1–§28c : **LULUS** (ronde 4 ci52167242590)
+- §29+§30+§30a ronde 2 : **LULUS** (ci52293950361) — P0-1 HUD vs kicker, P0-2 loupe konten, P0-3 Orbit kontras, P0-4 Coda 4 label multi-sampel, P1 blueprint at-01 — semua diverifikasi dari artifact + kode fix commit `861c16f`.
+- **§31 Sellable & Launch Pack : BELUM SELESAI / BUILD GAGAL** (audit ronde 0, belum ada commit/CI). Working tree rusak: `vite build` gagal 4 error (`dims.js` `DIMS` hilang, import `COMPARE_ROWS` dobel di `compare.js`, `studio.js` impor `./dossier.js` yang tidak ada, statement `fit/dossier` tergabung). Gap vs spec §31 belum dikerjakan: Compare dialog 3 model + Open in Studio + fokus trap, Fit slider 13–21 cm + readout/kategori, Print dossier dialog/@media print/`window.print()`, `/maison` + metadata launch (og.jpg 1200×630, JSON-LD 5 Product, robots/sitemap/webmanifest/apple-touch-icon), adaptive quality runtime + shortcuts 1–5/←→/? + `#sr-live` + contrast modes, gate g17–g19 + screenshot baru + smoke specs.
+- §32 The Vitrine : **BLOCKED** (menunggu §31 LULUS)
+- §33 Studio/Atelier/Maison Craft : **BLOCKED**
+- §34 Wrist : **BLOCKED**
+- §35 Motion (amandemen subsection 2a "Transition Score" tertulis) : **BLOCKED** (siap untuk Hermes setelah §34)
+- §36 The Film : **BLOCKED** (frame dirender dari rig final §34; tidak boleh merubah rig §34/§35 tanpa re-render)
+
+**Sarutan untuk Hermes (jika §31 belum selesai):** pulihkan `src/config/dims.js`, `src/ui/compare.js`, `src/ui/studio.js`, buat `src/ui/dossier.js`, lalu ikuti spesifikasi §31 seluruhnya + Langkah Terakhir (build+smoke, preview `:4173`, cloudflared tunnel, self-check trycloudflare + `browser_close`, lapor run/artifact/URL, update `PROGRESS.md`). Jangan sentuh `HERMES_TASK.md`.
+
+---
+
+## Audit Director — §31 Sellable & Launch Pack (ronde 1) — BELUM LULUS (3 P1 visual/print)
+
+**Basis:** HEAD `7c15548`, CI run `52369610981` 13/13 success (job terpanjang `audit (d1440)` ±8m, semua <15m), artifact `audit-v4` id `18080723109` (30.3 MB) diunduh & diverifikasi: `points 373, overlapMax 0.05, minContrast 5.06, consoleErrors 0, external 0, violations []`. Build + smoke di sandbox HEAD bersih: `vite build` ✓ 639 ms (`index-*.js` gzip 144.4 kB), `test/smoke.mjs` ✓ (`specs/fit/quality ok`). Diff `cecd6fc..7c15548`: `analyze.py` hanya menambah assertion g17–g19 (0 baris dihapus), `run.mjs` hanya poll `pix1` lensa (tidak melonggarkan g14).
+
+**Hijau & dipertahankan (jangan diubah):**
+- g17–g19 ada di d1440 & p375; gate lama g1–g16 + P3 tetap lengkap; 7 vp artifact 432 JPG.
+- Compare dialog: 3 kartu, 11 baris, 3 link Open in Studio, pick ke-4 disabled, hint "3 of 3 chosen", fokus masuk, Esc/tutup, `hasModal`, z45, Bodoni; `d1440/p375-compare-full.jpg` bersih & editorial.
+- Fit guide: slider 13–21 cm, readout `WRIST 20 CM · 44 MM CASE · BALANCED`, verdict "DEPTH: LUGS SIT INSIDE THE WRIST.", ikut ganti model; `d1440-studio-fit-full.jpg` bersih.
+- `/maison` route + footer link `aria-current`, 5 kartu kalibre dari `specs.js`, 4 langkah, colophon; metadata lengkap: `og.jpg` 1200×630 (52 KB), apple-touch 180, icon 192/512, manifest, robots, sitemap (4 URL), canonical/og/twitter per rute, JSON-LD Organization + ItemList + 5 Product (SKU M-01..M-05), theme-color per rute.
+- Resilience: tier `medium` + `data-quality`, shortcut `3`→Orbit, `ArrowRight`→Split, `#sr-live` "03 Orbit selected"/"04 Split selected", `?` keys dialog 4 item + trap + Esc, forced-colors & prefers-contrast, zoom 200% overflow 0.
+- Dossier fungsional: ref `MER-XXXX`, total, disclaimer, tombol Print 44 px, `window.print()` terpanggil 1×, `@media print` mengaktifkan sheet.
+
+**P1-1 — Print dossier tidak bersih; `d1440-dossier-print.jpg` tidak menampilkan dossier.**
+- Bukti visual: `d1440-dossier-print.jpg` (1440×900, media print) menampilkan sisa halaman Studio: kicker + "Make it yours." + sub, `LOCAL TIME · 6 BEATS/S`, tombol `LOUPE 2.5×`, 3 titik hotspot, dan "DRAG TO TURN · ARROW KEYS TO NUDGE" — jam hilang (canvas memang disembunyikan); **sheet dossier tidak terlihat sama sekali** di viewport (berada di bawah konten Studio karena `#dossier` ada setelah `.view` di DOM).
+- Penyebab: `@media print` (`src/styles/pack.css:200`) hanya menyembunyikan `.site-head, .site-foot, .gl-stage, .stage, .hud, .studio-side, .tray-root, .index-overlay, .modal-scrim, .modal-close, .modal-head, .compare-tools, .dossier-print, #showcase-callouts` — tidak menyembunyikan `.view` / `.hero--studio` / `.studio-hud` / `.studio-hotspots` / `.studio-viewer-hint` / `.loupe` / `.studio-fit` / `.studio-card` / `.studio-chrono`. Gate g17 `paper` hanya mengecek 6 selector (`head/canvas/tray/side/dossier/sheet`) sehingga lolos.
+- **Wajib fix:** di `@media print`, sembunyikan seluruh UI di luar `#dossier` (mis. `body > *:not(#dossier) { display: none !important; }` atau daftar lengkap termasuk `.view`, `.route-wipe`, `.site-shell`, dll. — pastikan `#dossier`, `.modal-box`, `[data-dossier-sheet]` tetap tampil dan mulai di halaman 1 paling atas). `d1440-dossier-print.jpg` wajib memperlihatkan sheet dossier (judul, ref, tabel item, disclaimer) — boleh `fullPage: true` atau setelah memastikan sheet di atas viewport. **Perkuat gate g17 `paper`:** assert `.hero--studio`, `.studio-hud`, `.studio-hotspots`, `.studio-viewer-hint`, `.loupe`, `.studio-fit`, `.studio-card`, `.studio-chrono`, `.route-wipe` = hidden, dan posisi atas `[data-dossier-sheet]` berada dalam halaman cetak pertama (`top < innerHeight`, `height > 0`).
+
+**P1-2 — `p375-maison-full.jpg` tertimpa drawer tray yang (seharusnya) tertutup; panel tray `[hidden]` tetap ter-paint.**
+- Bukti visual: screenshot fullPage p375 (375×4392) memperlihatkan panel "ORDER DRAWER — RESERVATION / Your tray. / CLOSE" persis di tengah halaman, menutupi heading "The five calibres" dan 2 kartu pertama (Origin/Depth). Ini bukan sekadar artefak: `.tray-panel { display:flex }` (`src/styles/studio.css:358`) meng-override UA `[hidden] { display:none }` (tidak ada aturan `.tray-panel[hidden]`), jadi panel yang `hidden` tetap di-layout & di-paint di luar layar via `transform: translateX(102%)/translateY(102%)`. Di viewport normal tak terlihat, tetapi di screenshot fullPage (dan berpotensi di print/zoom/AT tertentu) bocor.
+- **Wajib fix:** tambahkan `.tray-panel[hidden] { display: none !important; }` (dan pastikan buka/tutup tetap beranimasi: `panel.hidden=false` → rAF `is-open`), lalu **retake `p375-maison-full.jpg`** sehingga seluruh halaman Maison (hero, "The five calibres" 5 kartu, How it is made, Colophon, footer) bersih tanpa drawer. Tambahkan assertion ringan di g18: pada `/maison` sebelum screenshot, `.tray-panel` terdeteksi `display:none` / tidak terlihat (`getClientRects().length === 0`).
+
+**P1-3 — Maison desktop: grid 5 kalibre meninggalkan slab abu-abu besar di samping Veil.**
+- Bukti visual: `d1440-maison-full.jpg` — baris ke-2 hanya berisi kartu Veil (kolom 1), sisa 3 kolom terisi warna `--line` (background grid) sebagai kotak abu-abu besar setinggi kartu. Terbaca seperti kartu hilang / placeholder, bukan editorial.
+- Penyebab: `.maison-grid { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); background: var(--line); gap: 1px; }` (`src/styles/pack.css:154`) → 4 kolom di 1440, 5 item menyisakan 3 sel kosong yang menampilkan background grid.
+- **Wajib fix:** jadikan 5 kolom di desktop (mis. `repeat(5, minmax(0,1fr))` pada ≥1100px, atau turunkan `minmax` ke ±170px sehingga 5 kolom muat), ATAU hapus background grid dan pakai border/outline per kartu sehingga area kosong berwarna `--field`; pastikan breakpoint 768/1024/1280/1440/1920 rapi (tablet 2–3 kolom, ponsel 1 kolom) dan tanpa sel kosong berwarna. Retake `d1440/p375-maison-full.jpg`.
+
+**P2 (non-blocking, rapikan bila sempat):**
+- `src/ui/studio.js:169` masih merender tombol lama `Download spec sheet` (`data-dossier`, unduh `.txt`) di bawah Fit guide — duplikat konsep dengan Dossier cetak (§31). Boleh dihapus atau diganti menjadi pemicu Dossier/tray agar tidak ada dua "spec sheet" berbeda nama.
+- Laporan Hermes §31 belum mencantumkan URL preview `https://*.trycloudflare.com` (Langkah Terakhir). Sertakan di laporan berikutnya.
+- Carry-over §30 (non-blocking): 5 shot `d1440-craft-{origin,depth,orbit,split,veil}.jpg` masih 2044×1656.
+
+**Verdict: §31 Sellable & Launch Pack — BELUM LULUS (ronde 1).** §32 The Vitrine tetap BLOCKED sampai tiga P1 di atas beres, CI hijau 7 vp `violations []`, screenshot wajib di-retake, dan laporan masuk.
+
+---
+
+## Audit Director — §31 ronde 2 (cek ulang setelah Hermes lapor "selesai") — TIDAK ADA PERUBAHAN, verdict tetap BELUM LULUS
+
+**Basis cek (2026-12-29 09:08):**
+- `git fetch` → `origin/main` = `HEAD` = `7c15548` (sama dengan ronde 1). Tidak ada commit/branch/stash/worktree baru; `git status` hanya ` M HERMES_TASK.md` (milik Director). Tidak ada file proyek yang berubah setelah audit ronde 1 (mtime terbaru: `pack.css` 03:10, `run.mjs` 03:32, `index.html` 02:01).
+- CI: run terakhir tetap `52369610981` (`7c15548`, §31 ronde 1). Tidak ada run/artifact baru.
+- `PROGRESS.md` tidak punya laporan baru setelah entri ronde 1 Director. Log Hermes: gateway restart 09:06, tidak ada sesi kerja §31 yang berjalan.
+- Preview lokal `http://127.0.0.1:4173/` mati; tunnel `stones-survive-circuits-managed.trycloudflare.com` mati (`000`).
+
+**Artinya:** P1-1 (print dossier kotor, `d1440-dossier-print.jpg` tanpa sheet), P1-2 (`p375-maison-full.jpg` tertimpa tray tertutup; `.tray-panel[hidden]` belum ada), P1-3 (slab abu-abu grid Maison di desktop) **belum diperbaiki sama sekali**. Verdict §31 tetap **BELUM LULUS (ronde 1)**; §32 tetap BLOCKED. Hermes: kerjakan perintah ronde 1 di atas (`HERMES_TASK.md` → "Audit Director — §31 Sellable & Launch Pack (ronde 1)"), commit, push, tunggu CI hijau + artifact, update `PROGRESS.md`, lapor URL preview.
+
+---
+
+## Audit Director — §31 Sellable & Launch Pack (ronde 2 / final) — LULUS
+
+**Basis:** HEAD `5d1fa44`, CI run `52423359638` 13/13 success, artifact `audit-v4` id `18102454597` (30.39 MB) diunduh & diverifikasi: `points 373, overlapMax 0.05, minContrast 5.2, consoleErrors 0, external 0, violations []`. Build + smoke di sandbox HEAD bersih: `vite build` ✓ 1.05 s (`index-D1gEt-rF.js` 460.67 kB / gzip 144.41 kB), `test/smoke.mjs` ✓ (`specs/fit/quality ok`). Diff `7c15548..5d1fa44`: 4 file, +20/−2; `analyze.py` 0 baris dihapus, `run.mjs` 0 baris dihapus (hanya tambah probe `chrome`/`sheetTop`/`trayPanel`); CSS hanya aturan print baru + `.tray-panel[hidden]` + grid Maison 1/2/3/5 kolom.
+
+**Verifikasi 3 P1 ronde 1:**
+- **P1-1 SELESAI:** `@media print` kini `body:has(#dossier:not([hidden])) > *:not(#dossier) { display:none!important }`. Bukti visual `d1440-dossier-print.jpg`: hanya sheet dossier di kertas putih — wordmark MERIDIAN, "HORLOGERIE — DOSSIER OF RESERVATION", 29 DECEMBER 2026, REF MER-F2QU, tabel Piece/Options/Qty/Unit/Line (02 Depth · Cobalt · Abyss · Rubber Black · 1 · $3,400 · $3,400), Subtotal $3,400, disclaimer; tanpa sisa hero/HUD/loupe/hotspot/hint. g17 `paper` d1440: chrome 9/9 hidden, `sheetTop 0 < 900`, `sheetH 293.7`; p375: chrome 9/9 hidden, `sheetTop 0 < 812`, `sheetH 340.2`.
+- **P1-2 SELESAI:** `.tray-panel[hidden] { display:none!important }` (`studio.css`). g18 d1440 & p375: `trayPanel: hidden`, cards 5, steps 4, overflow 0. Bukti visual `p375-maison-full.jpg` bersih: hero, "The five calibres" 5 kartu stack, How it is made, Colophon, footer — tanpa panel "Your tray.".
+- **P1-3 SELESAI:** grid Maison 1/2/3/5 kolom (≥1200px = 5) + border per kartu, tanpa background grid. Bukti visual `d1440-maison-full.jpg`: 5 kartu Origin/Depth/Orbit/Split/Veil sejajar satu baris, tanpa sel/slab abu-abu; tipografi & link "SEE IT IN THE LIGHT →" rapi.
+
+**Preview:** lokal `http://127.0.0.1:4173/` 200; publik `https://defensive-closing-cadillac-fundamental.trycloudflare.com/` 200 (`/`, `/maison` 200).
+
+**P2 non-blocking (tidak menahan):** tombol lama `Download spec sheet` (`studio.js:169`) masih ada; 5 shot `d1440-craft-{origin,depth,orbit,split,veil}.jpg` masih 2044×1656; `d1440-dossier-print.jpg` hanya 1 item (cakupan cetak multi-item belum diuji visual, gate fungsional cukup).
+
+**Verdict: §31 Sellable & Launch Pack — LULUS.** §32 Showcase "The Vitrine" siap dieksekusi Hermes. §33–§36 tetap berurutan setelah §32 lulus.
+
+---
+
+## Audit Director — §32 "The Vitrine" (ronde 1) — BELUM LULUS (2 P1: finale CTA mati karena pointer-events; Index tak bisa dibuka di desktop)
+
+**Basis audit (2026-12-29 04:20 UTC):**
+- HEAD `520adb8` (commit §32: `bbf7966` mechanical & lights, `edd6fcb` exploded & index/finale, `3eb523c` meta & ambient, `f5664e2`/`2944da2` fix rotor/coda, `8d2d3ed` gate 20 di shard baru, `520adb8` a11y live region).
+- CI run `52446102359` **FAILED** — 10/13 sukses; `audit-new (d1440)` & `audit-new (p375)` gagal, `merge` gagal. Log job (via API): kedua job crash di `tools/audit/run.mjs:2304` → `locator.click: Timeout 30000ms exceeded` pada `[data-finale-compare]:visible` → `<div class="chapters">…</div> intercepts pointer events`. Artifact parsial: `18113811398` (new-d1440, 14 file), `18113241950` (new-p375, 4 file); **tidak ada `d1440-showcase-index-full.jpg` / `p375-showcase-index-full.jpg`, tidak ada report merge** karena probe berhenti di finale.
+- Build + smoke sandbox HEAD bersih: `vite build` ✓ 1.07 s (`index-C7MJlaeB.js` 465.64 kB / gzip 146.03 kB); `node test/smoke.mjs` ✓ `specs/fit/quality ok`, `mechAt/specs ok`, `horology ok`.
+
+**P1-A — CTA Finale mati untuk pointer/touch (Compare & Make it yours).**
+- Bukti: screenshot `d1440-finale-collection-full.jpg` & `p375-finale-collection-full.jpg` memperlihatkan tombol `COMPARE THE COLLECTION` dan `MAKE IT YOURS`, tetapi `.chapter { pointer-events: none; }` (`src/styles/base.css:502`) diwarisi seluruh isi chapter, termasuk `.finale-cta` (`button[data-finale-compare]`, `a[data-finale-studio]`). Playwright hit-test mendapat `.chapters` (ancestor) → klik tidak pernah sampai; `run.mjs` crash sebelum seluruh assertion g20 (index, tick, compare, studio, meta, reduced) dijalankan. Pengguna juga tidak bisa klik kedua CTA di finale.
+- Fix: aktifkan pointer hanya untuk CTA finale, mis. `.finale-cta { pointer-events: auto; }` (atau `.finale-btn { pointer-events: auto; }`) di `src/styles/showcase.css`; pastikan `.chapter` lain tetap `pointer-events:none` (tidak menghalangi drag/rail/hotspot). Verifikasi: klik `[data-finale-compare]` membuka dialog `#compare` (terlihat, 3 pick) lalu Esc menutup; klik `[data-finale-studio]` menuju `/studio` (atau keyboard Enter saat fokus); target ≥44px, fokus terlihat; tidak ada overflow.
+
+**P1-B — Collection Index tidak bisa dibuka di desktop (`[data-open-index]` tersembunyi).**
+- Bukti: `.index-btn { display: none; }` (`src/styles/base.css:340`) hanya ditampilkan di `@media (max-width: 899px)` (`base.css:658`); header desktop (`d1440-finale-collection-full.jpg`) hanya menampilkan `TRAY (0)` di kanan — tidak ada `INDEX`. Setelah P1-A diperbaiki, g20 akan gagal di `run.mjs:2314` (`[data-open-index]:visible` di d1440) dan pengguna desktop tidak punya jalan membuka Collection Index (spec §32.4).
+- Fix: tampilkan tombol Index di semua lebar (mis. `.index-btn { display: inline-flex; }`, atau entry desktop lain yang tetap memenuhi selector `[data-open-index]`), pastikan header tetap rapi tanpa overflow/overlap di 1024/1280/1440/1920 (Tray + Index ≥44px, tidak menabrak nav). Beri overlay `#index-overlay` layout desktop yang disengaja (mis. max-width ~1200–1360px center atau grid 2 kolom; line length, row rapat, target ≥44px) — jangan sekadar list mobile yang melar penuh; wajib retake `d1440-showcase-index-full.jpg` dan `p375-showcase-index-full.jpg`.
+
+**P2 (non-blocking, catat untuk §31b):**
+- `d1440-origin-3-exploded-full.jpg`: movement exploded masih terasa seperti gear/bridge datar ditempel di atas pelat perlage; §31b akan membangun movement + caseback realistis — pertahankan API/anchor `origin-3` & `mechAt`.
+- `d1440-depth-3-lume-full.jpg`: logo `MERIDIAN` di dial terlihat blur/ghost; rapikan tekstur dial di §31b.
+
+**Yang belum bisa diverifikasi di ronde ini:** seluruh assertion g20 setelah finale (Collection Index items/ticks/active/aria-current/jump/Compare/Open in Studio/Esc, meta `?model=orbit` + `og-orbit.jpg`, reduced-motion) belum berjalan karena probe crash; tidak ada report.json merge. Juga belum ada laporan §32 di `PROGRESS.md` / URL preview baru.
+
+**Verdict: §32 The Vitrine — BELUM LULUS (ronde 1).** Perbaiki P1-A & P1-B, `npm run build && node test/smoke.mjs`, commit + push, tunggu CI `52446102359` pengganti hijau 7 vp `violations []` dengan `d1440-showcase-index-full.jpg` + `p375-showcase-index-full.jpg` ada, lalu lapor run/artifact/URL preview + update `PROGRESS.md`. Setelah §32 LULUS: **§31b Horological Design Pass** (termasuk §7a Optical & Living) → §33 (dengan S5 touch + M5 og per rute) → §34 → §35 → §36 (dengan R1 reduced-data) → §36b The Suit → §37.
+
+---
+
+## Audit Director — §32 "The Vitrine" (ronde 2) — BELUM LULUS (P1-B belum dikerjakan + 2 bug fungsional baru dari g20)
+
+**Basis audit (2026-12-29 04:37 UTC):**
+- HEAD `28d278f` (`§32 vitrine: active chapter copy accepts taps`), diff `520adb8..28d278f` hanya `src/styles/showcase.css` +2 baris (`html.js .story .chapter.is-active .ch-text { pointer-events: auto; }`).
+- CI run `52448624032` **FAILED** — 11/13 sukses; `audit-new (d1440)` gagal + `merge` gagal. Job `audit-new (d1440)` crash di `tools/audit/run.mjs:2314` → timeout 30 s `[data-open-index]:visible` (P1-B belum diperbaiki: `.index-btn { display: none; }` masih di `base.css:340`, hanya tampil di media ≤899px). Artifact: `audit-v4` id `18114942732` (31.1 MB), `audit-part-new-p375` `18114987156`, `audit-part-new-d1440` `18113914061`.
+- Report merge partial (p375): `points 374, overlapMax 0.05, minContrast 5.05, consoleErrors 0, external 0`, **violations**: `p375 g20-vitrine: index Compare picked ['origin']`, `p375 g20-vitrine: reduced depth-3 pose depth-3 0.5`.
+- Build + smoke sandbox HEAD (sebelumnya di `520adb8`): ✓; perubahan `28d278f` hanya CSS.
+
+**P1-A — SELESAI (diverifikasi p375):** `.ch-text` aktif menerima pointer; `p375` audit-new lolos probe sampai akhir (finale Compare click, Esc, index, tick jump, Compare, Studio, meta, reduced). Screenshot `p375-finale-collection-full.jpg` dan `p375-showcase-index-full.jpg` bersih & editorial. Catatan minor: aturan `pointer-events:auto` saat ini diberikan ke seluruh `.ch-text` chapter aktif (bukan hanya `.finale-cta`); tidak memecahkan gate yang ada, tapi lebih aman/terarah bila dibatasi ke `.chapter--finale .finale-cta` (atau pertahankan bila sudah diverifikasi tidak menghalangi drag/canvas di 7 vp).
+
+**P1-B — BELUM DIPERBAIKI (blocker utama desktop).** `.index-btn { display:none }` (`src/styles/base.css:340`) tetap menghilangkan tombol Index di desktop; `audit-new (d1440)` gagal di `run.mjs:2314`. Fix: tampilkan trigger Index di semua lebar + layout overlay desktop editorial (lihat ronde 1). Seluruh g20 d1440 (index items/ticks/jump/Compare/Studio/Esc, meta, reduced) belum terverifikasi karena crash di langkah ini.
+
+**P1-C — Compare dari Collection Index memilih model yang salah (`['origin']` bukan `split`).**
+- Bukti: violation `p375 g20-vitrine: index Compare picked ['origin']`. Saat `[data-index-compare="split"]` diklik setelah Compare sebelumnya pernah dibuka (picks lama `['origin']`), modal terbuka dengan pick lama; `compare.js` `el.__onOpen` hanya mengisi `picks = [getSelected()]` bila `picks.length === 0`; `main.js:49-53 onCompare` memanggil `setSelected(id)` lalu `compare.open(...)` tanpa meneruskan id ke compare.
+- Fix: teruskan model yang diklik ke Compare — mis. `compare.open(trigger, { include: id })` (atau metode `add(id)`), sehingga saat dibuka dari Collection Index model tersebut ada di `picked` (bila picks penuh 3 dan id belum ada, ganti/prioritaskan id tersebut; bila sudah ada, tetap). Jangan merusak alur Compare §31 (finale/tray/studio, max 3, pick ke-4 disabled, Esc). Verifikasi `picked` memuat `split`; `cmpOpen === true`, index tertutup.
+
+**P1-D — Reduced-motion `depth-3` membeku di q=0.5, bukan q=1 (lume 100%).**
+- Bukti: violation `reduced depth-3 pose depth-3 0.5`; `src/gl/worlds/showcase.js:309`: `const mq = reduced ? (id === 'depth' && c === 3 ? 1 : 0.5) : k[c];` — `c` adalah indeks bab 0-based (depth-3 → `c === 2`), jadi kondisi tidak pernah true dan `mechAt(id, c+1, 0.5)` dipanggil untuk depth-3. Gate mensyaratkan reduced depth-3 pose `q === 1` (lume 100%, representatif), sedangkan depth-2 tetap `q=0.5` (bezel 30 klik) dan bab lain 0.5.
+- Fix: pakai nomor bab 1-based (`c + 1 === 3` / `c === 2`) untuk depth-3 → `mq = 1`; pastikan `mech.q` yang dilaporkan = 1, lume 100%, dan reduced depth-2 bezel tetap 30.
+
+**P2 (carry, non-blocking):** movement exploded `origin-3` masih datar & logo dial Depth blur → §31b; belum ada laporan §32 di `PROGRESS.md` / URL preview baru.
+
+**Verdict: §32 The Vitrine — BELUM LULUS (ronde 2).** Perbaiki P1-B, P1-C, P1-D (plus rapikan pointer-events bila perlu), build + smoke, commit, push, CI hijau 7 vp `violations []` dengan `d1440-showcase-index-full.jpg` & `p375-showcase-index-full.jpg`, lalu lapor run/artifact/URL preview + update `PROGRESS.md`. Setelah LULUS baru **§31b** (termasuk §7a) → §33 (S5/M5) → §34 → §35 → §36 (R1) → §36b → §37.
+
+---
+
+## Audit Director — §32 "The Vitrine" (ronde 3) — LULUS
+
+**Basis audit (2026-12-29 06:00 UTC):**
+- HEAD `0458ee5` (`2d43216` reduced depth-3 + index Compare pre-pick, `8f41362` desktop Index + finale CTA pointer, `6db9f50`/`79be6d2`/`0458ee5` probe settle & callout silhouette). Diff `28d278f..0458ee5`: `showcase.js`, `main.js`, `base.css`, `showcase.css`, `callouts.js`, `compare.js`, `tools/audit/run.mjs` — **`analyze.py` tidak diubah**; perubahan run.mjs hanya wait/poll + `go()` lebih ketat (`active[0]===expect && |q-qExp|<0.06`), tidak ada assertion yang dilonggarkan.
+- CI run `52455803924` **SUCCESS 13/13 job** (12 shard + merge), durasi 05:21:43Z→05:35:02Z (13m19s). Artifact: `audit-v4` `18118023158`, `audit-part-new-d1440` `18117616504`, `audit-part-new-p375` `18116794736`.
+- Report merge: `points 375, overlapMax 0.05, minContrast 5.06, consoleErrors 0, external 0, violations []`.
+- Build + smoke sebelumnya di sandbox: ✓ (`mechAt/specs ok`, `horology ok`). Preview Hermes `https://defensive-closing-cadillac-fundamental.trycloudflare.com` HTTP 200.
+
+**P1 ronde 2 — semua beres:**
+- **P1-B (Index desktop):** `.index-btn { display:inline-flex }` + layout desktop `@media (min-width:900px)` (overlay max-width 1180, pages row, model list 2 kolom). Data d1440: `index.open true, items 5, ticks 20, perItem [4,4,4,4,4], sw/cw 1440`. Screenshot `d1440-showcase-index-full.jpg` bersih & editorial (Showcase/Studio/Atelier row, grid 2 kolom Origin…Veil, tick 01–04, OPEN IN STUDIO/COMPARE, TRAY (0) bar). p375 index tetap mobile bersih.
+- **P1-C (Compare dari Index):** `compare.open(t, pick)` pre-pick model; `index.compare = { cmpOpen true, indexHidden true, picked ["split"] }` di d1440 & p375. Esc menutup (`afterEsc.hidden true`), tick jump `split-3`/`CH 03 / 04`, Open in Studio `route studio, tab orbit, indexHidden true`.
+- **P1-D (reduced depth-3):** `c === 2` → reduced depth-3 `q 1`, lume 1.6, dark 1; depth-2 tetap `q 0.5`, bezelClicks 30 di kedua sampel; origin-3 reduced `explode 0`, callout `op 1`, ambient false.
+- **Finale CTA:** pointer-events dipersempit ke `.chapter--finale .finale-cta` (chapter lain tetap none); `Compare the collection` buka `#compare` (`hidden false`), Esc menutup (`true`), `Make it yours` → `/studio`; target 44px, inVp.
+- **Gate 20 d1440 & p375 lengkap:** mechAt (depth2 bezel 12→50 klik/readout, depth3 lume/dark, orbit cam/moon, split chrono/pushers, veil skeleton), exploded `origin-3` `q 0.45 explode 0.61` callout `op 1 inVp` dan `q 0.98 explode 0`, meta `?model=orbit` (`Orbit — MERIDIAN`, desc model, `og-orbit.jpg` 1200×630, tw sama) & default `og.jpg`, semua screenshot §32.7 ada.
+
+**P2 (non-blocking — wajib dirapikan saat §31b):**
+1. **`d1440-finale-collection-full.jpg` tertangkap mid-crossfade:** dua heading (`One house. Five ways to keep time.` dan `Open the back and the argument ends.`) tampak tumpang-tindih ~50% opacity. Ini artefak timing probe: `evaluate` membaca `active: ["finale"]` sudah benar tetapi screenshot diambil <300ms kemudian saat chapter outgoing masih transisi fade-out (CSS 300ms) setelah Lenis settle. Data DOM & screenshot p375 bersih; bukan bug situs. Fix probe: sebelum screenshot finale, tunggu chapter non-aktif `opacity 0` (atau `waitForTimeout(400)` setelah `evaluate`) lalu retake `d1440-finale-collection-full.jpg` di run CI §31b.
+2. Carry ke §31b: movement exploded `origin-3` masih datar; logo `MERIDIAN` dial Depth blur/ghost; `compareOpen.cards` 0 (analyze hanya butuh `hidden false`, opsional perbaiki selector hitung kartu).
+
+**Verdict: §32 The Vitrine — LULUS (ronde 3).** Antrean berikutnya: **§31b Horological Design Pass — The Five Calibres** (termasuk **§7a Optical & Living Detail** dan **§8b Exploded Signature per Model**) → §33 (S5 touch + M5 og per rute) → §34 → §35 → §36 (R1 reduced-data) → §36b The Suit → §37 Final Launch QA.
+
+---
+
+## Audit Director — §31b Horological Design Pass: The Five Calibres (termasuk §7a, §8b, §7b) — LULUS
+
+**Basis audit (2026-12-30):**
+- HEAD `a2dc630` (14 commit §31b sejak `0458ee5`: caseback tertutup & calibre nyata, 5 signature exploded, §7a optical/living detail, §7b smudge + wear + grounding, penyempurnaan probe).
+- CI run `52578480896` **SUCCESS 13/13 job** (prepare + 12 shard termasuk `audit-b` d1440/p375 + merge).
+- Artifact `audit-v4` `18171496565`: **points 373, overlapMax 0.05, minContrast 5.2, consoleErrors 0, external 0, violations []**. Artifact `audit-part-new-d1440` (`18170178296`), `audit-part-new-p375` (`18168379894`), `audit-part-b-d1440`, `b-p375` diunduh & dicek langsung.
+- `analyze.py` hanya **penambahan** (+120 baris, 0 baris dihapus); `run.mjs` 2 baris dihapus adalah pengetatan selector `.view--showcase .story .chapter.is-active` (sebelumnya bisa cocok dengan chapter Atelier). `test/smoke.mjs` +98 baris.
+
+**§7a / §8b / §7b — terbukti di artifact:**
+- **5 calibre berbeda** (d1440 & p375): `origin` solid back hand-wound (`hand-wound-gilt`, rotor false), `depth` solid back automatic (`auto-rotor-300m`, rotor berputar dengan scroll), `orbit` exhibition `moonphase` (explode `explode-moonphase`), `split` exhibition `column-wheel` (`explode-columnwheel`, `explode-pushers`), `veil` exhibition `openworked` (`explode-skeleton`, `explode-balance`, `explode-escapement`). `signature` & silhouette unik 5/5; `balanceAmp` naik mengikuti reserve (veil > origin + 0.15); semua caseback tertutup saat diam, terbuka hanya saat exploded untuk solid back.
+- **Exploded 3D**: semua model `explode(0.10)=false`, `explode(0.45)=true` dengan offset nyata dan `explode(0.98)=false` + mech 0; screenshot `d1440-{depth,orbit,split,veil}-3-exploded-full.jpg` & `p375-orbit-3-exploded-full.jpg` diperiksa visual — stack caseback mengangkat dengan kedalaman, pushers/column wheel Split, moonphase Orbit, skeleton Veil terbaca.
+- **§7b finish**: `watch.finish` `{smudge, edgeWear, scratches, grounding}` true semua model; tekstur = base+1 (16/19/19/18/17); crystal haze mean diff d1440 1.23–2.65/255 (batas 0.3–4) dengan texture tetap 1 map; caseback macro `grain.std` 6–90; contact shadow `op 0.218–0.28`, `ground.mean` 91–148 di d1440, finale `mean 29.3 op 0.218`; screenshot `d1440-grounding-origin.jpg`, `d1440-grounding-finale.jpg`, `d1440-smudge-on/off.png` ada dan diperiksa.
+- **Smoke**: `finish §7b ok` (smudgeAlpha deterministik & ≤0.35, coverage 2–15%, scratchCount 1–40, groundShadowOpacity monoton ≤0.28 turun ≤0.05 saat explode >0.15, 20 material key, `setSmudge` toggle) + test calibre 5 signature.
+
+**P2 (non-blocking, carry):**
+1. Assertion haze hanya ditegakkan di d1440 (p375 noise hand-motion ~4.5/255); data p375 tetap terekam. Saat §35 §2f `?time=HH:MM:SS` tersedia, tambah assert p375 haze dengan waktu dibekukan.
+2. Grounding per-model ditegakkan di d1440 + finale; p375 hanya sample `origin` (`mean 3.23`). Boleh ditambah sample p375 model lain saat §35.
+
+**Verdict: §31b Horological Design Pass — LULUS (ronde 1).** Lanjut ke **§33 Studio, Atelier & Maison — Craft, Ownership & Living Colophon** (spesifikasi sudah ada di `HERMES_TASK.md` §33). Jangan regresi g20b/§7a/§8b/§7b; Studio caseback §33 memakai caseback tertutup §31b. Setelah §33: §34 → §35 (2a–2g + §39.12 guardrails) → §36 → §36b → §37 → §38 → §38b → §39.

@@ -1664,7 +1664,7 @@ for (const [w, h, vp] of VPS) {
       const orbitAccent = '#' + THEMES.orbit.accent.map((v) => v.toString(16).padStart(2, '0')).join('');
       const state = () => d.p.evaluate(() => ({
         tab: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null,
-        pressed: [...document.querySelectorAll('.studio-opt[aria-pressed="true"]')].map((b) => `${b.dataset.group}=${b.dataset.opt}`).sort(),
+        pressed: [...document.querySelectorAll('.studio-opt[data-group][aria-pressed="true"]')].map((b) => `${b.dataset.group}=${b.dataset.opt}`).sort(),
         price: (document.querySelector('[data-studio-price]')?.textContent || '').trim(),
         accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase(),
         search: location.search,
