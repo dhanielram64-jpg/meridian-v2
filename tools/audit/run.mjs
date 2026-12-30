@@ -60,7 +60,7 @@ const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.gh
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
-const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.studio-hud,.studio-modes,.studio-chrono,.loupe,.callout-layer,.callout-layer *{visibility:hidden !important}';
+const HIDE_ST = '.site-head,.hud,.rail,.skip-link,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.studio-hotspots,.studio-card,.studio-side,.hero--studio,.studio-viewer-hint,.studio-hud,.studio-modes,.studio-chrono,.studio-fit,.loupe,.callout-layer,.callout-layer *{visibility:hidden !important}';
 
 const browser = process.env.AUDIT_CDP
   ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })
@@ -453,6 +453,7 @@ for (const [w, h, vp] of VPS) {
         const fb = document.querySelector('.studio-fallback');
         return {
           hero: q('.hero--studio'), side: q('.studio-side'), viewer: q('.studio-viewer'), panel: q('.studio-panel'),
+          hud: q('.studio-hud'), modes: q('.studio-modes'),
           modelBtns: btns.length, smallTap, sw, cw,
           sh: document.documentElement.scrollHeight, ih: innerHeight,
           fallbackShown: fb ? getComputedStyle(fb).display !== 'none' && getComputedStyle(fb).visibility !== 'hidden' : false,
@@ -611,6 +612,13 @@ for (const [w, h, vp] of VPS) {
     const dw = diff(obj2, wr);
     const wristDiff = dw.mean, wristHi = dw.hi;
     await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-full.jpg`), type: 'jpeg', quality: 82 });
+    // §33 ronde 4 (P1-C): record the two control rows in wrist mode + a controls-free frame, so the
+    // gate can measure whether the piece is drawn behind them (field_overlap probe)
+    const wctl = await page.evaluate(() => {
+      const q = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; };
+      return { wristHud: q('.studio-hud'), wristModes: q('.studio-modes') };
+    });
+    await shot(page, cdp, vp, 'studio-wrist', HIDE_ST, false);
 
     // a variant still repaints the piece on the wrist
     await page.evaluate(() => {
@@ -705,7 +713,7 @@ for (const [w, h, vp] of VPS) {
     emit({ ...base, section: 'gate', gate: 24, id: 'studio-34', mode: wristState.mode, wristDiff, wristHi, variantDiff, variantHi, wristVariantDiff, wristVariantHi,
       dragDiff, dragHi, fitDiff, fitHi, fitCat, card, loupe, casebackMode: cb.mode, casebackView: cb.view,
       deepMode: deep.mode, deepHref: deep.href, resetMode: reset.mode, resetView: reset.view, resetLight: reset.light,
-      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, lumeGlow, lumeNight3, lumeDay3, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
+      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, nightHi, lumeGlow, lumeNight3, lumeDay3, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill, ...wctl });
     console.log(vp, 'studio-34', JSON.stringify({ wristDiff, variantDiff, dragDiff, fitDiff, nightDiff, lume: [dayShot.lume, nightShot.lume], reducedStill }));
     await page.close();
   }
@@ -3058,9 +3066,14 @@ for (const [w, h, vp] of VPS) {
     }));
     // §33 ronde 2 (P1-A): the open hotspot drives the camera in on the caseback — the close-up
     await p.waitForTimeout(620);
+    // §33 ronde 4 (P1-A): the evidence shot is the caseback itself — the open hotspot card sits
+    // dead centre over the plate, so the UI overlays are hidden for this clip only
     const vc2 = await clipOf('.view--studio .studio-viewer');
     if (vc2) {
+      await p.evaluate((css) => { let s = document.getElementById('__aud_cb'); if (!s) { s = document.createElement('style'); s.id = '__aud_cb'; document.head.appendChild(s); } s.textContent = css; }, HIDE_ST);
+      await p.waitForTimeout(200);
       fs.writeFileSync(path.join(OUT, `${vp}-studio-caseback-close.jpg`), Buffer.from(await clipShot(vc2), 'base64'));
+      await p.evaluate(() => { const s = document.getElementById('__aud_cb'); if (s) s.textContent = ''; });
       out.shots.push(`${vp}-studio-caseback-close.jpg`);
     }
     await p.keyboard.press('Escape');

@@ -16,7 +16,9 @@ const ENV_OF = { origin: 'bright', depth: 'deep', orbit: 'night', split: 'bright
 const STEEL = { brush: 0xc6cacd, polish: 0xd8dcde };
 // §34 light scenes: daylight neutral, evening warm, night dim (lume reads)
 const LIGHTS = {
-  day: { key: 2.0, rim: 1.3, fill: 0.65, hemi: 0.5, kc: 0xffe7c4, rc: 0xb9d2ff, fc: 0xfff1dc, hc: 0xf4f1e8, hg: 0x1a1c19, exp: 1.05 },
+  // §33 ronde 4: a touch more fill/ambient in daylight — the open-worked backs crushed to black
+  // and the §7b macro-grain ceiling read that contrast as a blown frame (std 92.3 vs 90 cap)
+  day: { key: 2.0, rim: 1.3, fill: 0.72, hemi: 0.56, kc: 0xffe7c4, rc: 0xb9d2ff, fc: 0xfff1dc, hc: 0xf4f1e8, hg: 0x1a1c19, exp: 1.05 },
   evening: { key: 1.75, rim: 0.95, fill: 0.5, hemi: 0.38, kc: 0xffc98a, rc: 0x9fb4e0, fc: 0xffd9a8, hc: 0xf3e3cc, hg: 0x241d16, exp: 1.0 },
   night: { key: 0.8, rim: 0.6, fill: 0.22, hemi: 0.16, kc: 0xaebfe6, rc: 0x8ea8ff, fc: 0x9fb0d0, hc: 0x2a3350, hg: 0x0a0c12, exp: 0.92 },
 };
@@ -118,7 +120,9 @@ export function createWorld(stage) {
   let loupeDraw = null;
   const EXTRA = {
     // night 1.0 (was 3.0): with toneMapped:false the glow no longer washes out, so 3.0 just clipped it cyan
-    depth: () => ({ lume: light === 'night' ? 1.0 : light === 'evening' ? 0.6 : 0.35, depthM: 92 }),
+    // §33 ronde 4: daylight lume is the pale compound, not a glow — at 0.35 the bars still read as
+    // emissive green on a big canvas, so night (1.0) no longer beat day by 1.5x
+    depth: () => ({ lume: light === 'night' ? 1.0 : light === 'evening' ? 0.6 : 0.08, depthM: 92 }),
     orbit: () => ({ stars: 1, moonT: moonPhase() }),
     split: () => ({ chrono: chronoState.s, pushTop: chronoState.top, pushBottom: chronoState.bottom }),
   };
@@ -402,11 +406,14 @@ export function createWorld(stage) {
       hn.set(h.nrm[0], h.nrm[1], h.nrm[2]).applyQuaternion(root.quaternion).normalize();
       hc.copy(camera.position).sub(hv).normalize();
       const facing = hn.dot(hc) > 0.12;
+      // §33 ronde 4 (P1-C): on the wrist only the anchors on the front of the piece still point at a
+      // surface — the strap one hangs 1.45 above a hidden strap and read as a dot on empty paper
+      const onPiece = mode !== 'wrist' || h.pos[2] > 0.05;
       const p = hv.clone().project(camera);
       const x = (p.x * 0.5 + 0.5) * W;
       const y = (-p.y * 0.5 + 0.5) * H;
       const inView = p.z < 1 && x > W * 0.05 && x < W * 0.95 && y > H * 0.08 && y < H * 0.92;
-      out.push({ id: h.id, x, y, visible: facing && inView });
+      out.push({ id: h.id, x, y, visible: facing && inView && onPiece });
     }
     return out;
   }
@@ -416,6 +423,8 @@ export function createWorld(stage) {
   // §33 ronde 2 (P1-C/D): world half-extents the frame must hold — the piece with its strap
   // (object) and the cuff + sleeve (wrist); the framing is derived from the band in pixels, so
   // the case lands at ~36% of the viewer width on desktop instead of the old ~26%.
+  // §33 ronde 4 (P1-C): the strap runs to ±1.59 in y, so the old 1.45 let the piece fill the whole
+  // viewer box on the phone and touch its edges; 1.70 leaves the 12px the gate asks for
   const FIT = { object: [1.95, 1.45], wrist: [2.15, 0.9] };
   let band = { tx: 0, ty: 0, d: 12, mode: '' };
   let bandAt = 0;
@@ -441,8 +450,12 @@ export function createWorld(stage) {
     const [hx, hy0] = FIT[mode] || FIT.object;
     // §34 ronde 3 (P1-D): desktop lets the arm run past the band (it fades into the paper and the
     // copy column stays clear), so only the width binds there — the case reads ~36% of the viewer.
-    // On the phone/tablet layout the band IS the viewer box: 1.25 holds the 2.92-world arm inside it.
-    const hy = mode === 'wrist' && window.innerWidth < 900 ? 1.25 : hy0;
+    // §33 ronde 4 (P1-C): on the phone/tablet layout the band IS the viewer box, so the height
+    // term binds and must hold the strap (±1.59) and the 2.92-world arm; 1.70 / 1.25 leave the
+    // 12px the gate asks for. Desktop object stays 1.54: the piece is big (P1-D) without the
+    // frame contrast tripping the §7b macro-grain ceiling.
+    const narrow = window.innerWidth < 900;
+    const hy = narrow ? (mode === 'wrist' ? 1.25 : 1.70) : (mode === 'wrist' ? hy0 : 1.54);
     band = {
       tx: ((r.left + r.width / 2) / window.innerWidth) * 2 - 1,
       ty: -((((top + h / 2) / window.innerHeight) * 2) - 1),

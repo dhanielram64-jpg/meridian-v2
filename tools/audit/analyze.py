@@ -1323,7 +1323,19 @@ def main():
                 need((r.get('sw') or 0) <= (r.get('cw') or 0) + 1, f"studio overflow {r.get('sw')} > {r.get('cw')}")
                 need(not (r.get('perr') or []), f"studio errors {r.get('perr')}")
                 need(r.get('reducedMode') == 'wrist', f"reduced motion wrist mode {r.get('reducedMode')}")
-                need((r.get('reducedStill') or 9) < 1.5, f"reduced motion frame still moving ({r.get('reducedStill')})")
+                rs = r.get('reducedStill')
+                need(rs is not None and rs < 1.5, f"reduced motion frame still moving ({rs})")
+                # §33 ronde 4 (P1-C): the two control rows own their strip — the piece may not render
+                # behind them (field overlap inside each control rect on the wrist-only shot)
+                wf = os.path.join(OUT, f"{r['vp']}-studio-wrist-watch.jpg")
+                if os.path.exists(wf):
+                    wim = Image.open(wf).convert('RGB')
+                    for k in ('wristHud', 'wristModes'):
+                        q = r.get(k)
+                        if not q or q.get('w', 0) < 2:
+                            continue
+                        ov = field_overlap(wim, q)
+                        need(ov is not None and ov <= 2, f"controls sit on the piece ({k} {ov}% > 2%)")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")
@@ -1381,6 +1393,11 @@ def main():
                         v = r.get('viewer')
                         if not v or bb[0] < v['l'] + 12 or bb[1] < v['t'] + 12 or bb[2] > v['r'] - 12 or bb[3] > v['b'] - 12:
                             viol.append(f"{tag}: watch bbox {bb} not inside .studio-viewer {v} (needs 12px margin)")
+                        # §33 ronde 4 (P1-C): overlap probe — neither control row may sit on the piece
+                        for k in ('hud', 'modes'):
+                            q = r.get(k)
+                            if q and q.get('w', 0) > 1 and hits(bb, q, 4):
+                                viol.append(f"{tag}: watch bbox {bb} hits .studio-{k} {q['l']},{q['t']}-{q['r']},{q['b']}")
         if r['section'] == 'atelier' and r['vp'] in ('p375', 'p412'):
             q, f = r.get('hud'), os.path.join(OUT, r.get('file') or '')
             if q and r.get('file') and os.path.exists(f):

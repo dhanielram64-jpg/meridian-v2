@@ -192,12 +192,13 @@ html.has-modal { overflow: hidden; }
 .studio-fit[data-fit-category="petite"] .fit-bar-fill { opacity: .5; }
 .fit-note { font-size: 11px; opacity: .7; margin: 8px 0 0; }
 @media (prefers-reduced-motion: reduce) { .fit-bar-fill { transition: none; } }
-/* ponytail: phone layout has no free band for the fit guide, so it floats just above the
-   fixed studio panel; if the panel grows taller than 42svh, revisit this anchor. */
+/* §33 ronde 4 (P1-C): on the phone the fit guide used to float over the canvas just above the
+   sheet (its "Fit guide" label sat on the piece). It is now the sheet's own footer bar — same
+   paper, its own hairline — and .studio-panel carries 74px of bottom padding for it. */
 @media (max-width: 899px) {
-  .studio-fit { position: fixed; right: var(--pad-x); bottom: calc(42svh + env(safe-area-inset-bottom) + 10px); margin: 0; padding: 0; border: 0; z-index: 15; max-width: 62vw; }
-  .studio-fit .fit-toggle { justify-content: flex-end; }
-  .studio-fit .fit-body { background: var(--field); border: 1px solid var(--line); padding: 10px 12px; }
+  .studio-fit { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 8px var(--pad-x) calc(8px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); background: var(--field); z-index: 15; max-width: none; }
+  .studio-fit .fit-toggle { justify-content: space-between; width: 100%; }
+  .studio-fit .fit-body { background: var(--field); padding: 10px 0 4px; }
 }
 
 /* Print: only the dossier sheet (or Maison page) goes on paper */

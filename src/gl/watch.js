@@ -33,7 +33,7 @@ function engraveCanvas(cal, ring) {
     circ(`MERIDIAN · CAL. ${cal.label} · ${cal.name} · `, 226, 18);
     return c;
   }
-  circ(`MERIDIAN · CAL. ${cal.label} · ${cal.name} · WATER RESISTANT ${cal.water} · `, 232, 20);
+  circ(`MERIDIAN · CAL. ${cal.label} · ${cal.name} · WATER RESISTANT ${cal.water} · `, 228, 18);
   g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 210, 0, TAU); g.stroke();
   g.font = '600 44px Georgia, serif'; g.fillText('MERIDIAN', cx, cy - 118);
   g.font = '600 26px Georgia, serif'; g.fillText(`CAL. ${cal.label}`, cx, cy - 68);
@@ -245,7 +245,7 @@ export function createWatch(mats, opts = {}) {
   const cbScrews = new THREE.Group();
   cbScrews.name = 'caseback-screws';
   casebackG.add(cbScrews);
-  const cbScrewR = solid ? 0.72 : 0.755;
+  const cbScrewR = solid ? 0.67 : 0.755; // §33 ronde 4: clear of the engraved rim legend
   const cbScrewRad = solid ? 0.052 : 0.034;
   const slotAng = [0.35, 0.357, 0.344, 0.352, 0.348, 0.355];
   for (let i = 0; i < 6; i++) {
@@ -687,6 +687,14 @@ export function createWatch(mats, opts = {}) {
     rotorVel = reduced ? 0 : rotorVel * 0.88 + (cal.rotor ? (state.rotorVel || 0) : 0);
     rotorAngle = reduced || !cal.rotor ? 0 : rotorAngle + rotorVel; // hand-wound has no rotor
     rotorG.visible = cal.rotor && !state.skipExplode; // coda (§28b) drops the rotor; Origin has none
+    // §33 ronde 4 (P1-A): the calibre stack rests behind the caseback plane (bridges -0.33, rotor
+    // -0.42), so on a closed solid back it drew gear wheels and jewel bridges over the engraving.
+    // A screw-down back hides the movement: only the lifted cover (explode) shows it.
+    if (solid) {
+      const cbOpen = explode > 0.05;
+      moveG.visible = cbOpen;
+      if (cal.rotor) rotorG.visible = cbOpen && !state.skipExplode;
+    }
     rotorG.rotation.z = (state.rotor || 0) + rotorAngle;
     lastRotorAngle = rotorG.rotation.z;
     // §7a: amplitude tracks the mainspring — 0.55 at empty to 1.0 at full 42 h reserve.

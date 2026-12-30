@@ -182,7 +182,10 @@ export function createWrist(mats, { reduced = false } = {}) {
   cuffInner.name = 'cuff-inner';
   cloth.add(cuffInner);
   // §34: placket overlap (a raised cotton strip on the front), its stitch rows, button + buttonhole
-  const plqGeo = new THREE.CylinderGeometry(1.012, 1.012, 0.64, 12, 1, true, -0.34, 0.68);
+  // §34 ronde 4 (P1-D): the placket (and the button that sits on it) moves to the upper cuff —
+  // at theta 0 the fluted crown sat in front of the button and hid it completely.
+  const CB_TH = -0.85;
+  const plqGeo = new THREE.CylinderGeometry(1.012, 1.012, 0.64, 12, 1, true, CB_TH - 0.34, 0.68);
   plqGeo.rotateZ(-Math.PI / 2);
   plqGeo.scale(1, 1.46, 0.76);
   plqGeo.translate(1.20, 0, ZC);
@@ -196,27 +199,36 @@ export function createWrist(mats, { reduced = false } = {}) {
   const buttonMat = new THREE.MeshStandardMaterial({ color: 0xd3c2a2, roughness: 0.55, metalness: 0.05 });
   const btnGeo = new THREE.CylinderGeometry(0.078, 0.078, 0.024, 24);
   btnGeo.rotateX(Math.PI / 2);
+  const btnRimGeo = new THREE.CylinderGeometry(0.104, 0.104, 0.012, 24);
+  btnRimGeo.rotateX(Math.PI / 2);
+  const btnRim = new THREE.Mesh(btnRimGeo, new THREE.MeshStandardMaterial({ color: 0x8d8069, roughness: 0.9 }));
+  btnRim.name = 'cuff-button-rim';
+  btnRim.position.copy(cuffAt(1.18, CB_TH, 1.022));
+  btnRim.rotation.x = CB_TH;
+  cloth.add(btnRim);
   const button = new THREE.Mesh(btnGeo, buttonMat);
   button.name = 'cuff-button';
-  button.position.copy(cuffAt(1.06, 0.06, 1.036));
-  button.rotation.x = 0.06;
+  button.position.copy(cuffAt(1.18, CB_TH, 1.038));
+  button.rotation.x = CB_TH;
   cloth.add(button);
-  const holeMat = new THREE.MeshStandardMaterial({ color: 0x6f6250, roughness: 0.95 });
-  const hole = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.03, 0.014), holeMat);
+  const holeMat = new THREE.MeshStandardMaterial({ color: 0x5c5142, roughness: 0.95 });
+  const hole = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.032, 0.014), holeMat);
   hole.name = 'cuff-buttonhole';
-  hole.position.copy(cuffAt(1.40, 0.06, 1.023));
-  hole.rotation.set(0.06, 0, 0);
+  hole.position.copy(cuffAt(1.34, CB_TH, 1.026));
+  hole.rotation.set(CB_TH, 0, 0);
   cloth.add(hole);
 
   /* ---- tailored wool sleeve: charcoal, extends right and fades into the field ---- */
-  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.0, 64, 28, true);
+  // §34 ronde 4 (P1-D): the sleeve runs past the frame edge instead of dissolving into a
+  // 200px wash across the paper (the old fade started at x 2.62, well inside the shot)
+  const sleeveGeo = new THREE.CylinderGeometry(1, 1.04, 2.6, 64, 34, true);
   sleeveGeo.rotateZ(-Math.PI / 2);
   sleeveGeo.scale(1, 1.56, 0.80);
-  sleeveGeo.translate(2.42, 0, ZC);
+  sleeveGeo.translate(2.72, 0, ZC);
   const sp = sleeveGeo.attributes.position;
   for (let i = 0; i < sp.count; i++) {
     const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i) - ZC;
-    const t = Math.min(1, Math.max(0, (x - 1.42) / 2.0));
+    const t = Math.min(1, Math.max(0, (x - 1.42) / 2.6));
     const env = Math.sin(t * Math.PI);
     const ang = Math.atan2(y / 1.56, z / 0.80);
     // §34: 3 soft breaks across the arm (gaussian folds on the visible side); outward only —
@@ -243,7 +255,7 @@ export function createWrist(mats, { reduced = false } = {}) {
     sh.vertexShader = 'varying float vAxial;\n' + sh.vertexShader
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAxial = position.x;');
     sh.fragmentShader = 'uniform vec3 uField;\nvarying float vAxial;\n' + sh.fragmentShader
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(2.62, 3.36, vAxial);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  float fade = smoothstep(3.80, 3.99, vAxial);')
       .replace('#include <colorspace_fragment>', '#include <colorspace_fragment>\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, uField, fade);');
   };
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
