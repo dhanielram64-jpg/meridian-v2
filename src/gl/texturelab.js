@@ -183,6 +183,54 @@ export function makeWeave({ size = 512, seed = 3, kind = 'twill' } = {}) {
   });
 }
 
+// §34 skin: soft mottling + pores + a few fine crease lines, as a height canvas.
+export function makeSkin({ size = 256, seed = 29 } = {}) {
+  return cached(`skin:${size}:${seed}`, () => {
+    const R = rng(seed);
+    const h = canvas(size);
+    const hg = h.getContext('2d');
+    if (!hg) return { height: h };
+    const img = hg.createImageData(size, size);
+    if (!img || !img.data) return { height: h };
+    const d = img.data;
+    const G = 6, grid = [];
+    for (let i = 0; i < G * G; i++) grid.push(R());
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const gx = (x / size) * G, gy = (y / size) * G;
+        const x0 = Math.floor(gx) % G, y0 = Math.floor(gy) % G, x1 = (x0 + 1) % G, y1 = (y0 + 1) % G;
+        const fx = gx - Math.floor(gx), fy = gy - Math.floor(gy);
+        const a = grid[y0 * G + x0] + (grid[y0 * G + x1] - grid[y0 * G + x0]) * fx;
+        const b = grid[y1 * G + x0] + (grid[y1 * G + x1] - grid[y1 * G + x0]) * fx;
+        const v = 128 + ((a + (b - a) * fy) - 0.5) * 26;
+        const i = (y * size + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, v));
+        d[i + 3] = 255;
+      }
+    }
+    hg.putImageData(img, 0, 0);
+    // pores
+    for (let i = 0; i < 2200; i++) {
+      const r = 0.5 + R() * 1.1;
+      hg.fillStyle = `rgba(70,70,70,${0.25 + R() * 0.35})`;
+      hg.beginPath();
+      hg.arc(R() * size, R() * size, r, 0, Math.PI * 2);
+      hg.fill();
+    }
+    // fine crease lines
+    for (let i = 0; i < 26; i++) {
+      hg.strokeStyle = `rgba(86,86,86,${0.3 + R() * 0.3})`;
+      hg.lineWidth = 0.7 + R() * 0.6;
+      const y = R() * size;
+      hg.beginPath();
+      hg.moveTo(0, y);
+      hg.bezierCurveTo(size * 0.33, y + (R() - 0.5) * 18, size * 0.66, y + (R() - 0.5) * 18, size, y + (R() - 0.5) * 10);
+      hg.stroke();
+    }
+    return { height: h };
+  });
+}
+
 // Guilloché on the dial: overlapping radial waves (barley) or sunburst lines.
 export function makeGuilloche({ size = 1024, seed = 5, pattern = 'barley' } = {}) {
   return cached(`guilloche:${size}:${seed}:${pattern}`, () => {

@@ -137,6 +137,14 @@ for (const n of ['keeper-0', 'keeper-1', 'buckle']) {
   assert.ok(b.min.x >= env.min.x && b.max.x <= env.max.x && b.min.y >= env.min.y && b.max.y <= env.max.y && b.min.z >= env.min.z && b.max.z <= env.max.z, `${n} floats outside wrist envelope`);
   for (const v of [b.min, b.max]) assert.ok(Number.isFinite(v.x + v.y + v.z), `${n} NaN bounds`);
 }
+// §34 Studio try-on: the wrist borrows the piece's strap choice
+assert.equal(typeof wrist.setStrap, 'function', 'wrist has no setStrap');
+wrist.setStrap('#6b3f22', false);
+wrist.setStrap(null, true);
+wrist.setStrap('#6b3f22', false);
+const strapMats = new Set();
+wrist.root.traverse((o) => { if (o.name === 'strap-half') strapMats.add(o.material.uuid); });
+assert.equal(strapMats.size, 1, `wrist straps on ${strapMats.size} materials`);
 let wm = 0;
 wrist.root.traverse((o) => { if (o.isMesh) wm++; });
 assert.ok(wm < 40, `wrist too heavy: ${wm} meshes`);
