@@ -18,7 +18,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   const dragEl = view.querySelector('[data-studio-drag]');
   const cardEl = view.querySelector('[data-studio-card]');
   let current = getSelected();
-  const fit = initFit(view.querySelector('[data-studio-fit]'), () => current);
+  const fit = initFit(view.querySelector('[data-studio-fit]'), () => current, (cm) => getWorld()?.setFit?.(cm));
   const timeEl = view.querySelector('[data-live-time]');
   const chronoEl = view.querySelector('[data-chrono-controls]');
   const readoutEl = view.querySelector('[data-chrono-readout]');
@@ -28,6 +28,9 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   // §33 S1/S3: view + strap length live in the module and in the share query
   let uiView = 'front';
   let uiSize = 'm';
+  // §34 wear mode + light scene
+  let uiMode = 'object';
+  let uiLight = 'day';
 
   /* ---------- §29 live time + Studio chronograph (Split only) ---------- */
   const hms = (sec) => [Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, Math.floor(sec % 60)].map((n) => String(n).padStart(2, '0')).join(':');
@@ -106,7 +109,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   const closeLoupe = () => loupe.close();
 
   /* ---------- §29 deep-linkable Studio state ---------- */
-  const query = () => buildStudioQuery(current, variantOf(current), { view: uiView, size: uiSize });
+  const query = () => buildStudioQuery(current, variantOf(current), { view: uiMode === 'wrist' ? 'wrist' : uiView, size: uiSize });
   function syncUrl() {
     if (!active) return;
     history.replaceState({ key: 'studio' }, '', '/studio?' + query());
@@ -117,6 +120,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     current = q.model;
     setSelected(q.model);
     for (const g in q.variant) setVariantOption(q.model, g, q.variant[g]);
+    uiMode = q.view === 'wrist' ? 'wrist' : 'object';
     uiView = q.view === 'back' ? 'back' : 'front';
     uiSize = q.size || 'm';
     applyStudioAccent(q.model);
@@ -124,6 +128,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       renderPanel();
       syncWorld(false);
       setViewButtons();
+      getWorld()?.setMode?.(uiMode);
       getWorld()?.setView?.(uiView, { instant: true });
     }
     return true;
@@ -362,8 +367,17 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   /* ---------- §33 S1: front / caseback ---------- */
   function setViewButtons() {
     view.dataset.studioView = uiView;
+    view.dataset.studioMode = uiMode;
     for (const b of view.querySelectorAll('[data-view-btn]')) {
       b.setAttribute('aria-pressed', String(b.dataset.viewBtn === uiView));
+      // the caseback is a piece view: on the wrist there is no back to show
+      if (b.dataset.viewBtn === 'back') b.disabled = uiMode === 'wrist';
+    }
+    for (const b of view.querySelectorAll('[data-wear-btn]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.wearBtn === uiMode));
+    }
+    for (const b of view.querySelectorAll('[data-light-btn]')) {
+      b.setAttribute('aria-pressed', String(b.dataset.lightBtn === uiLight));
     }
   }
   function setView(v, { instant = false } = {}) {
@@ -374,10 +388,35 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     syncUrl();
   }
   view.addEventListener('click', (e) => {
+    const wear = e.target.closest('[data-wear-btn]');
+    if (wear) { setMode(wear.dataset.wearBtn); return; }
+    const lamp = e.target.closest('[data-light-btn]');
+    if (lamp) { setLight(lamp.dataset.lightBtn); return; }
     const b = e.target.closest('[data-view-btn]');
-    if (!b || b.dataset.viewBtn === uiView) return;
+    if (!b) return;
+    if (uiMode === 'wrist') { setMode('object'); if (b.dataset.viewBtn === 'front') return; }
+    if (b.dataset.viewBtn === uiView) return;
     setView(b.dataset.viewBtn);
   });
+
+  /* ---------- §34 wear mode + light scene ---------- */
+  function setMode(m) {
+    const next = m === 'wrist' ? 'wrist' : 'object';
+    if (next === uiMode) return;
+    uiMode = next;
+    uiView = 'front';
+    hideCard();
+    setViewButtons();
+    getWorld()?.setMode?.(uiMode);
+    getWorld()?.setView?.('front', { instant: true });
+    getWorld()?.setFit?.(fit.cm());
+    syncUrl();
+  }
+  function setLight(l) {
+    uiLight = l === 'night' || l === 'evening' ? l : 'day';
+    setViewButtons();
+    getWorld()?.setLight?.(uiLight);
+  }
 
   /* ---------- §33 S2: a shareable card, drawn on canvas (no library, no network) ---------- */
   let statusTok = 0;
@@ -480,6 +519,10 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   const pts = new Map();
   let pinch0 = 0, zoom0 = 1, tapT = 0, tapX = 0, tapY = 0;
   function resetAll() {
+    uiMode = 'object';
+    uiLight = 'day';
+    getWorld()?.setMode?.('object');
+    getWorld()?.setLight?.('day');
     getWorld()?.resetView?.();
     uiView = 'front';
     setViewButtons();
@@ -551,6 +594,10 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
 
   // audit hook: reset the idle turntable to the default pose before full-UI shots
   window.addEventListener('studio-reset', () => {
+    uiMode = 'object';
+    uiLight = 'day';
+    getWorld()?.setMode?.('object');
+    getWorld()?.setLight?.('day');
     getWorld()?.resetView?.();
     uiView = 'front';
     setViewButtons();
@@ -644,6 +691,9 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       renderPanel();
       setViewButtons();
       syncWorld(false);
+      getWorld()?.setMode?.(uiMode);
+      getWorld()?.setLight?.(uiLight);
+      getWorld()?.setFit?.(fit.cm());
       getWorld()?.setView?.(uiView, { instant: true });
       lastTimeSec = -1;
       cancelAnimationFrame(raf);

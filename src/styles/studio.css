@@ -65,6 +65,19 @@ html[data-route='studio'] .site-foot { display: none; }
   pointer-events: none;
 }
 
+/* §34 wear mode + light scene: a second HUD row, clear of the wrapped top row */
+.studio-modes {
+  position: absolute;
+  left: var(--pad-x);
+  top: 66px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(560px, 78%);
+}
+.studio-modes .studio-tool[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--field)); }
+.studio-tool:disabled { opacity: 0.55; cursor: not-allowed; }
+
 /* ---------- V2.21 (§29) Experience Pack: live HUD, chronograph, Watchmaker's Loupe ---------- */
 .studio-hud {
   position: absolute;
@@ -551,4 +564,6 @@ html[data-route='studio'] .tray-studio-link { display: none; }
 .studio-size-opt .studio-opt-label { text-align: center; }
 @media (max-width: 899px) {
   .studio-hud { flex-wrap: wrap; row-gap: 6px; }
+  .studio-modes { top: 112px; gap: 6px; }
+  .studio-modes .studio-tool { padding: 0 9px; font-size: 0.55rem; }
 }

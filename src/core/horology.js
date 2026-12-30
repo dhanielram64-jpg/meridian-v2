@@ -70,7 +70,7 @@ export function parseStudioQuery(search = '') {
   }
   const out = { model: m.id, variant };
   const v = q.get('view');
-  if (v === 'front' || v === 'back') out.view = v;
+  if (v === 'front' || v === 'back' || v === 'wrist') out.view = v;
   const sz = q.get('size');
   if (STUDIO_SIZES.includes(sz)) out.size = sz;
   return out;
@@ -84,7 +84,7 @@ export function buildStudioQuery(model, variant = {}, extra = {}) {
     const o = variant && variant[g.id];
     if (o && g.options.some((x) => x.id === o)) q.set(g.id, o);
   }
-  if (extra.view === 'back') q.set('view', 'back');
+  if (extra.view === 'back' || extra.view === 'wrist') q.set('view', extra.view);
   if (STUDIO_SIZES.includes(extra.size) && extra.size !== 'm') q.set('size', extra.size);
   return q.toString();
 }

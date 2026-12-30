@@ -3,6 +3,7 @@ import { createEnv } from '../env.js';
 import { createMaterials } from '../materials.js';
 import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
+import { createWrist } from '../models/wrist.js';
 import { sampleCloud, createDissolve } from '../particles.js';
 import { byId, optionOf } from '../../config/models.js';
 import { clamp, prefersReducedMotion } from '../../core/motion.js';
@@ -13,6 +14,14 @@ const TAN = Math.tan((15 * Math.PI) / 180);
 const BUILDERS = { origin: createOrigin, depth: createDepth, orbit: createOrbit, split: createSplit, veil: createVeil };
 const ENV_OF = { origin: 'bright', depth: 'deep', orbit: 'night', split: 'bright', veil: 'bright' };
 const STEEL = { brush: 0xc6cacd, polish: 0xd8dcde };
+// §34 light scenes: daylight neutral, evening warm, night dim (lume reads)
+const LIGHTS = {
+  day: { key: 2.0, rim: 1.3, fill: 0.65, hemi: 0.5, kc: 0xffe7c4, rc: 0xb9d2ff, fc: 0xfff1dc, hc: 0xf4f1e8, hg: 0x1a1c19, exp: 1.05 },
+  evening: { key: 1.75, rim: 0.95, fill: 0.5, hemi: 0.38, kc: 0xffc98a, rc: 0x9fb4e0, fc: 0xffd9a8, hc: 0xf3e3cc, hg: 0x241d16, exp: 1.0 },
+  night: { key: 0.8, rim: 0.6, fill: 0.22, hemi: 0.16, kc: 0xaebfe6, rc: 0x8ea8ff, fc: 0x9fb0d0, hc: 0x2a3350, hg: 0x0a0c12, exp: 0.92 },
+};
+// §34 the watch's own strap is hidden while the wrist rig supplies its own
+const STRAP_PARTS = new Set(['strapRibbon', 'strap-stitch', 'keeper', 'buckle', 'buckle-bar', 'clasp']);
 
 export function createWorld(stage) {
   const { scene, camera, renderer } = stage;
@@ -54,6 +63,14 @@ export function createWorld(stage) {
 
   const braceletMat = mats.steelBrushed.clone();
   braceletMat.roughness = 0.28;
+
+  /* ---------- §34 wrist try-on rig ---------- */
+  const wrist = createWrist(mats, { reduced });
+  wrist.root.visible = false;
+  root.add(wrist.root);
+  let mode = 'object';
+  let light = 'day';
+  let fitCm = 17;
 
   /* ---------- models ---------- */
   const models = {};
@@ -100,7 +117,7 @@ export function createWorld(stage) {
   let chronoState = { s: 0, top: 0, bottom: 0 };
   let loupeDraw = null;
   const EXTRA = {
-    depth: () => ({ lume: 0.35, depthM: 92 }),
+    depth: () => ({ lume: light === 'night' ? 1.9 : light === 'evening' ? 0.6 : 0.35, depthM: 92 }),
     orbit: () => ({ stars: 1, moonT: moonPhase() }),
     split: () => ({ chrono: chronoState.s, pushTop: chronoState.top, pushBottom: chronoState.bottom }),
   };
@@ -150,6 +167,40 @@ export function createWorld(stage) {
         if (o.isMesh && o.name === 'strapRibbon') o.material = strapOpt.bracelet ? braceletMat : mats.leather;
       });
     }
+    wrist.setStrap(ud.strapHex, !!strapOpt?.bracelet);
+  }
+
+  /* ---------- §34 wear mode, light scene, fit ---------- */
+  function applyStrapVis() {
+    const m = models[currentId];
+    if (!m) return;
+    const on = mode === 'object';
+    m.root.traverse((o) => { if (o.isMesh && STRAP_PARTS.has(o.name)) o.visible = on; });
+  }
+  function lightScene() {
+    const L = LIGHTS[light] || LIGHTS.day;
+    key.intensity = L.key; rim.intensity = L.rim; fill.intensity = L.fill; hemi.intensity = L.hemi;
+    key.color.set(L.kc); rim.color.set(L.rc); fill.color.set(L.fc); hemi.color.set(L.hc); hemi.groundColor.set(L.hg);
+    renderer.toneMappingExposure = L.exp;
+    useEnv(light === 'night' ? 'night' : light === 'evening' ? 'bright' : ENV_OF[currentId] || 'bright');
+  }
+  function setLight(l0) {
+    light = l0 === 'night' || l0 === 'evening' ? l0 : 'day';
+    lightScene();
+  }
+  function setFit(cm) {
+    fitCm = clamp(Number(cm) || 17, 13, 21);
+    const s = Math.pow(fitCm / 17, 0.85); // girth 13–21 cm widens the wrist, keeps the case seated
+    wrist.root.scale.set(1, s, s);
+    wrist.root.position.z = -0.35 * (1 - s);
+  }
+  function setMode(m0) {
+    mode = m0 === 'wrist' ? 'wrist' : 'object';
+    wrist.root.visible = mode === 'wrist';
+    applyStrapVis();
+    yaw = 0; pitch = 0; vy = 0; vp = 0; idle = 0;
+    viewMode = 'front'; viewAnim = null; zoom = 1;
+    if (focusId || focusTo > 0) blurSpot();
   }
 
   /* ---------- interaction ---------- */
@@ -206,6 +257,7 @@ export function createWorld(stage) {
     if (focusId || focusTo > 0) blurSpot();
     viewAnim = null; viewMode = 'front';
     yaw += dx;
+    if (mode === 'wrist') yaw = clamp(yaw, -0.61, 0.61);
     pitch = clamp(pitch + dy, -0.5, 0.5);
     vy = dx; vp = dy;
     idle = 0;
@@ -236,8 +288,9 @@ export function createWorld(stage) {
     ensureModel(id);
     const from = currentId;
     currentId = id;
-    useEnv(ENV_OF[id] || 'bright');
+    lightScene();
     if (reduced || instant) {
+      applyStrapVis();
       models[from].root.visible = false;
       models[id].root.visible = true;
       return;
@@ -251,6 +304,7 @@ export function createWorld(stage) {
     dissolveTo = id;
     models[id].root.visible = false;
     models[from].root.visible = true;
+    applyStrapVis();
   }
 
   function snapshot(size = 112, cap = true) {
@@ -322,7 +376,7 @@ export function createWorld(stage) {
     const tx = b.tx - (port ? 0 : 0.3) * shift;
     const ty = b.ty + (port ? 0.34 : 0) * shift;
     const f = Math.max(0.18, b.f - (port ? 0.18 : 0.1) * shift);
-    const dist = clamp(1.95 / (TAN * f), 3.6, 42) / zoom;
+    const dist = clamp(1.95 / (TAN * f), 3.6, 42) / zoom * (mode === 'wrist' ? 1.9 : 1);
     const halfW = dist * TAN * aspect, halfH = dist * TAN;
     // the camera axis passes through (tx, ty); the subject at the origin lands at (-tx, -ty)
     const lx = -tx * halfW, ly = -ty * halfH;
@@ -357,11 +411,11 @@ export function createWorld(stage) {
   return {
     activate() {
       active = true;
-      renderer.toneMappingExposure = 1.05;
-      key.intensity = 2.0; rim.intensity = 1.3; fill.intensity = 0.65; hemi.intensity = 0.5;
       shadow.visible = true;
       root.visible = true;
-      useEnv(ENV_OF[currentId] || 'bright');
+      setLight('day');
+      setMode('object');
+      setFit(fitCm);
       // a dissolve cut short by a route change must not leave both pieces hidden
       if (dissolve) {
         scene.remove(dissolve.points);
@@ -371,6 +425,7 @@ export function createWorld(stage) {
       }
       applyVariant(currentId, currentVariant);
       for (const id in models) models[id].root.visible = id === currentId;
+      applyStrapVis();
       idle = 9;
       flyK = 0;
       yaw = 0; pitch = 0;
@@ -385,6 +440,7 @@ export function createWorld(stage) {
       shadow.visible = false;
       root.visible = false;
       for (const id in models) models[id].root.visible = false;
+      wrist.root.visible = false;
       if (dissolve) dissolve.points.visible = false;
     },
     select,
@@ -396,6 +452,11 @@ export function createWorld(stage) {
     resetView,
     setView,
     setZoom,
+    setMode,
+    setLight,
+    setFit,
+    mode: () => mode,
+    lightMode: () => light,
     zoom: () => zoom,
     studioStats: () => ({ view: viewMode, zoom, yaw }),
     snapshot,
@@ -434,7 +495,7 @@ export function createWorld(stage) {
         } else {
           idle += dt;
           // §33 S1: the idle turntable only drifts from the front pose, never off the caseback
-          if (!drawerOpen && !loupeDraw && idle > 4 && !focusId && focusTo === 0 && viewMode === 'front') yaw += 0.12 * dt;
+          if (!drawerOpen && !loupeDraw && idle > 4 && !focusId && focusTo === 0 && viewMode === 'front' && mode === 'object') yaw += 0.12 * dt;
           yaw += vy;
           pitch = clamp(pitch + vp, -0.5, 0.5);
           // §33 S5: inertia settles under 1.5 s (0.90^n < 0.0004 after ~55 frames)
@@ -443,7 +504,8 @@ export function createWorld(stage) {
           if (Math.abs(vp) < 0.0004) vp = 0;
         }
       }
-      root.rotation.set(pitch, yaw, 0);
+      // §34 on the wrist: a 3/4 pose that keeps the arm receding, ±35° of drag from there
+      root.rotation.set(mode === 'wrist' ? 0.14 + pitch : pitch, mode === 'wrist' ? -0.42 + yaw : yaw, 0);
       shift += ((drawerOpen ? 1 : 0) - shift) * Math.min(1, dt * 6);
 
       if (dissolve) {

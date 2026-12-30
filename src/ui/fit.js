@@ -3,8 +3,8 @@ import { byId } from '../config/models.js';
 import { fitCategory, fitReadout, fitVerdict, WRIST_MAX_CM, WRIST_MIN_CM } from '../core/fit.js';
 
 // §31 Fit guide: a slider, a readout and a bar. Nothing is stored, nothing touches the camera or the price.
-export function initFit(panelEl, getModelId) {
-  if (!panelEl) return { sync() {} };
+export function initFit(panelEl, getModelId, onWrist) {
+  if (!panelEl) return { sync() {}, cm: () => 17 };
   let cm = 17;
 
   panelEl.innerHTML = `
@@ -47,8 +47,9 @@ export function initFit(panelEl, getModelId) {
   range.addEventListener('input', () => {
     cm = Math.min(WRIST_MAX_CM, Math.max(WRIST_MIN_CM, Math.round(Number(range.value) || 17)));
     sync();
+    onWrist?.(cm); // §34: the try-on wrist follows the fit guide
   });
 
   sync();
-  return { sync };
+  return { sync, cm: () => cm };
 }

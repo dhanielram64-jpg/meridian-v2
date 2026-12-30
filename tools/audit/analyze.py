@@ -1273,6 +1273,30 @@ def main():
                     need(red.get('frozen') is True, f"reduced lost clock still ticking {red}")
                     need('Still ticking' in (red.get('status') or ''), f"reduced wind status {red.get('status')!r}")
                     need(red.get('route') == 'lost', f"reduced lost route {red.get('route')}")
+            elif g == 24:
+                # §34 Studio wrist try-on + light scenes
+                need(r.get('mode') == 'wrist', f"wrist toggle did not switch mode ({r.get('mode')})")
+                need((r.get('wristDiff') or 0) > 4, f"wrist canvas barely changed (diff {r.get('wristDiff')})")
+                need((r.get('variantDiff') or 0) > 1.2, f"variant did not repaint the object ({r.get('variantDiff')})")
+                need((r.get('wristVariantDiff') or 0) > 1.2, f"variant did not repaint the wrist ({r.get('wristVariantDiff')})")
+                need((r.get('dragDiff') or 0) > 1.2, f"drag did not turn the piece ({r.get('dragDiff')})")
+                need((r.get('fitDiff') or 0) > 1.2, f"fit slider did not change the wrist ({r.get('fitDiff')})")
+                need(r.get('fitCat') in ('tight', 'ideal', 'loose', 'small', 'large', 'snug'), f"fit category {r.get('fitCat')!r}")
+                need(r.get('card') is True, "hotspot did not open its card on the wrist")
+                need(r.get('loupe') is True, "loupe did not open")
+                need(r.get('casebackMode') == 'object' and r.get('casebackView') == 'back',
+                     f"caseback from wrist left mode/view {r.get('casebackMode')}/{r.get('casebackView')}")
+                need(r.get('deepMode') == 'wrist' and 'view=wrist' in (r.get('deepHref') or ''),
+                     f"?view=wrist did not restore ({r.get('deepMode')} {r.get('deepHref')})")
+                need(r.get('resetMode') == 'object' and r.get('resetView') == 'front' and r.get('resetLight') == 'day',
+                     f"reset left {r.get('resetMode')}/{r.get('resetView')}/{r.get('resetLight')}")
+                need((r.get('nightDiff') or 0) > 1.5, f"light scene did not relight the scene ({r.get('nightDiff')})")
+                need((r.get('lightNight') or 0) > 8 and (r.get('lightNight') or 0) > (r.get('lightDay') or 0) * 1.4,
+                     f"night lume {r.get('lightNight')} vs daylight {r.get('lightDay')}")
+                need((r.get('sw') or 0) <= (r.get('cw') or 0) + 1, f"studio overflow {r.get('sw')} > {r.get('cw')}")
+                need(not (r.get('perr') or []), f"studio errors {r.get('perr')}")
+                need(r.get('reducedMode') == 'wrist', f"reduced motion wrist mode {r.get('reducedMode')}")
+                need((r.get('reducedStill') or 9) < 1.5, f"reduced motion frame still moving ({r.get('reducedStill')})")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

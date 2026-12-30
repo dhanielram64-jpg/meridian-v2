@@ -472,6 +472,183 @@ for (const [w, h, vp] of VPS) {
     await page.close();
   }
 
+  /* ---------------- §34 Studio wrist try-on + light scenes (gate 24) ---------------- */
+  {
+    const page = await ctx.newPage();
+    const perr = [];
+    page.on('pageerror', (e) => perr.push(e.message.slice(0, 160)));
+    watch(page);
+    const cdp = await ctx.newCDPSession(page);
+    await page.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(page);
+    await page.waitForTimeout(2200);
+
+    const rect = async () => page.evaluate(() => {
+      const r = document.querySelector('[data-studio-drag]').getBoundingClientRect();
+      const x = Math.max(0, Math.round(r.left)), y = Math.max(0, Math.round(r.top));
+      return { x, y, width: Math.max(40, Math.min(Math.round(r.width), innerWidth - x)), height: Math.max(40, Math.min(Math.round(r.height), innerHeight - y)) };
+    });
+    const grab = async (r) => (await cdp.send('Page.captureScreenshot', { format: 'png', clip: { ...r, scale: 1 } })).data;
+    const load = (b64) => page.evaluate(async (b64) => {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = 'data:image/png;base64,' + b64; });
+      const c = document.createElement('canvas'); c.width = 160; c.height = 160;
+      const g = c.getContext('2d'); g.drawImage(im, 0, 0, 160, 160);
+      const d = g.getImageData(0, 0, 160, 160).data;
+      const out = new Uint8Array(160 * 160 * 3);
+      let lume = 0;
+      for (let i = 0, j = 0; i < d.length; i += 4, j += 3) {
+        out[j] = d[i]; out[j + 1] = d[i + 1]; out[j + 2] = d[i + 2];
+        if (d[i + 1] > 150 && d[i + 1] - d[i] > 60) lume++;
+      }
+      let s = 0; for (let i = 0; i < out.length; i++) s += out[i];
+      return { d: Array.from(out), lume, mean: +(s / out.length).toFixed(1) };
+    }, b64);
+    const diff = (a, b) => {
+      let s = 0;
+      for (let i = 0; i < a.d.length; i++) s += Math.abs(a.d[i] - b.d[i]);
+      return +(s / a.d.length).toFixed(2);
+    };
+    const st = () => page.evaluate(() => ({
+      mode: document.querySelector('.view--studio')?.dataset.studioMode ?? null,
+      view: document.querySelector('.view--studio')?.dataset.studioView ?? null,
+      href: location.href.replace(location.origin, ''),
+      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+      card: !document.querySelector('[data-studio-card]')?.hidden,
+      loupe: !document.querySelector('.loupe')?.hidden,
+      light: [...document.querySelectorAll('[data-light-btn]')].find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.lightBtn ?? null,
+      model: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model ?? null,
+      fitCat: document.querySelector('[data-studio-fit]')?.dataset.fitCategory ?? null,
+    }));
+
+    await page.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
+    await page.waitForTimeout(700);
+    const R = await rect();
+    await page.waitForTimeout(260);
+    const obj = await load(await grab(R));
+
+    // a variant option repaints the piece in object mode
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-opt]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); b?.click(); });
+    await page.waitForTimeout(900);
+    const variantDiff = diff(obj, await load(await grab(R)));
+
+    // drag turns the object
+    const cx = R.x + R.width / 2, cy = R.y + R.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 130, cy + 20, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(650);
+    const dragDiff = diff(obj, await load(await grab(R)));
+
+    // fit slider widens the wrist proportion
+    await page.evaluate(() => {
+      const el = document.querySelector('[data-fit-toggle]');
+      if (el?.getAttribute('aria-expanded') !== 'true') el?.click();
+      const r = document.querySelector('[data-fit-range]');
+      r.value = '21'; r.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForTimeout(300);
+
+    // wrist try-on
+    await page.evaluate(() => window.dispatchEvent(new Event('studio-reset')));
+    await page.waitForTimeout(600);
+    const obj2 = await load(await grab(R));
+    await page.click('[data-wear-btn="wrist"]');
+    await page.waitForTimeout(1100);
+    const wristState = await st();
+    const wr = await load(await grab(R));
+    const wristDiff = diff(obj2, wr);
+    await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-full.jpg`), type: 'jpeg', quality: 82 });
+
+    // a variant still repaints the piece on the wrist
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-opt]')].find((x) => x.getAttribute('aria-pressed') !== 'true'); b?.click(); });
+    await page.waitForTimeout(900);
+    const wristVariantDiff = diff(wr, await load(await grab(R)));
+
+    // fit slider on the wrist
+    await page.evaluate(() => {
+      const r = document.querySelector('[data-fit-range]');
+      r.value = '21'; r.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await page.waitForTimeout(500);
+    const fit21 = await load(await grab(R));
+    const fitDiff = diff(wr, fit21);
+    const fitCat = (await st()).fitCat;
+
+    // hotspot opens its card while on the wrist
+    await page.evaluate(() => { const b = [...document.querySelectorAll('[data-spot]')].find((x) => x.style.visibility !== 'hidden'); b?.click(); });
+    await page.waitForTimeout(400);
+    const card = (await st()).card;
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await page.waitForTimeout(250);
+
+    // loupe
+    await page.evaluate(() => document.querySelector('[data-loupe-toggle]')?.click());
+    await page.waitForTimeout(450);
+    const loupe = (await st()).loupe;
+    await page.evaluate(() => document.querySelector('[data-loupe-toggle]')?.click());
+    await page.waitForTimeout(250);
+
+    // deep link + copy-link state
+    await page.goto(URL + '/studio?view=wrist', { waitUntil: 'load', timeout: 60000 });
+    await waitGl(page);
+    await page.waitForTimeout(1800);
+    const deep = await st();
+
+    // light scenes: night lume on Depth must beat daylight
+    await page.evaluate(() => document.querySelector('.studio-tab[data-model="depth"]')?.click());
+    await page.waitForTimeout(1400);
+    const R2 = await rect();
+    await page.evaluate(() => document.querySelector('[data-light-btn="day"]')?.click());
+    await page.waitForTimeout(900);
+    const dayShot = await load(await grab(R2));
+    await page.evaluate(() => document.querySelector('[data-light-btn="night"]')?.click());
+    await page.waitForTimeout(900);
+    const nightShot = await load(await grab(R2));
+    const nightDiff = diff(dayShot, nightShot);
+    if (vp === 'd1440') await page.screenshot({ path: path.join(OUT, `${vp}-studio-wrist-night-full.jpg`), type: 'jpeg', quality: 82 });
+
+    // caseback leaves the wrist for the object view
+    await page.evaluate(() => document.querySelector('[data-view-btn="back"]')?.click());
+    await page.waitForTimeout(900);
+    const cb = await st();
+
+    // reset returns object + front + daylight
+    await page.evaluate(() => document.querySelector('[data-reset]')?.click());
+    await page.waitForTimeout(800);
+    const reset = await st();
+
+    // reduced motion: the mode switch is instant and the frame is still
+    let reducedMode = null, reducedStill = null;
+    {
+      const p2 = await ctx.newPage();
+      await p2.emulateMedia({ reducedMotion: 'reduce' });
+      await p2.goto(URL + '/studio?view=wrist', { waitUntil: 'load', timeout: 60000 });
+      await waitGl(p2);
+      await p2.waitForTimeout(1600);
+      const cdp2 = await ctx.newCDPSession(p2);
+      reducedMode = await p2.evaluate(() => document.querySelector('.view--studio')?.dataset.studioMode ?? null);
+      const r2 = await p2.evaluate(() => {
+        const r = document.querySelector('[data-studio-drag]').getBoundingClientRect();
+        const x = Math.max(0, Math.round(r.left)), y = Math.max(0, Math.round(r.top));
+        return { x, y, width: Math.max(40, Math.min(Math.round(r.width), innerWidth - x)), height: Math.max(40, Math.min(Math.round(r.height), innerHeight - y)) };
+      });
+      const g2 = async () => (await cdp2.send('Page.captureScreenshot', { format: 'png', clip: { ...r2, scale: 1 } })).data;
+      const a = await load(await g2());
+      await p2.waitForTimeout(600);
+      reducedStill = diff(a, await load(await g2()));
+      await p2.close();
+    }
+
+    emit({ ...base, section: 'gate', gate: 24, id: 'studio-34', mode: wristState.mode, wristDiff, variantDiff, wristVariantDiff,
+      dragDiff, fitDiff, fitCat, card, loupe, casebackMode: cb.mode, casebackView: cb.view,
+      deepMode: deep.mode, deepHref: deep.href, resetMode: reset.mode, resetView: reset.view, resetLight: reset.light,
+      lightNight: nightShot.lume, lightDay: dayShot.lume, nightDiff, sw: reset.sw, cw: reset.cw, perr, reducedMode, reducedStill });
+    console.log(vp, 'studio-34', JSON.stringify({ wristDiff, variantDiff, dragDiff, fitDiff, nightDiff, lume: [dayShot.lume, nightShot.lume], reducedStill }));
+    await page.close();
+  }
+
   }
 
   /* ---------------- §25/§25b/§25c functional gates ---------------- */
