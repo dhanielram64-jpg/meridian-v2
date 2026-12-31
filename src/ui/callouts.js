@@ -275,7 +275,10 @@ export function createCallouts({
     if (!d) {
       const el = labelEls.get(id);
       if (el) { el.style.maxWidth = ''; el.classList.remove('is-wrap'); }
-      d = { w: Math.max(24, el?.offsetWidth || 120), h: Math.max(12, el?.offsetHeight || 18) };
+      // ceil of the fractional box: offsetWidth rounds down and the rendered label is then
+      // up to 1px wider than the slot it was placed in (a sliver of overlap with the copy)
+      const bb = el?.getBoundingClientRect?.();
+      d = { w: Math.max(24, Math.ceil(bb?.width || 0) || 120), h: Math.max(12, Math.ceil(bb?.height || 0) || 18) };
       dims.set(id, d);
     }
     return d;
@@ -288,7 +291,8 @@ export function createCallouts({
       if (!el) return null;
       el.style.maxWidth = `${maxW}px`;
       el.classList.add('is-wrap');
-      d = { w: Math.max(24, el.offsetWidth), h: Math.max(12, el.offsetHeight) };
+      const bb = el.getBoundingClientRect();
+      d = { w: Math.max(24, Math.ceil(bb.width) || 120), h: Math.max(12, Math.ceil(bb.height) || 18) };
       el.style.maxWidth = '';
       el.classList.remove('is-wrap');
       wrapDims.set(key, d);

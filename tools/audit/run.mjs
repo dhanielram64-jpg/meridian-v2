@@ -3801,7 +3801,17 @@ for (const [w, h, vp] of VPS) {
     await sp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await sp.waitForTimeout(900);
     watch(sp);
-    const go = (key) => sp.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
+    // a route transition is queued while one is running (router busy/pending): wait for the
+    // route to actually commit instead of trusting a fixed delay, or the next route's
+    // controls are still hidden when they get read
+    const go = async (key) => {
+      await sp.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
+      for (let i = 0; i < 45; i++) {
+        await sp.waitForTimeout(100);
+        if (await sp.evaluate((k) => document.body.dataset.view === k && !document.documentElement.classList.contains('is-transitioning'), key)) break;
+      }
+      await sp.waitForTimeout(250);
+    };
     const cov = {};
     for (const key of ['showcase', 'studio', 'atelier', 'maison']) {
       await go(key);
