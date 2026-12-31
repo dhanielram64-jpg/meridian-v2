@@ -56,7 +56,7 @@ const ATELIER = [
 const FULL_UI = new Set(['intro', 'finale', 'coda-0', 'coda-3', 'studio', 'at-01', 'at-02', 'at-03', 'at-04', 'at-05', 'at-e5', 'origin-3']);
 const RAIL_VPS = new Set(['p375', 'p412']);
 
-const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-hud,.studio-chrono,.loupe,.studio-fallback,.view--atelier,.view--lost,.callout-layer,.callout-layer *{visibility:hidden !important}';
+const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-end,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-hud,.studio-chrono,.loupe,.studio-fallback,.view--atelier,.view--lost,.callout-layer,.callout-layer *{visibility:hidden !important}';
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
@@ -206,6 +206,9 @@ for (const [w, h, vp] of VPS) {
           if (good(await stateNow())) { okState = true; break; }
         }
         if (!okState) return { lost: false, hideOk: true, badState: true, attempts };
+        // §35 2b.1: the theme crossfade keeps running for --dur-scene after the Turn, so the text
+        // colour and the field must both be read once it has settled (no read mid-crossfade)
+        await page.waitForFunction(() => (window.__meridianMotion?.themeMix ?? 1) >= 1, null, { timeout: 3000 }).catch(() => {});
         const info = await page.evaluate(({ expTurn }) => {
           const SH = document.querySelector('.view--showcase') || document;
           const act = [...SH.querySelectorAll('.chapters .chapter.is-active')];
@@ -1071,13 +1074,15 @@ for (const [w, h, vp] of VPS) {
       await g.p.waitForTimeout(1200);
       const items = [];
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
-        await g.p.locator(`.studio-tab[data-model="${id}"]`).click(); await g.p.waitForTimeout(120);
-        // accent crossfade is time-based: wait for the value to settle before comparing it
-        for (let k = 0; k < 12; k++) {
-          const a = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'));
-          await g.p.waitForTimeout(120);
-          const b = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'));
-          if (a.trim() === b.trim()) break;
+        await g.p.locator(`.studio-tab[data-model="${id}"]`).click();
+        // accent crossfade is time-based: wait for it to move off the old value, then to settle
+        const acc0 = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+        let prevAcc = acc0;
+        for (let k = 0; k < 24; k++) {
+          await g.p.waitForTimeout(80);
+          const cur = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+          if (cur !== acc0 && cur === prevAcc) break;
+          prevAcc = cur;
         }
         const info = await g.p.evaluate(() => {
           const num = (s) => {
@@ -3478,7 +3483,15 @@ for (const [w, h, vp] of VPS) {
     const read = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__meridianMotion || null)));
     // the runner's frame rate is unknown: the gate steps the conductor (motion.seek) instead
     // of hoping a tick lands inside the mid window
-    const seek = (p) => page.evaluate((q) => window.__meridianMotion?.seek?.(q) ?? 0, p);
+    // the conductor's timeline is created a frame or two after the route starts, so a seek
+    // that lands too early returns 0: retry instead of dropping the mid sample
+    const seek = async (p) => {
+      for (let i = 0; i < 25; i++) {
+        if (await page.evaluate((q) => window.__meridianMotion?.seek?.(q) ?? 0, p)) return 1;
+        await page.waitForTimeout(20);
+      }
+      return 0;
+    };
     const started = (to) => page.waitForFunction((t) => window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt == null, to, { timeout: 25000 }).catch(() => {});
     const finish = async (view, to) => {
       for (let i = 0; i < 80; i++) {
@@ -3535,17 +3548,28 @@ for (const [w, h, vp] of VPS) {
     await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(page);
     await page.waitForTimeout(900);
-    // §35 2b.1 theme crossfade: walk across a Turn and watch themeMix climb 0 → 1
-    // (the rail is hidden during intro/finale, so click through the DOM rather than the pointer)
+    // §35 2b.1 theme crossfade: step across the origin→depth Turn and watch themeMix climb 0 → 1
+    const stepTo = (p) => page.evaluate((q) => {
+      const s = document.querySelector('.view--showcase .story');
+      const top = s.getBoundingClientRect().top + scrollY;
+      const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+      window.scrollTo(0, Math.round(top + rg * q));
+    }, p);
     const mix = [];
-    await page.evaluate(() => document.querySelector('[data-model-go="1"]')?.click());
-    for (let i = 0; i < 28; i++) {
+    await stepTo(0.2);
+    await page.waitForTimeout(400);
+    for (let i = 0; i <= 12; i++) {
+      await stepTo(0.204 + i * 0.002);
+      mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
+      await page.waitForTimeout(50);
+    }
+    for (let i = 0; i < 20; i++) {
       mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
       await page.waitForTimeout(60);
     }
     // §35 2b.2 chapter handoff: exactly one active chapter, token-timed in/out, direction kept
     const chapter = await page.evaluate(() => {
-      const chs = [...document.querySelectorAll('.chapter')];
+      const chs = [...document.querySelectorAll('.view--showcase .chapters .chapter')];
       const active = chs.filter((c) => c.classList.contains('is-active'));
       const dur = (el) => (el ? getComputedStyle(el).transitionDuration.split(',')[0].trim() : null);
       const prop = (el) => (el ? getComputedStyle(el).transitionProperty.split(',')[0].trim() : null);
