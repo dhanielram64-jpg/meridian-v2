@@ -3505,18 +3505,19 @@ for (const [w, h, vp] of VPS) {
     // the conductor's timeline is created a frame or two after the route starts, so a seek
     // that lands too early returns 0: retry instead of dropping the mid sample
     const diag = [];
-    const seek = async (p) => {
+    const seek = async (p, to) => {
       // fly builds its timeline only after the destination world is ready, so waiting a fixed
       // 500ms then giving up jumped straight to p=1 in finish() and lost the mid sample
       for (let i = 0; i < 150; i++) {
         const st = await page.evaluate((q) => {
           const m = window.__meridianMotion || {};
           const r = m.seek?.(q) ?? 0;
-          return { r, act: m.active ?? -1, rel: m.lastRoute?.wipeReleaseAt ?? null, n: m.lastRoute?.samples?.length ?? -1 };
+          return { r, act: m.active ?? -1, rel: m.lastRoute?.wipeReleaseAt ?? null, to: m.lastRoute?.to ?? null, n: m.lastRoute?.samples?.length ?? -1 };
         }, p);
         if (st.r) return 1;
-        if (diag.length < 6) diag.push({ p, i, act: st.act, rel: st.rel, n: st.n });
-        if (!(st.act > 0 && st.rel == null)) return 0;
+        if (diag.length < 6) diag.push({ p, to, i, act: st.act, rel: st.rel, route: st.to, n: st.n });
+        // give up only once the route we are stepping has released; a queued nav still counts
+        if (to ? st.to === to && st.rel != null : !(st.act > 0 && st.rel == null)) return 0;
         await page.waitForTimeout(100);
       }
       return 0;
@@ -3526,7 +3527,7 @@ for (const [w, h, vp] of VPS) {
       for (let i = 0; i < 80; i++) {
         const done = await page.evaluate(([v, t]) => document.body.dataset.view === v && window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt != null && (window.__meridianMotion.active ?? 0) === 0, [view, to]);
         if (done) return true;
-        await seek(1);
+        await seek(1, to);
         await page.waitForTimeout(100);
       }
       return false;
@@ -3537,9 +3538,8 @@ for (const [w, h, vp] of VPS) {
     const mid = (rec) => (rec?.samples || []).some((s) => s.p >= 0.35 && s.p <= 0.45);
     const flyOnce = async () => {
       await nav('studio');
-      await started('studio');
-      await seek(0.45);
-      await seek(1);
+      await seek(0.45, 'studio');
+      await seek(1, 'studio');
       await finish('studio', 'studio');
       return read();
     };
@@ -3548,14 +3548,14 @@ for (const [w, h, vp] of VPS) {
       // a throttled frame can run the whole fly before the seek lands: go back and retry
       await nav('showcase');
       await started('showcase');
-      await seek(1);
+      await seek(1, 'showcase');
       await finish('showcase', 'showcase');
       fly = await flyOnce();
     }
     await nav('atelier');
-    await started('atelier');
-    await seek(0.45);
-    await seek(1);
+    // seek first: a waitForFunction poll can land after a janky wipe has already finished
+    await seek(0.45, 'atelier');
+    await seek(1, 'atelier');
     await finish('atelier', 'atelier');
     const wipe = await read();
     // second navigation during a transition must queue, never stack (peak stays 1)
@@ -3563,7 +3563,7 @@ for (const [w, h, vp] of VPS) {
     await started('maison');
     await page.waitForTimeout(120);
     await nav('atelier');
-    await seek(1);
+    await seek(1, 'atelier');
     await page.waitForFunction(() => window.__meridianMotion?.lastRoute?.to === 'atelier', null, { timeout: 25000 }).catch(() => {});
     await finish('atelier', 'atelier');
     const queued = await read();
@@ -3616,7 +3616,12 @@ for (const [w, h, vp] of VPS) {
         if ((await themeOf()) !== t0) break; // the crossfade just started
       }
       for (let i = 0; i < 14; i++) {
-        mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
+        // step the fade at wall-clock time: a starved frame loop would only ever show 0 or 1
+        mix.push(await page.evaluate(() => {
+          const m = window.__meridianMotion;
+          m?.themeStep?.();
+          return m?.themeMix ?? null;
+        }));
         await page.waitForTimeout(60);
       }
       // the first sample must catch the fade near its start, not only its tail

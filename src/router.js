@@ -1,6 +1,6 @@
 import gsap from 'gsap';
 import { SITE } from './config/site.js';
-import { ROUTE_THEME, THEMES, applyTheme, lerpTheme } from './core/theme.js';
+import { ROUTE_THEME, THEMES, applyTheme, lerpTheme, stepTheme } from './core/theme.js';
 import { cssMs, smoothstep } from './core/motion.js';
 import { routeTransition, WIPE_VARIANTS, PATH_VARIANTS } from './core/routeTransition.js';
 import { indexOfSelected } from './core/session.js';
@@ -142,6 +142,7 @@ export function createRouter({ scroll }) {
   // §35 g25: the gate may step the conductor itself — the runner's frame rate must not
   // decide whether a mid-transition sample exists.
   let tlRef = null, stepRef = null;
+  if (!motion.themeStep) motion.themeStep = stepTheme;
   if (!motion.seek) {
     motion.seek = (p) => {
       // both refs are set in the same tick, but a probe that seeks between them would report

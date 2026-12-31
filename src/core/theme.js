@@ -103,6 +103,12 @@ export function lerpTheme(a, b, t, root = document.documentElement) {
 // §35 2b.1: theme crossfade across a Turn — timed (--dur-scene) instead of snapped, with the
 // mix reported so the audit can time it. Reduced motion applies the target at once.
 let themeTok = 0;
+let liveStep = null;
+// §35 g25: the gate reads the fade at wall-clock time — under a starved frame loop two
+// frames can be seconds apart, so a sample would only ever see the start or the end
+export function stepTheme() {
+  liveStep?.();
+}
 export function fadeTheme(a, b, ms = 560, onMix) {
   const tok = ++themeTok;
   const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -112,12 +118,17 @@ export function fadeTheme(a, b, ms = 560, onMix) {
     return;
   }
   const t0 = performance.now();
+  let raf = 0;
   const step = () => {
     if (tok !== themeTok) return;
     const k = Math.min(1, (performance.now() - t0) / ms);
     lerpTheme(a, b, k);
     onMix?.(+k.toFixed(3));
-    if (k < 1) requestAnimationFrame(step);
+    if (k < 1) {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(step);
+    } else if (liveStep === step) liveStep = null;
   };
-  requestAnimationFrame(step);
+  liveStep = step;
+  raf = requestAnimationFrame(step);
 }
