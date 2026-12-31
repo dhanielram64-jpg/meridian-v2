@@ -411,9 +411,13 @@ for (const [w, h, vp] of VPS) {
           const tx = ch?.querySelector('.ch-text');
           const r = tx?.getBoundingClientRect();
           const hr = document.querySelector('.hud--atelier')?.getBoundingClientRect();
+          // measure the plate's padding box: a bottom-layout plate carries its own 1px
+          // border-top, and counting the plate's rule as "scene under the copy" failed the
+          // overlap gate on every short bottom plate (200/boxHeight %)
+          const bw = tx ? [tx.clientLeft, tx.clientTop] : [0, 0];
           return {
             hud: hr && hr.width > 1 ? { l: Math.round(hr.left), t: Math.round(hr.top), r: Math.round(hr.right), b: Math.round(hr.bottom) } : null,
-            rect: r && r.width ? { l: Math.max(0, Math.ceil(r.left) + 1), t: Math.max(0, Math.ceil(r.top) + 1), r: Math.min(innerWidth, Math.floor(r.right) - 1), b: Math.min(innerHeight, Math.floor(r.bottom) - 1) } : null,
+            rect: r && r.width ? { l: Math.max(0, Math.ceil(r.left) + bw[0] + 1), t: Math.max(0, Math.ceil(r.top) + bw[1] + 1), r: Math.min(innerWidth, Math.floor(r.right) - bw[0] - 1), b: Math.min(innerHeight, Math.floor(r.bottom) - bw[1] - 1) } : null,
             color: tx ? getComputedStyle(tx.querySelector('.ch-h') || tx).color : null,
             bg: getComputedStyle(document.body).backgroundColor,
             theme: document.documentElement.dataset.theme || null,
@@ -1076,12 +1080,14 @@ for (const [w, h, vp] of VPS) {
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
         await g.p.locator(`.studio-tab[data-model="${id}"]`).click();
         // accent crossfade is time-based: wait for it to move off the old value, then to settle
-        const acc0 = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-        let prevAcc = acc0;
-        for (let k = 0; k < 24; k++) {
-          await g.p.waitForTimeout(80);
+        // the accent crossfade is time-based (400ms): require ≥720ms elapsed before two
+        // equal samples count as settled — a slow frame used to make two 80ms samples
+        // identical while the fade was still climbing
+        let prevAcc = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
+        for (let k = 0; k < 12; k++) {
+          await g.p.waitForTimeout(120);
           const cur = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-          if (cur !== acc0 && cur === prevAcc) break;
+          if (k >= 5 && cur === prevAcc) break;
           prevAcc = cur;
         }
         const info = await g.p.evaluate(() => {
@@ -1207,7 +1213,9 @@ for (const [w, h, vp] of VPS) {
       try {
         // §30 ronde 2: the focus lands after the route swap; 2.5s was too tight on a slow runner
         // (focusOk false while rFocus.h1 was already true a tick later)
-        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 4500 });
+        // poll on a timer, not rAF: the reduced-motion page is a separate (background) tab and
+        // Chromium throttles its rAF, so an rAF poll could time out with the focus already set
+        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 4500, polling: 100 });
         focusOk = true;
       } catch {}
       const reducedMs = await r.p.evaluate(() => window.__reducedMs || Math.round(performance.now() - (window.__clickT || performance.now())));
@@ -3556,18 +3564,32 @@ for (const [w, h, vp] of VPS) {
       window.scrollTo(0, Math.round(top + rg * q));
     }, p);
     const mix = [];
-    await stepTo(0.2);
-    await page.waitForTimeout(400);
-    for (let i = 0; i <= 12; i++) {
-      await stepTo(0.204 + i * 0.002);
-      mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
-      await page.waitForTimeout(50);
+    // walk to the first theme flip in sub-snap steps (never |Δp|>0.12 or the theme snaps),
+    // then hold still so the 560ms crossfade is not restarted mid-flight while we watch it
+    const themeOf = () => page.evaluate(() => document.documentElement.dataset.theme || null);
+    const t0Theme = await themeOf();
+    let flipped = false;
+    for (let q = 0.02; q <= 0.30 && !flipped; q += 0.02) {
+      await stepTo(q);
+      await page.waitForTimeout(140);
+      if ((await themeOf()) !== t0Theme) flipped = true;
     }
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 16; i++) {
       mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
       await page.waitForTimeout(60);
     }
-    // §35 2b.2 chapter handoff: exactly one active chapter, token-timed in/out, direction kept
+    // §35 2b.2 chapter handoff: land inside a real chapter — a Turn is a gap in the
+    // chapter model, so reading there reports no active chapter and no handoff target
+    const stateNow = () => page.evaluate(() => {
+      const a = [...document.querySelectorAll('.view--showcase .chapters .chapter.is-active')];
+      return { n: a.length, beat: a[0]?.dataset.chapter ?? null };
+    });
+    for (const q of [0.248, 0.251, 0.245, 0.254]) {
+      await stepTo(q);
+      await page.waitForTimeout(600);
+      const s = await stateNow();
+      if (s.n === 1 && s.beat) break;
+    }
     const chapter = await page.evaluate(() => {
       const chs = [...document.querySelectorAll('.view--showcase .chapters .chapter')];
       const active = chs.filter((c) => c.classList.contains('is-active'));

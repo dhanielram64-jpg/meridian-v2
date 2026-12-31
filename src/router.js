@@ -141,12 +141,16 @@ export function createRouter({ scroll }) {
   let pending = null;
   // §35 g25: the gate may step the conductor itself — the runner's frame rate must not
   // decide whether a mid-transition sample exists.
-  let tlRef = null;
+  let tlRef = null, stepRef = null;
   if (!motion.seek) {
     motion.seek = (p) => {
       if (!tlRef) return 0;
+      const q = Math.min(1, Math.max(0, +p || 0));
       tlRef.pause();
-      tlRef.progress(Math.min(1, Math.max(0, +p || 0)));
+      tlRef.progress(q);
+      // gsap does not always render a child tween on the seek that follows its creation, so
+      // the conductor steps its own progress too: one sample per seek, no frame-rate luck
+      stepRef?.(q);
       return 1;
     };
   }
@@ -230,6 +234,7 @@ export function createRouter({ scroll }) {
       }
     };
 
+    stepRef = onProgress;
     if (mode) await gl.play(mode, { from, to: key, dir: tr.dir, swap: doSwap, tl, dur: T / 1000, onProgress });
     else doSwap();
 
@@ -240,6 +245,7 @@ export function createRouter({ scroll }) {
     }
     if (!mode && !reduced) await nextFrame();
     tlRef = null;
+    stepRef = null;
     viewOf(key).classList.remove('is-entering');
     const h1 = viewOf(key).querySelector('h1');
     h1?.focus?.({ preventScroll: true });
