@@ -582,3 +582,29 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(css.includes('.coda-end-rule'), 'end card draws its own hairline');
   console.log('motion §35 2b ok');
 }
+
+// --- §35 2c boot: honest milestones, no fixed duration ---
+{
+  const fs = await import('node:fs');
+  const { bootFailsafe, bootShouldShow, bootProgress, bootLabel } = await import('../src/core/boot.js');
+  const { chapterHandoff } = await import('../src/core/motion.js');
+  assert.equal(bootFailsafe, 3500);
+  assert.equal(bootShouldShow(180, false, false), true, 'slow cold load shows');
+  assert.equal(bootShouldShow(179, false, false), false, 'warm load never flashes');
+  assert.equal(bootShouldShow(400, true, false), false, 'ready means no loader');
+  assert.equal(bootShouldShow(400, false, true), false, 'reduced motion skips the loader');
+  const steps = [{}, { fonts: true }, { fonts: true, stage: true }, { fonts: true, stage: true, route: true }];
+  const ps = steps.map(bootProgress);
+  assert.deepEqual(ps, [0, 1 / 3, 2 / 3, 1]);
+  assert.ok(ps.every((v, i) => v >= 0 && v <= 1 && (i === 0 || v >= ps[i - 1])), 'progress is monotonic 0..1');
+  assert.deepEqual(ps.map(bootLabel), ['Setting the type', 'Winding the movement', 'Ready', 'Ready']);
+  assert.equal(bootLabel(0.66), 'Winding the movement');
+  const b = chapterHandoff(1);
+  assert.equal(b.outOpacity, 0, 'chapter handoff leaves nothing behind at q=1');
+  assert.ok(chapterHandoff(0.2).outOpacity >= chapterHandoff(0.4).outOpacity, 'handoff is monotonic');
+  const bootSrc = fs.readFileSync(new URL('../src/core/boot.js', import.meta.url), 'utf8');
+  assert.ok(bootSrc.includes("setAttribute('aria-hidden', 'true')"), 'brief says aria-hidden');
+  assert.ok(!fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8').includes('id="boot"'), 'no static boot markup');
+  assert.ok(!bootSrc.includes('localStorage'), 'client routes never re-show the loader');
+  console.log('motion §35 2c ok');
+}

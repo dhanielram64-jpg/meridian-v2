@@ -1416,6 +1416,40 @@ def main():
                 need(ce.get('text') == 'Meridian', f"end card wordmark {ce.get('text')!r}")
                 need((ce.get('end') or 0) >= 0.99, f"motion.coda.end {ce.get('end')}")
                 need('matrix' in (ce.get('rule') or ''), f"end-card hairline not drawn ({ce.get('rule')})")
+            elif g == 25 and r.get('probe') == 'boot':
+                # §35 2c: an honest boot loader — only when readiness is really slow, never stuck
+                cb = (r.get('cold') or {}).get('boot') or {}
+                need(cb, "boot stats missing from __meridianStats()")
+                need((r.get('cold') or {}).get('overlay') is False, "boot overlay still up 3.6s after load")
+                ms = cb.get('milestones') or {}
+                if cb.get('failsafe'):
+                    need(cb.get('readyAt') is not None, "failsafe fired without a ready mark")
+                else:
+                    need(all(ms.get(k) is True for k in ('fonts', 'stage', 'route')), f"boot milestones incomplete {ms}")
+                if cb.get('shown'):
+                    need(cb.get('readyAt') is not None and (cb.get('ms') or 99999) <= 3500,
+                         f"boot exit ran {cb.get('ms')}ms after start")
+                h1 = (r.get('cold') or {}).get('h1') or {}
+                need((h1.get('op') or 0) >= 0.99 and h1.get('vis') == 'visible', f"hero not visible after boot ({h1})")
+                wb = (r.get('warm') or {}).get('boot') or {}
+                need(wb.get('shown') is False or (wb.get('ms') or 99999) <= 1200,
+                     f"warm reload flashed the loader ({wb.get('ms')}ms)")
+                rd = r.get('reduced') or {}
+                need((rd.get('boot') or {}).get('shown') is False, "reduced motion still showed the loader")
+                need(((rd.get('h1') or {}).get('op') or 0) >= 0.99, f"reduced hero hidden behind boot ({rd.get('h1')})")
+                ho = r.get('hold') or {}
+                need(ho.get('overlay') is True, "?boot=hold did not keep the overlay")
+                need(ho.get('hidden') is True, "#boot is not aria-hidden")
+                need(ho.get('pointer') == 'none', f"#boot blocks clicks ({ho.get('pointer')})")
+                need(abs((((ho.get('boot') or {}).get('progress')) or 0) - 0.66) <= 0.01, f"?boot=hold progress {(ho.get('boot') or {}).get('progress')}")
+                need(ho.get('label') == 'Winding the movement', f"?boot=hold label {ho.get('label')!r}")
+                need(ho.get('mark') == 'MERIDIAN', f"?boot=hold wordmark {ho.get('mark')!r}")
+                need(ho.get('arc') not in (None, ''), "boot arc never drew")
+                need((r.get('afterEsc') or {}).get('overlay') is False, "Esc did not dismiss the loader")
+                need((r.get('afterClick') or {}).get('overlay') is False, "click did not dismiss the loader")
+                need((r.get('clientRoute') or {}).get('overlay') is False, "a client route re-showed the loader")
+                if r['vp'] == 'd1440':
+                    need(os.path.exists(os.path.join(OUT, 'd1440-boot-mid.jpg')), "d1440-boot-mid.jpg missing")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

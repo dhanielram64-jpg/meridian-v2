@@ -3697,6 +3697,72 @@ for (const [w, h, vp] of VPS) {
     console.log(vp, 'g25-refine', JSON.stringify({ mix: [seen.length ? Math.min(...seen) : null, seen.length ? Math.max(...seen) : null], ch: [chapter.active, chapter.inDur, chapter.outDur, chapter.dir], dis: (tables.dissolve || []).length, org: origin?.inline, coda: codaEnd?.end, deep }));
     await page.close();
   }
+  /* ---------------- §35 2c: boot loader (g25) ---------------- */
+  {
+    const mk = async (extra = {}) => {
+      const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, ...extra });
+      const p = await c.newPage(); watch(p);
+      return { c, p };
+    };
+    const snap = (p) => p.evaluate(() => {
+      const b = window.__meridianStats?.()?.boot || null;
+      const ov = document.getElementById('boot');
+      const h1 = document.querySelector('.hero h1') || document.querySelector('h1');
+      const cs = h1 ? getComputedStyle(h1) : null;
+      const arc = ov?.querySelector('.boot-arc-fill');
+      return {
+        boot: b ? JSON.parse(JSON.stringify(b)) : null,
+        overlay: !!ov,
+        hidden: ov ? ov.getAttribute('aria-hidden') === 'true' : null,
+        pointer: ov ? getComputedStyle(ov).pointerEvents : null,
+        arc: arc ? arc.style.strokeDashoffset : null,
+        label: ov ? (ov.querySelector('.boot-label')?.textContent || '').trim() : null,
+        mark: ov ? (ov.querySelector('.boot-mark')?.textContent || '') : null,
+        sceneHidden: ov ? getComputedStyle(ov).display === 'none' : null,
+        h1: h1 ? { op: +cs.opacity, vis: cs.visibility } : null,
+      };
+    });
+    // cold: brand new context, nothing cached
+    const cc = await mk();
+    await cc.p.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    const atLoad = await snap(cc.p);
+    await cc.p.waitForTimeout(3600); // the hard failsafe is 3500ms from install
+    const cold = await snap(cc.p);
+    // warm reload in the same context
+    await cc.p.reload({ waitUntil: 'load', timeout: 90000 });
+    await cc.p.waitForTimeout(1300);
+    const warm = await snap(cc.p);
+    // a client route change must never bring the loader back
+    await cc.p.evaluate(() => document.querySelector('[data-nav="studio"]')?.click());
+    await cc.p.waitForTimeout(1300);
+    const clientRoute = await snap(cc.p);
+    await cc.c.close();
+
+    const rc = await mk({ reducedMotion: 'reduce' });
+    await rc.p.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await rc.p.waitForTimeout(400);
+    const reduced = await snap(rc.p);
+    await rc.c.close();
+
+    // ?boot=hold: deterministic mid frame, then Esc / click dismiss it
+    const hc = await mk();
+    await hc.p.goto(URL + '/?boot=hold', { waitUntil: 'load', timeout: 90000 });
+    await hc.p.waitForTimeout(700);
+    const hold = await snap(hc.p);
+    if (vp === 'd1440') await hc.p.screenshot({ path: path.join(OUT, `${vp}-boot-mid.jpg`), type: 'jpeg', quality: 82 });
+    await hc.p.keyboard.press('Escape');
+    await hc.p.waitForTimeout(250);
+    const afterEsc = await snap(hc.p);
+    await hc.p.goto(URL + '/?boot=hold', { waitUntil: 'load', timeout: 90000 });
+    await hc.p.waitForTimeout(700);
+    await hc.p.evaluate(() => document.body.click());
+    await hc.p.waitForTimeout(250);
+    const afterClick = await snap(hc.p);
+    await hc.c.close();
+
+    emit({ vp, id: 'g25-boot', section: 'gate', gate: 25, probe: 'boot', atLoad, cold, warm, clientRoute, reduced, hold, afterEsc, afterClick });
+    console.log(vp, 'g25-boot', JSON.stringify({ load: atLoad.boot, cold: cold.boot && { shown: cold.boot.shown, ms: cold.boot.ms, failsafe: cold.boot.failsafe, m: cold.boot.milestones }, ov: cold.overlay, h1: cold.h1?.op, warm: warm.boot && { shown: warm.boot.shown, ms: warm.boot.ms }, red: reduced.boot?.shown, hold: [hold.boot?.progress, hold.label, hold.overlay], esc: afterEsc.overlay, click: afterClick.overlay, nav: clientRoute.overlay }));
+  }
   await ctx.close();
 }
 

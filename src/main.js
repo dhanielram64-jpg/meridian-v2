@@ -8,7 +8,9 @@ import './styles/atelier.css';
 import './styles/callouts.css';
 import './styles/pack.css';
 import './styles/maison.css';
+import './styles/boot.css';
 import { createScroll } from './core/scroll.js';
+import { installBoot } from './core/boot.js';
 import { createRouter } from './router.js';
 import { initHeader } from './ui/header.js';
 import { mountBlueprints } from './ui/blueprint.js';
@@ -37,6 +39,8 @@ window.__meridianDebug = { smudge: (on = true) => setSmudge(!!on), ground: (on =
 const html = document.documentElement;
 // §31: one quality tier for the session, chosen once before the stage boots.
 html.dataset.quality = detectTier();
+const boot = installBoot();
+document.fonts?.ready.then(() => boot.mark('fonts'));
 const scroll = createScroll();
 initHeader();
 mountBlueprints();
@@ -201,6 +205,7 @@ initLost();
 initA11y({ router, studio });
 router.setOverlay(overlay);
 router.start();
+requestAnimationFrame(() => boot.mark('route'));
 
 // Lazy GL on idle: shell text first, WebGL stage + active world after (V2.3).
 async function bootGL() {
@@ -210,9 +215,11 @@ async function bootGL() {
     glRef = gl;
     html.classList.add('has-gl');
     router.attachGL(gl);
+    requestAnimationFrame(() => boot.mark('stage'));
     glRef?.activeWorld?.setProgress?.(story.progress);
     if (coda.isActive?.()) swapCodaWorld(true); // arrived deep-linked into the coda before GL booted
   } catch (err) {
+    boot.mark('stage'); // poster fallback is a real stage decision, never blocks the loader
     html.classList.add('no-gl');
     console.warn('WebGL unavailable — poster fallback active.', err);
   }
