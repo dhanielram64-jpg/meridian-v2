@@ -375,7 +375,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     copyTok = setTimeout(() => {
       const s2 = panelEl.querySelector('[data-copy-status]');
       if (s2) { s2.textContent = ''; delete s2.dataset.state; }
-    }, 2500);
+    }, 1600);
   }
 
   chronoEl.addEventListener('click', (e) => {

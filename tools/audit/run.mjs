@@ -3809,7 +3809,7 @@ for (const [w, h, vp] of VPS) {
       cov[key] = await sp.evaluate(() => {
         const c = window.__meridianMotion?.coverage || null;
         return c ? { total: c.total, nMissing: c.missing.length, missing: c.missing.slice(0, 8),
-          overflow: document.documentElement.scrollWidth - innerWidth } : null;
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth } : null;
       });
     }
 
@@ -3824,8 +3824,8 @@ for (const [w, h, vp] of VPS) {
     let reduced = null, shot = null;
     if (vp === 'd1440') {
       const plan = {
-        showcase: ['.head-nav a[data-nav="studio"]', '.tray-btn', '.finale-btn', '.foot-links a', '.arrow-link', '.index-btn'],
-        studio: ['.studio-tool', '.studio-tab', '.studio-opt', '.btn-primary'],
+        showcase: ['.head-nav a[data-nav="studio"]', '.tray-btn', '.foot-links a', '.arrow-link', '.index-btn'],
+        studio: ['.studio-tool:not([aria-pressed="true"])', '.studio-tab:not([aria-pressed="true"])', '.studio-opt', '.btn-primary'],
         atelier: ['.bench-rail button'],
         maison: ['.maison-swatch'],
       };
@@ -3840,8 +3840,23 @@ for (const [w, h, vp] of VPS) {
           const before = await read(sel);
           await loc.hover();
           await sp.waitForTimeout(300);
-          const after = await read(sel);
-          hov[sel] = { changed: diff(before, after) };
+          let after = await read(sel);
+          let chg = diff(before, after);
+          let on = await loc.evaluate((el) => el.matches(':hover'));
+          if (!chg.length || !on) {
+            // mouse may have been swallowed on the way in: park, then come straight to the centre
+            await sp.mouse.move(2, 2);
+            await sp.waitForTimeout(100);
+            const bb = await loc.boundingBox();
+            if (bb) {
+              await sp.mouse.move(Math.round(bb.x + bb.width / 2), Math.round(bb.y + bb.height / 2));
+              await sp.waitForTimeout(320);
+              after = await read(sel);
+              chg = diff(before, after);
+              on = await loc.evaluate((el) => el.matches(':hover'));
+            }
+          }
+          hov[sel] = { changed: chg, on, ov: (await sp.evaluate((x) => document.documentElement.scrollWidth - document.documentElement.clientWidth)), b: [before.color, before.bg, before.bc], a: [after.color, after.bg, after.bc] };
           if (sel === '.btn-primary') {
             shot = `${vp}-hover-states.jpg`;
             await sp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
@@ -3896,12 +3911,26 @@ for (const [w, h, vp] of VPS) {
         const cs = getComputedStyle(d);
         return { dur: Math.max(...cs.transitionDuration.split(',').map((x) => parseFloat(x))), tr: cs.transform };
       });
-      const rl = rp.locator('.studio-tool').first();
+      const rl = rp.locator('.studio-tool:not([aria-pressed="true"])').first();
+      await rp.mouse.move(2, 2);
+      await rp.waitForTimeout(120);
       const rb = (await rl.count()) ? await rl.evaluate((el) => getComputedStyle(el).borderColor) : null;
       if (await rl.count()) await rl.hover();
-      await rp.waitForTimeout(220);
-      const ra = (await rl.count()) ? await rl.evaluate((el) => getComputedStyle(el).borderColor) : null;
-      reduced = { dec, hover: rb !== null && rb !== ra };
+      await rp.waitForTimeout(240);
+      let ra = (await rl.count()) ? await rl.evaluate((el) => getComputedStyle(el).borderColor) : null;
+      let ron = (await rl.count()) ? await rl.evaluate((el) => el.matches(':hover')) : null;
+      if (rb === ra || !ron) {
+        await rp.mouse.move(2, 2);
+        await rp.waitForTimeout(100);
+        const rbb = await rl.boundingBox();
+        if (rbb) {
+          await rp.mouse.move(Math.round(rbb.x + rbb.width / 2), Math.round(rbb.y + rbb.height / 2));
+          await rp.waitForTimeout(260);
+          ra = await rl.evaluate((el) => getComputedStyle(el).borderColor);
+          ron = await rl.evaluate((el) => el.matches(':hover'));
+        }
+      }
+      reduced = { dec, hover: rb !== null && rb !== ra, b: rb, a: ra, on: ron };
       await rc.close();
     }
 

@@ -1424,11 +1424,12 @@ def main():
                     need(c, f"motion.coverage missing on {k}")
                     need(c.get('nMissing') == 0, f"{k}: controls without a state transition {c.get('missing')}")
                     need((c.get('total') or 0) >= 4, f"{k}: coverage saw only {c.get('total')} controls")
-                    need((c.get('overflow') or 99) <= 1, f"{k}: horizontal overflow {c.get('overflow')}px")
+                    _ov = c.get('overflow')
+                    need((99 if _ov is None else _ov) <= 1, f"{k}: horizontal overflow {_ov}px")
                 if r.get('vp') == 'd1440':
                     hov = {k: v for k, v in (r.get('hov') or {}).items() if not v.get('absent')}
                     changed = [k for k, v in hov.items() if v.get('changed')]
-                    need(len(changed) >= 8, f"only {len(changed)}/{len(hov)} controls changed on hover: {sorted(hov)}")
+                    need(len(changed) >= 8, f"only {len(changed)}/{len(hov)} controls changed on hover: {sorted(hov)} on={[k for k, v in hov.items() if v.get('on')]}")
                     press = {k: v for k, v in (r.get('press') or {}).items() if not v.get('absent')}
                     need(len(press) >= 3, f"press probe tested {len(press)} buttons")
                     for k, v in press.items():
