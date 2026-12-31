@@ -18,9 +18,9 @@ html[data-route='studio'] .site-foot { display: none; }
   font-size: 0.74rem;
   letter-spacing: 0.09em;
   text-transform: uppercase;
-  transition: background 100ms var(--ease-out), color 100ms var(--ease-out);
+  transition: background 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
 }
-.btn-primary:hover { background: var(--fg); border-color: var(--fg); color: var(--field); transition-duration: 0s; }
+.btn-primary:hover { background: var(--fg); border-color: var(--fg); color: var(--field); }
 
 .view--studio .studio-inner {
   position: relative;

@@ -608,3 +608,28 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(!bootSrc.includes('localStorage'), 'client routes never re-show the loader');
   console.log('motion §35 2c ok');
 }
+
+// --- §35 2d universal state transitions: one selector list, one allowed-prop list ---
+{
+  const { INTERACTIVE_SELECTORS, hasStateTransition, stateTransitionFor, isAllowedTransitionProp } =
+    await import('../src/core/states.js');
+  assert.ok(INTERACTIVE_SELECTORS.includes('a[href]') && INTERACTIVE_SELECTORS.includes('button'), 'covers links and buttons');
+  assert.equal(hasStateTransition({ transitionProperty: 'none', transitionDuration: '0s' }), false, 'transition:none is not a transition');
+  assert.equal(hasStateTransition({ transitionProperty: 'color', transitionDuration: '0s' }), false, 'zero duration is a snap');
+  assert.equal(hasStateTransition({ transitionProperty: 'color', transitionDuration: '0s, 180ms' }), true, 'any non-zero entry counts');
+  for (const kind of ['button', 'link', 'input', 'card', 'tab']) {
+    const t = stateTransitionFor(kind);
+    assert.ok(t.duration >= 90 && t.duration <= 280, `${kind} duration ${t.duration} sits in the hover range`);
+    assert.ok(t.props.length > 0 && t.props.every(isAllowedTransitionProp), `${kind} only animates paint props`);
+  }
+  assert.equal(isAllowedTransitionProp('width'), false);
+  assert.equal(isAllowedTransitionProp('height'), false);
+  assert.equal(isAllowedTransitionProp('top'), false);
+  assert.equal(isAllowedTransitionProp('left'), false);
+  assert.equal(isAllowedTransitionProp('border-color'), true);
+  const css = (await import('node:fs')).readFileSync(new URL('../src/styles/states.css', import.meta.url), 'utf8');
+  assert.ok(/:where\(/.test(css), 'shared rule stays at zero specificity');
+  assert.ok(!/transition[^;]*(width|height|top|left)/.test(css), 'no layout prop in a transition');
+  assert.ok(/prefers-reduced-motion/.test(css), 'reduced motion has its own branch');
+  console.log('motion §35 2d ok');
+}

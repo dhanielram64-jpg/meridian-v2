@@ -3150,11 +3150,14 @@ for (const [w, h, vp] of VPS) {
     const dlp = p.waitForEvent('download', { timeout: 25000 });
     await p.click('[data-save-card]');
     const dl = await dlp;
+    // read the status before saveAs: writing a 1200x1500 PNG to disk on a slow runner can
+    // outlive the 2.5s status timeout and clear the text
+    const cardStatus = (await p.locator('[data-copy-status]').textContent()) || '';
     const cardPath = path.join(OUT, `${vp}-studio-card.png`);
     await dl.saveAs(cardPath);
     out.card = {
       fn: dl.suggestedFilename(), size: fs.statSync(cardPath).size,
-      status: (await p.locator('[data-copy-status]').textContent()) || '',
+      status: cardStatus,
       stateSame: await p.evaluate((s0) => JSON.stringify(localStorage) === s0, ls0),
       search: await p.evaluate(() => location.search),
     };

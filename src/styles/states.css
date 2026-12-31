@@ -1,0 +1,47 @@
+/* §35 2d — universal state transitions.
+   The :where() rule sits at zero specificity, so every existing per-component
+   transition still wins; elements that had none (footer links, swatches, index
+   ticks, …) now get the shared 180ms state transition. */
+:where(a[href], button, [role="button"], input, select, textarea, summary, [tabindex="0"], label[for]) {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--dur-fast, 180ms);
+  transition-timing-function: var(--ease-out);
+}
+
+/* press: 100ms, transform only where a real pointer can hover */
+@media (hover: hover) and (pointer: fine) {
+  :where(button, [role="button"], .btn-primary, .finale-btn, .index-act, .tray-step, .studio-tab):active {
+    transform: translateY(1px);
+    transition-duration: 100ms;
+  }
+}
+
+/* footer links: same left-to-right hairline as the header nav */
+.foot-links a { position: relative; }
+.foot-links a::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms var(--ease-out);
+}
+.foot-links a:hover::after,
+.foot-links a:focus-visible::after { transform: scaleX(1); }
+
+/* inputs: focus ring eases in instead of snapping (the field keeps its outline) */
+:where(input, select, textarea):focus-visible {
+  transition-duration: var(--dur-fast, 180ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :where(a[href], button, [role="button"], input, select, textarea, summary, [tabindex="0"]) {
+    transition-duration: 120ms;
+  }
+  .foot-links a::after { transition: none; }
+  :where(button, [role="button"], .btn-primary, .finale-btn):active { transform: none; }
+}

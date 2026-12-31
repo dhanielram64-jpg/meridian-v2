@@ -9,6 +9,7 @@ import './styles/callouts.css';
 import './styles/pack.css';
 import './styles/maison.css';
 import './styles/boot.css';
+import './styles/states.css';
 import { createScroll } from './core/scroll.js';
 import { installBoot } from './core/boot.js';
 import { createRouter } from './router.js';

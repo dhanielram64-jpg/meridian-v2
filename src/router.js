@@ -2,6 +2,7 @@ import gsap from 'gsap';
 import { SITE } from './config/site.js';
 import { ROUTE_THEME, THEMES, applyTheme, lerpTheme, stepTheme } from './core/theme.js';
 import { cssMs, smoothstep } from './core/motion.js';
+import { motionCoverage } from './core/states.js';
 import { routeTransition, WIPE_VARIANTS, PATH_VARIANTS } from './core/routeTransition.js';
 import { indexOfSelected } from './core/session.js';
 import { MODELS } from './config/showcase.js';
@@ -143,6 +144,10 @@ export function createRouter({ scroll }) {
   // decide whether a mid-transition sample exists.
   let tlRef = null, stepRef = null;
   if (!motion.themeStep) motion.themeStep = stepTheme;
+  // §35 2d: coverage is computed on read so it always reflects the live DOM of the current route.
+  if (!Object.getOwnPropertyDescriptor(motion, 'coverage')) {
+    Object.defineProperty(motion, 'coverage', { get: () => motionCoverage(document, current), enumerable: true });
+  }
   if (!motion.seek) {
     motion.seek = (p) => {
       // both refs are set in the same tick, but a probe that seeks between them would report

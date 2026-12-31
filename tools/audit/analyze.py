@@ -1416,6 +1416,30 @@ def main():
                 need(ce.get('text') == 'Meridian', f"end card wordmark {ce.get('text')!r}")
                 need((ce.get('end') or 0) >= 0.99, f"motion.coda.end {ce.get('end')}")
                 need('matrix' in (ce.get('rule') or ''), f"end-card hairline not drawn ({ce.get('rule')})")
+            elif g == 25 and r.get('probe') == 'states':
+                # §35 2d: every visible control eases between states; hover/press/focus actually move
+                cov = r.get('cov') or {}
+                for k in ('showcase', 'studio', 'atelier', 'maison'):
+                    c = cov.get(k)
+                    need(c, f"motion.coverage missing on {k}")
+                    need(c.get('nMissing') == 0, f"{k}: controls without a state transition {c.get('missing')}")
+                    need((c.get('total') or 0) >= 4, f"{k}: coverage saw only {c.get('total')} controls")
+                    need((c.get('overflow') or 99) <= 1, f"{k}: horizontal overflow {c.get('overflow')}px")
+                if r.get('vp') == 'd1440':
+                    hov = {k: v for k, v in (r.get('hov') or {}).items() if not v.get('absent')}
+                    changed = [k for k, v in hov.items() if v.get('changed')]
+                    need(len(changed) >= 8, f"only {len(changed)}/{len(hov)} controls changed on hover: {sorted(hov)}")
+                    press = {k: v for k, v in (r.get('press') or {}).items() if not v.get('absent')}
+                    need(len(press) >= 3, f"press probe tested {len(press)} buttons")
+                    for k, v in press.items():
+                        need(v.get('changed'), f"{k}: mouse down changed nothing")
+                        need('tr' in v['changed'] or 'bg' in v['changed'], f"{k}: press changed only {v['changed']}")
+                    f = r.get('focus') or {}
+                    need(f.get('ok') is True, f"keyboard focus drew no outline/shadow {f.get('last')}")
+                    rd = r.get('reduced') or {}
+                    need(((rd.get('dec') or {}).get('dur', 9)) <= 0.12, f"reduced motion still transitions {rd.get('dec')}")
+                    need(rd.get('hover') is True, "reduced motion: hover stopped changing colour")
+                    need(r.get('shot') and os.path.exists(os.path.join(OUT, r['shot'])), "hover-states screenshot missing")
             elif g == 25 and r.get('probe') == 'boot':
                 # §35 2c: an honest boot loader — only when readiness is really slow, never stuck
                 cb = (r.get('cold') or {}).get('boot') or {}
