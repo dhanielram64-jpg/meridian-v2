@@ -414,7 +414,8 @@ for (const [w, h, vp] of VPS) {
           // measure the plate's padding box: a bottom-layout plate carries its own 1px
           // border-top, and counting the plate's rule as "scene under the copy" failed the
           // overlap gate on every short bottom plate (200/boxHeight %)
-          const bw = tx ? [tx.clientLeft, tx.clientTop] : [0, 0];
+          // +2: the 1px hairline (ch-text::before) lives inside the padding box, one row below the clip
+          const bw = tx ? [tx.clientLeft + 1, tx.clientTop + 1] : [0, 0];
           return {
             hud: hr && hr.width > 1 ? { l: Math.round(hr.left), t: Math.round(hr.top), r: Math.round(hr.right), b: Math.round(hr.bottom) } : null,
             rect: r && r.width ? { l: Math.max(0, Math.ceil(r.left) + bw[0] + 1), t: Math.max(0, Math.ceil(r.top) + bw[1] + 1), r: Math.min(innerWidth, Math.floor(r.right) - bw[0] - 1), b: Math.min(innerHeight, Math.floor(r.bottom) - bw[1] - 1) } : null,
@@ -1084,10 +1085,11 @@ for (const [w, h, vp] of VPS) {
         // equal samples count as settled — a slow frame used to make two 80ms samples
         // identical while the fade was still climbing
         let prevAcc = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-        for (let k = 0; k < 12; k++) {
+        for (let k = 0; k < 14; k++) {
           await g.p.waitForTimeout(120);
-          const cur = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-          if (k >= 5 && cur === prevAcc) break;
+          const [cur, mx] = await g.p.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), window.__meridianMotion?.themeMix ?? 1]);
+          // equal samples while the 400ms crossfade is still climbing is just a stalled frame
+          if (k >= 5 && cur === prevAcc && mx >= 0.999) break;
           prevAcc = cur;
         }
         const info = await g.p.evaluate(() => {
@@ -3486,6 +3488,9 @@ for (const [w, h, vp] of VPS) {
   /* ---------------- §35 2a: route transition conductor (g25) ---------------- */
   {
     const page = await ctx.newPage();
+    // a background tab gets its rAF throttled: the 700ms conductor then finishes before the
+    // probe can seek into it, and the timeline promise resolves hundreds of ms late
+    await page.bringToFront();
     watch(page);
     const nav = (key) => page.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
     const read = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__meridianMotion || null)));
@@ -3500,7 +3505,7 @@ for (const [w, h, vp] of VPS) {
       }
       return 0;
     };
-    const started = (to) => page.waitForFunction((t) => window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt == null, to, { timeout: 25000 }).catch(() => {});
+    const started = (to) => page.waitForFunction((t) => window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt == null, to, { timeout: 25000, polling: 100 }).catch(() => {});
     const finish = async (view, to) => {
       for (let i = 0; i < 80; i++) {
         const done = await page.evaluate(([v, t]) => document.body.dataset.view === v && window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt != null && (window.__meridianMotion.active ?? 0) === 0, [view, to]);
