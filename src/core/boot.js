@@ -93,14 +93,15 @@ export function installBoot({ hold = false } = {}) {
   const mark = (k) => {
     if (!(k in bootState.milestones) || bootState.milestones[k]) return;
     bootState.milestones[k] = true;
+    if (held) return; // ?boot=hold freezes the frame at 0.66 for the screenshot
     bootState.progress = bootProgress(bootState.milestones);
     draw(bootState.progress);
     settle();
   };
 
-  if (held) { bootState.progress = 0.66; show(0.66); return { mark, leave }; }
   document.addEventListener('keydown', skip);
   document.addEventListener('click', skip, true);
+  if (held) { bootState.progress = 0.66; show(0.66); return { mark, leave }; }
   if (!lite) {
     setTimeout(() => {
       if (bootShouldShow(performance.now() - t0, ready(), false)) show(bootState.progress);
