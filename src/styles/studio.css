@@ -150,9 +150,7 @@ html[data-route='studio'] .site-foot { display: none; }
   pointer-events: none;
 }
 .loupe[hidden] { display: none; }
-/* §29: the lens is placed by an inline transform the moment it opens — it must not ride the
-   view's per-child opacity/transform entrance transition (it slid in from the corner). */
-.view .view-inner > .loupe { transition: none; }
+/* §35 2a.2: the lens needs no opt-out any more — route transitions only hit .view-anim. */
 .loupe-lens { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--field); }
 .loupe-tag {
   position: absolute;

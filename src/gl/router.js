@@ -46,7 +46,7 @@ export function createGLRouter(canvas, opts = {}) {
         for (const ch of o.children) walk(ch);
       };
       walk(stage.scene);
-      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), frames, hidden: document.hidden, dbg: active?.debug?.() ?? null, studio: active?.studioStats?.() ?? null };
+      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), frames, hidden: document.hidden, dbg: active?.debug?.() ?? null, studio: active?.studioStats?.() ?? null, motion: window.__meridianMotion ?? null };
     };
   }
 
@@ -87,13 +87,20 @@ export function createGLRouter(canvas, opts = {}) {
     return fly ? 'fly' : 'wipe';
   }
 
+  // §35 2a.1: the single progress point where the world swaps — the wipe is at full cover,
+  // the fly is at the bottom of its dip. The conductor uses it to fold theme + DOM into it.
+  const swapAt = (mode) => (mode === 'wipe' ? 0.55 : 0.5);
+
   function variantFor(from, to) {
     if (to === 'atelier') return 0; // ripple
     if (to === 'lost') return 1; // chromatic
+    if (to === 'studio') return 3; // §35 2a.6 brass light-sweep
     return 2; // pixel dissolve
   }
 
-  function play(mode, { from, to, swap }) {
+  // §35 2a.1: the route conductor (router.js) owns the timeline; play() only feeds it
+  // progress + swap at the safe point, so one gsap.timeline drives wipe, DOM and theme.
+  function play(mode, { from, to, swap, tl, dur, onProgress }) {
     if (mode === 'cut') {
       swap();
       return Promise.resolve();
@@ -115,26 +122,25 @@ export function createGLRouter(canvas, opts = {}) {
         });
       }
       const state = { p: 0 };
-      gsap.to(state, {
+      const run = {
         p: 1,
-        duration: mode === 'wipe' ? 0.56 : 0.7,
+        duration: dur ?? (mode === 'wipe' ? 0.56 : 0.7),
         ease: mode === 'wipe' ? 'none' : 'sine.inOut',
         onUpdate: () => {
-          if (mode === 'wipe') {
-            wipe.set(state.p, performance.now() / 1000);
-            if (state.p >= 0.55) once();
-          } else {
-            const k = smoothstep(0, 1, state.p < 0.32 ? state.p / 0.32 : 1 - (state.p - 0.32) / 0.68);
-            active?.fly?.(k);
-            if (state.p >= 0.32) once();
-          }
+          const at = swapAt(mode);
+          if (mode === 'wipe') wipe.set(state.p, performance.now() / 1000);
+          else active?.fly?.(smoothstep(0, 1, state.p < at ? state.p / at : 1 - (state.p - at) / (1 - at)));
+          if (state.p >= at) once();
+          onProgress?.(state.p);
         },
         onComplete: () => {
           if (mode === 'wipe') wipe.end();
           else active?.fly?.(0);
           resolve();
         },
-      });
+      };
+      if (tl) tl.to(state, run, 0);
+      else gsap.to(state, run);
     });
   }
 
@@ -170,6 +176,7 @@ export function createGLRouter(canvas, opts = {}) {
     },
     play,
     modeFor,
+    swapAt,
     get activeKey() { return activeKey; },
     get activeWorld() { return active; },
     dispose() {

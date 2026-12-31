@@ -1,7 +1,7 @@
 import { STUDIO, byId, optionOf, priceOf, money } from '../config/models.js';
 import { variantOf, setVariantOption, resetVariant, addToTray, subscribe } from './store.js';
 import { getSelected, setSelected } from '../core/session.js';
-import { applyStudioAccent } from '../core/theme.js';
+import { applyStudioAccent, fadeStudioAccent } from '../core/theme.js';
 import { clockNow, parseStudioQuery, buildStudioQuery } from '../core/horology.js';
 import { prefersReducedMotion } from '../core/motion.js';
 import { createLoupe } from './loupe.js';
@@ -263,7 +263,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     if (!b || b.dataset.model === current) return;
     current = b.dataset.model;
     setSelected(current);
-    applyStudioAccent(current);
+    fadeStudioAccent(current);
     closeLoupe();
     renderPanel();
     syncWorld(false);
@@ -763,7 +763,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
       if (!byId(id)) return;
       current = id;
       setSelected(id);
-      applyStudioAccent(id);
+      fadeStudioAccent(id);
       if (active) { renderPanel(); syncWorld(false); syncUrl(); }
     },
     optionOf,

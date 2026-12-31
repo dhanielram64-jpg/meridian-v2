@@ -446,22 +446,23 @@ html.js .view { display: none; }
 html.js .view.is-current { display: flex; }
 .view-inner { flex: 1; display: flex; flex-direction: column; width: 100%; }
 
-/* route transitions: out 220ms, in 380ms stagger (V2.16) */
-.view .view-inner > * {
-  transition: opacity 380ms var(--ease-out), transform 380ms var(--ease-out);
+/* §35 2a.2 route transitions only ever touch content blocks marked .view-anim; the
+   conductor sets --route-out/--route-in from --dur-scene, fixed overlays are never included. */
+.view .view-inner > .view-anim {
+  transition: opacity var(--route-in) var(--ease-out), transform var(--route-in) var(--ease-out);
 }
-.view .view-inner > *:nth-child(2) { transition-delay: 50ms; }
-.view .view-inner > *:nth-child(3) { transition-delay: 100ms; }
-.view .view-inner > *:nth-child(4) { transition-delay: 150ms; }
-.view .view-inner > *:nth-child(5) { transition-delay: 200ms; }
-.view .view-inner > *:nth-child(6) { transition-delay: 250ms; }
-.view.is-leaving .view-inner > * {
+.view .view-inner > .view-anim:nth-child(2) { transition-delay: calc(var(--route-in) * 0.13); }
+.view .view-inner > .view-anim:nth-child(3) { transition-delay: calc(var(--route-in) * 0.26); }
+.view .view-inner > .view-anim:nth-child(4) { transition-delay: calc(var(--route-in) * 0.39); }
+/* the leave fade only runs when no GL mask covers the cut (reduced/no-webgl path): with a
+   wipe or fly the mask IS the cover, so the old content stays intact until the swap (§35 2a) */
+html.is-route-cut .view.is-leaving .view-inner > .view-anim {
   opacity: 0;
   transform: translateY(-12px);
-  transition-duration: 220ms;
+  transition-duration: var(--route-out);
   transition-delay: 0ms;
 }
-.view.is-entering .view-inner > * {
+.view.is-entering .view-inner > .view-anim {
   opacity: 0;
   transform: translateY(16px);
   transition-duration: 0ms;

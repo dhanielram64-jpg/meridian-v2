@@ -1,5 +1,7 @@
+import gsap from 'gsap';
 import { SITE } from './config/site.js';
-import { ROUTE_THEME, THEMES, applyTheme } from './core/theme.js';
+import { ROUTE_THEME, THEMES, applyTheme, lerpTheme } from './core/theme.js';
+import { cssMs } from './core/motion.js';
 import { indexOfSelected } from './core/session.js';
 import { MODELS } from './config/showcase.js';
 import { byId, money } from './config/models.js';
@@ -89,7 +91,7 @@ export function createRouter({ scroll }) {
     html.dataset.route = key;
   }
 
-  function swapTo(key, { push, path }) {
+  function swapTo(key, { push, path, theme = true }) {
     const prev = current;
     show(key);
     viewOf(key).classList.add('is-entering');
@@ -97,7 +99,7 @@ export function createRouter({ scroll }) {
     current = key;
     setMeta(key);
     syncChrome(key);
-    applyTheme(ROUTE_THEME[key]);
+    if (theme) applyTheme(ROUTE_THEME[key]);
     // V2.20 returning from Studio lands on the shared selected model's first chapter
     let top = 0;
     if (key === 'showcase' && prev === 'studio') {
@@ -110,9 +112,25 @@ export function createRouter({ scroll }) {
     window.dispatchEvent(new CustomEvent('meridian:route', { detail: { key } }));
   }
 
-  // §29 query-safe: route identity is the pathname, the query rides along untouched.
+  // §35 2a: one conductor per route transition. A single gsap.timeline drives the wipe,
+  // the DOM classes, the theme lerp and the hairline; nothing else owns a timer.
+  const motion = (window.__meridianMotion ||= { active: 0, peak: 0, lastRoute: null });
+  // 0 when the view is not rendered at all, else the first content block's opacity
+  const opacityOf = (el) => {
+    if (!el) return 0;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return 0;
+    const a = el.querySelector('.view-inner > .view-anim');
+    return a ? +(+getComputedStyle(a).opacity).toFixed(3) : 1;
+  };
+  let pending = null;
+
   async function navigate(to, { push = true } = {}) {
-    if (busy) return;
+    // 2a.7 anti-overlap: a second navigation while one is running is queued (latest wins)
+    if (busy) {
+      pending = { to, push };
+      return;
+    }
     const url = new URL(to, location.origin);
     const path = url.pathname + url.search;
     const key = resolveRoute(url.pathname);
@@ -122,51 +140,80 @@ export function createRouter({ scroll }) {
     }
     const from = current;
     busy = true;
+    motion.active++;
+    motion.peak = Math.max(motion.peak, motion.active);
+    const rec = { from, to: key, mode: 'cut', dur: 0, swapAt: null, wipeEndAt: null, wipeReleaseAt: null, samples: [] };
+    motion.lastRoute = rec;
     html.classList.add('is-transitioning');
     const fromEl = viewOf(from);
     const reduced = scroll.reduced;
     if (fromEl) fromEl.classList.add('is-leaving');
     scroll.stop();
     const mode = !reduced && gl && from ? gl.modeFor(from, key) : null;
-    // V2.20 fly-through starts on the click (the camera is already moving at 120ms);
-    // other transitions keep the 200ms DOM fade-out lead-in.
-    if (!reduced && mode !== 'fly') {
-      html.classList.remove('is-route-wipe');
-      void html.offsetWidth;
-      html.classList.add('is-route-wipe');
-      setTimeout(() => html.classList.remove('is-route-wipe'), 420);
-    }
-    if (fromEl && !reduced && mode !== 'fly') await wait(200);
+    rec.mode = reduced ? 'reduced' : mode || 'cut';
+    const scene = cssMs('--dur-scene', 560);
+    // no GL (or reduced): a short token-timed cross-fade is the whole transition
+    const T = reduced ? 0 : Math.round(mode === 'fly' ? scene * 1.25 : mode ? scene : cssMs('--dur-fast', 180));
+    rec.dur = T;
+    html.classList.toggle('is-route-cut', !mode && !reduced);
+    // the conductor hands the CSS its share of the same total duration (no magic numbers)
+    html.style.setProperty('--route-out', Math.round(T * 0.3) + 'ms');
+    html.style.setProperty('--route-in', Math.round(T * 0.25) + 'ms');
 
+    const wipeEl = mode === 'wipe' ? document.querySelector('.route-wipe') : null;
+    if (wipeEl) {
+      wipeEl.style.setProperty('--wipe-x', '0');
+      wipeEl.style.setProperty('--wipe-o', '0');
+      html.classList.add('is-route-wipe');
+    } else html.classList.remove('is-route-wipe');
+
+    const themeFrom = ROUTE_THEME[from] || 'origin';
+    const themeTo = ROUTE_THEME[key];
+    const tl = gsap.timeline();
     let swapped = false;
     const doSwap = () => {
       if (swapped) return;
       swapped = true;
-      swapTo(key, { push, path });
+      rec.swapAt = Math.round(performance.now());
+      swapTo(key, { push, path, theme: !mode });
       gl?.setWorld(key);
+      // the entering blocks fade in from the swap point, inside the same total duration
+      if (mode && !reduced) requestAnimationFrame(() => requestAnimationFrame(() => viewOf(key).classList.remove('is-entering')));
+    };
+    const at = mode ? gl.swapAt(mode) : 1; // the swap point the GL timeline uses
+    const onProgress = (p) => {
+      if (wipeEl) {
+        wipeEl.style.setProperty('--wipe-x', Math.min(1, p / at).toFixed(3));
+        wipeEl.style.setProperty('--wipe-o', (p < 0.62 ? 1 : Math.max(0, 1 - (p - 0.62) / 0.38)).toFixed(3));
+      }
+      if (mode) lerpTheme(themeFrom, themeTo, Math.min(1, p / at));
+      if (p >= 1 && rec.wipeEndAt == null) rec.wipeEndAt = Math.round(performance.now());
+      if (rec.samples.length < 90) {
+        rec.samples.push({ p: +p.toFixed(3), cur: document.body.dataset.view, old: opacityOf(fromEl), neu: opacityOf(viewOf(key)) });
+      }
     };
 
-    if (mode) await gl.play(mode, { from, to: key, swap: doSwap });
+    if (mode) await gl.play(mode, { from, to: key, swap: doSwap, tl, dur: T / 1000, onProgress });
     else doSwap();
 
-    // Reduced motion has no transition to wait for: focus the destination immediately.
-    if (reduced) {
-      const h1 = viewOf(key).querySelector('h1');
-      h1?.focus?.({ preventScroll: true });
-      viewOf(key).classList.remove('is-entering');
-      scroll.start();
-      html.classList.remove('is-transitioning');
-      busy = false;
-      return;
+    if (mode) {
+      html.classList.remove('is-route-wipe');
+      rec.wipeReleaseAt = Math.round(performance.now());
+      applyTheme(themeTo);
     }
-    await nextFrame();
+    if (!reduced) await nextFrame();
     viewOf(key).classList.remove('is-entering');
-    await nextFrame();
     const h1 = viewOf(key).querySelector('h1');
     h1?.focus?.({ preventScroll: true });
     scroll.start();
-    html.classList.remove('is-transitioning');
+    html.classList.remove('is-transitioning', 'is-route-cut');
     busy = false;
+    motion.active--;
+    if (pending) {
+      const next = pending;
+      pending = null;
+      navigate(next.to, { push: next.push });
+    }
   }
 
   function onLinkClick(e) {

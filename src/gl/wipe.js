@@ -35,8 +35,12 @@ float mask(vec2 uv) {
     vec2 q = uv * vec2(5.0 * uAspect, 5.0);
     return sin((q.x + q.y) * 2.2 + uTime * 0.8) * 0.25 + fbm(q) * 0.75;
   }
-  vec2 g = floor(uv * vec2(22.0 * uAspect, 22.0));
-  return hash(g) * 0.85 + noise(g * 0.2) * 0.15;
+  if (uVariant < 2.5) {
+    vec2 g = floor(uv * vec2(22.0 * uAspect, 22.0));
+    return hash(g) * 0.85 + noise(g * 0.2) * 0.15;
+  }
+  // §35 2a.6: brass light-sweep — a single soft diagonal band crossing left to right
+  return clamp(uv.x * 0.88 + uv.y * 0.12 + fbm(vec2(uv.x * 3.0, uv.y * 2.0)) * 0.08, 0.0, 1.0);
 }
 void main() {
   float env = uProgress < 0.55 ? uProgress / 0.55

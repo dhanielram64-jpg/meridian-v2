@@ -3463,6 +3463,45 @@ for (const [w, h, vp] of VPS) {
     console.log(vp, 'ENV', JSON.stringify({ errs: errs.length, ext: ext.length, woff }));
     await page.close();
   }
+  /* ---------------- §35 2a: route transition conductor (g25) ---------------- */
+  {
+    const page = await ctx.newPage();
+    watch(page);
+    const nav = (key) => page.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
+    const read = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__meridianMotion || null)));
+    const waitRoute = (view, to) => page.waitForFunction(([v, t]) => document.body.dataset.view === v && window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt != null, [view, to], { timeout: 25000 }).catch(() => {});
+    await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(page);
+    await page.waitForTimeout(900);
+    await nav('studio');
+    await waitRoute('studio', 'studio');
+    await page.waitForTimeout(900);
+    const fly = await read();
+    await nav('atelier');
+    await waitRoute('atelier', 'atelier');
+    await page.waitForTimeout(900);
+    const wipe = await read();
+    // second navigation during a transition must queue, never stack (peak stays 1)
+    await nav('maison');
+    await page.waitForTimeout(120);
+    await nav('atelier');
+    await page.waitForTimeout(3000);
+    const queued = await read();
+    // route transitions only ever target .view-anim; fixed overlays never inherit them
+    const scope = await page.evaluate(() => {
+      const bad = [];
+      for (const sheet of document.styleSheets) {
+        let rules = [];
+        try { rules = [...sheet.cssRules]; } catch { continue; }
+        for (const r of rules) if (r.selectorText && /\.view-inner\s*>\s*\*/.test(r.selectorText)) bad.push(r.selectorText.slice(0, 120));
+      }
+      const tp = (sel) => { const el = document.querySelector(sel); if (!el) return null; const cs = getComputedStyle(el); return `${cs.transitionProperty}|${cs.transitionDuration}`; };
+      return { bad, loupe: tp('.loupe'), hud: tp('.studio-hud'), viewer: tp('.studio-viewer'), card: tp('.studio-card') };
+    });
+    emit({ vp, id: 'g25-route', section: 'gate', gate: 25, probe: 'route', fly: fly?.lastRoute || null, wipe: wipe?.lastRoute || null, queuedTo: queued?.lastRoute?.to || null, peak: Math.max(fly?.peak || 0, wipe?.peak || 0, queued?.peak || 0), active: queued?.active ?? null, scope });
+    console.log(vp, 'g25-route', JSON.stringify({ fly: fly?.lastRoute?.mode, flyDur: fly?.lastRoute?.dur, wipeEnd: wipe?.lastRoute?.wipeEndAt, wipeRel: wipe?.lastRoute?.wipeReleaseAt, queuedTo: queued?.lastRoute?.to, peak: queued?.peak, bad: scope.bad, loupe: scope.loupe }));
+    await page.close();
+  }
   await ctx.close();
 }
 

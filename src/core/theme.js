@@ -44,12 +44,41 @@ export function applyThemeVars(t, root = document.documentElement) {
 // V2.20 Studio accent follows the chosen model.
 // §30 ronde 2: Orbit's night dome covers the whole viewport in Studio, so the page takes the
 // Orbit field + ink while Orbit is selected (other models keep the studio paper theme).
-export function applyStudioAccent(id) {
+const studioTheme = (id) => {
   const t = THEMES[id] || THEMES.studio;
-  const root = document.documentElement;
-  applyThemeVars(id === 'orbit' ? THEMES.orbit : THEMES.studio, root);
-  root.style.setProperty('--accent', css(t.accent));
-  root.style.setProperty('--accent-on', accentOn(t.accent));
+  return { ...(id === 'orbit' ? THEMES.orbit : THEMES.studio), accent: t.accent };
+};
+export function applyStudioAccent(id) {
+  liveStudio = studioTheme(id);
+  applyThemeVars(liveStudio);
+}
+// §35 2a.3: model switch cross-fades the field/ink/accent vars instead of snapping (400ms token)
+let liveStudio = null;
+let fadeTok = 0;
+export function fadeStudioAccent(id, ms = 400) {
+  const to = studioTheme(id);
+  const from = liveStudio || studioTheme(id);
+  const tok = ++fadeTok;
+  if (!ms || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    liveStudio = to;
+    applyThemeVars(to);
+    return;
+  }
+  const t0 = performance.now();
+  const step = () => {
+    if (tok !== fadeTok) return;
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    const e = k * k * (3 - 2 * k);
+    applyThemeVars({
+      field: mix(from.field, to.field, e),
+      fg: mix(from.fg, to.fg, e),
+      dim: from.dim + (to.dim - from.dim) * e,
+      accent: mix(from.accent, to.accent, e),
+    });
+    if (k < 1) requestAnimationFrame(step);
+    else liveStudio = to;
+  };
+  requestAnimationFrame(step);
 }
 
 export function applyTheme(name) {

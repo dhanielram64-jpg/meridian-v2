@@ -530,3 +530,29 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.equal(ofl.length, COLOPHON.fonts);
   console.log('maison §33 ok', stats.map((s) => s.n).join(' '));
 }
+
+// --- §35 2a motion system: tokens, conductor helpers, scoped route transitions ---
+{
+  const fs = await import('node:fs');
+  const { cssMs, stagger, motionPath, prefersReducedMotion } = await import('../src/core/motion.js');
+  const motionCss = fs.readFileSync(new URL('../src/styles/motion.css', import.meta.url), 'utf8');
+  for (const t of ['--dur-instant: 120ms', '--dur-fast: 180ms', '--dur-base: 280ms', '--dur-scene: 560ms', '--dur-cinema: 1100ms', '--dur-hero: 1500ms']) {
+    assert.ok(motionCss.includes(t), `token ${t}`);
+  }
+  assert.ok(motionCss.includes('var(--wipe-x'), 'hairline follows the conductor');
+  assert.ok(!/wipe-line-(top|bottom)/.test(motionCss), 'hairline has no animation of its own');
+  assert.equal(cssMs('--dur-scene', 560), 560, 'token fallback without a DOM');
+  assert.ok(Math.abs(stagger(3, 0.08) - 0.24) < 1e-9, 'stagger is deterministic');
+  assert.equal(motionPath(true, 400), 0, 'reduced motion collapses a path');
+  assert.equal(motionPath(false, 400), 400);
+  assert.equal(typeof prefersReducedMotion(), 'boolean');
+  const base = fs.readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8');
+  assert.ok(/\.view \.view-inner > \.view-anim \{/.test(base), 'route transitions scoped to .view-anim');
+  assert.ok(!/\.view \.view-inner > \* \{/.test(base), 'no blanket .view-inner > * transition');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.ok((html.match(/view-anim/g) || []).length >= 11, 'content blocks carry .view-anim');
+  const routerSrc = fs.readFileSync(new URL('../src/router.js', import.meta.url), 'utf8');
+  assert.ok(routerSrc.includes('gsap.timeline()'), 'one conductor timeline per route');
+  assert.ok(routerSrc.includes('pending'), 'second navigation queued, not stacked');
+  console.log('motion §35 2a ok');
+}

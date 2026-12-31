@@ -1339,6 +1339,32 @@ def main():
                             continue
                         ov = field_overlap(wim, q)
                         need(ov is not None and ov <= 2, f"controls sit on the piece ({k} {ov}% > 2%)")
+            elif g == 25 and r.get('probe') == 'route':
+                # §35 2a: one conductor per route transition
+                need(r.get('peak') == 1, f"route transitions overlapped (peak {r.get('peak')})")
+                need(r.get('active') == 0, f"transition class left behind ({r.get('active')})")
+                need(r.get('queuedTo') == 'atelier', f"second navigation not queued ({r.get('queuedTo')})")
+                fly = r.get('fly') or {}
+                wipe = r.get('wipe') or {}
+                need(fly.get('mode') == 'fly' and fly.get('to') == 'studio', f"showcase->studio mode {fly.get('mode')}")
+                need(wipe.get('mode') == 'wipe' and wipe.get('to') == 'atelier', f"studio->atelier mode {wipe.get('mode')}")
+                need(660 <= (fly.get('dur') or 0) <= 760, f"fly duration {fly.get('dur')} is not --dur-scene*1.25")
+                need(560 <= (wipe.get('dur') or 0) <= 620, f"wipe duration {wipe.get('dur')} is not --dur-scene")
+                for tag, tr in (('fly', fly), ('wipe', wipe)):
+                    mid = [s for s in (tr.get('samples') or []) if 0.35 <= (s.get('p') or 0) <= 0.45]
+                    need(len(mid) >= 1, f"{tag}: no sample in the p 0.35-0.45 window")
+                    for s in mid:
+                        need((s.get('old') or 0) >= 0.9 or (s.get('neu') or 0) >= 0.9,
+                             f"{tag}: half-visible content at p {s.get('p')} (old {s.get('old')} new {s.get('neu')})")
+                    end = (tr.get('samples') or [])[-1] or {}
+                    need(end.get('cur') == tr.get('to') and (end.get('neu') or 0) >= 0.99,
+                         f"{tag}: new content not fully in at the end ({end})")
+                d = (wipe.get('wipeReleaseAt') or 0) - (wipe.get('wipeEndAt') or 0)
+                need(wipe.get('wipeEndAt') is not None, "wipe never reported its end")
+                need(0 <= d <= 80, f"hairline released {d}ms after the wipe ended")
+                sc = r.get('scope') or {}
+                need(not sc.get('bad'), f"a .view-inner > * rule still transitions overlays: {sc.get('bad')}")
+                need((sc.get('loupe') or '').endswith('|0s'), f"loupe inherits a route transition ({sc.get('loupe')})")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")
