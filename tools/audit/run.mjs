@@ -66,7 +66,13 @@ const browser = process.env.AUDIT_CDP
   ? await chromium.connectOverCDP(process.env.AUDIT_CDP, { timeout: 20000 })
   : await chromium.launch({
       headless: true,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage'],
+      // headless pages that are not "visible" get their rAF throttled: a 560ms theme fade then
+      // jumps 0 → 1 in one tick and a 700ms fly timeline finishes before the probe can seek
+      args: [
+        '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage',
+        '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding',
+        '--disable-features=CalculateNativeWinOcclusion,IntensiveWakeUpThrottling',
+      ],
     });
 
 const jsonl = path.join(OUT, 'shots.jsonl');
@@ -3498,13 +3504,19 @@ for (const [w, h, vp] of VPS) {
     // of hoping a tick lands inside the mid window
     // the conductor's timeline is created a frame or two after the route starts, so a seek
     // that lands too early returns 0: retry instead of dropping the mid sample
+    const diag = [];
     const seek = async (p) => {
       // fly builds its timeline only after the destination world is ready, so waiting a fixed
       // 500ms then giving up jumped straight to p=1 in finish() and lost the mid sample
       for (let i = 0; i < 150; i++) {
-        if (await page.evaluate((q) => window.__meridianMotion?.seek?.(q) ?? 0, p)) return 1;
-        const live = await page.evaluate(() => (window.__meridianMotion?.active ?? 0) > 0 && window.__meridianMotion?.lastRoute?.wipeReleaseAt == null);
-        if (!live) return 0;
+        const st = await page.evaluate((q) => {
+          const m = window.__meridianMotion || {};
+          const r = m.seek?.(q) ?? 0;
+          return { r, act: m.active ?? -1, rel: m.lastRoute?.wipeReleaseAt ?? null, n: m.lastRoute?.samples?.length ?? -1 };
+        }, p);
+        if (st.r) return 1;
+        if (diag.length < 6) diag.push({ p, i, act: st.act, rel: st.rel, n: st.n });
+        if (!(st.act > 0 && st.rel == null)) return 0;
         await page.waitForTimeout(100);
       }
       return 0;
@@ -3522,12 +3534,24 @@ for (const [w, h, vp] of VPS) {
     await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(page);
     await page.waitForTimeout(900);
-    await nav('studio');
-    await started('studio');
-    await seek(0.45);
-    await seek(1);
-    await finish('studio', 'studio');
-    const fly = await read();
+    const mid = (rec) => (rec?.samples || []).some((s) => s.p >= 0.35 && s.p <= 0.45);
+    const flyOnce = async () => {
+      await nav('studio');
+      await started('studio');
+      await seek(0.45);
+      await seek(1);
+      await finish('studio', 'studio');
+      return read();
+    };
+    let fly = await flyOnce();
+    for (let k = 0; k < 2 && !mid(fly?.lastRoute); k++) {
+      // a throttled frame can run the whole fly before the seek lands: go back and retry
+      await nav('showcase');
+      await started('showcase');
+      await seek(1);
+      await finish('showcase', 'showcase');
+      fly = await flyOnce();
+    }
     await nav('atelier');
     await started('atelier');
     await seek(0.45);
@@ -3554,7 +3578,7 @@ for (const [w, h, vp] of VPS) {
       const tp = (sel) => { const el = document.querySelector(sel); if (!el) return null; const cs = getComputedStyle(el); return `${cs.transitionProperty}|${cs.transitionDuration}`; };
       return { bad, loupe: tp('.loupe'), hud: tp('.studio-hud'), viewer: tp('.studio-viewer'), card: tp('.studio-card') };
     });
-    emit({ vp, id: 'g25-route', section: 'gate', gate: 25, probe: 'route', fly: fly?.lastRoute || null, wipe: wipe?.lastRoute || null, queuedTo: queued?.lastRoute?.to || null, peak: Math.max(fly?.peak || 0, wipe?.peak || 0, queued?.peak || 0), active: queued?.active ?? null, scope });
+    emit({ vp, id: 'g25-route', section: 'gate', gate: 25, probe: 'route', fly: fly?.lastRoute || null, wipe: wipe?.lastRoute || null, queuedTo: queued?.lastRoute?.to || null, peak: Math.max(fly?.peak || 0, wipe?.peak || 0, queued?.peak || 0), active: queued?.active ?? null, diag, scope });
     console.log(vp, 'g25-route', JSON.stringify({ fly: fly?.lastRoute?.mode, flyDur: fly?.lastRoute?.dur, wipeEnd: wipe?.lastRoute?.wipeEndAt, wipeRel: wipe?.lastRoute?.wipeReleaseAt, queuedTo: queued?.lastRoute?.to, peak: queued?.peak, bad: scope.bad, loupe: scope.loupe }));
     await page.close();
   }
