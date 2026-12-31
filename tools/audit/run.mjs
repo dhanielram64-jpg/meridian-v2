@@ -3499,9 +3499,13 @@ for (const [w, h, vp] of VPS) {
     // the conductor's timeline is created a frame or two after the route starts, so a seek
     // that lands too early returns 0: retry instead of dropping the mid sample
     const seek = async (p) => {
-      for (let i = 0; i < 25; i++) {
+      // fly builds its timeline only after the destination world is ready, so waiting a fixed
+      // 500ms then giving up jumped straight to p=1 in finish() and lost the mid sample
+      for (let i = 0; i < 150; i++) {
         if (await page.evaluate((q) => window.__meridianMotion?.seek?.(q) ?? 0, p)) return 1;
-        await page.waitForTimeout(20);
+        const live = await page.evaluate(() => (window.__meridianMotion?.active ?? 0) > 0 && window.__meridianMotion?.lastRoute?.wipeReleaseAt == null);
+        if (!live) return 0;
+        await page.waitForTimeout(100);
       }
       return 0;
     };
@@ -3557,6 +3561,8 @@ for (const [w, h, vp] of VPS) {
   /* ---------------- §35 2b: theme crossfade, chapter handoff, dissolve, variants, coda ---------------- */
   {
     const page = await ctx.newPage();
+    // its rAF drives the theme crossfade: a background tab would jump 0 → 1 with no mix
+    await page.bringToFront();
     watch(page);
     await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(page);
@@ -3589,7 +3595,8 @@ for (const [w, h, vp] of VPS) {
         mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
         await page.waitForTimeout(60);
       }
-      if (sawMid() && sawEnd()) break;
+      // the first sample must catch the fade near its start, not only its tail
+      if (sawMid() && sawEnd() && mix.some((v) => typeof v === 'number' && v <= 0.9)) break;
     }
     // §35 2b.2 chapter handoff: land inside a real chapter — a Turn is a gap in the
     // chapter model, so reading there reports no active chapter and no handoff target
