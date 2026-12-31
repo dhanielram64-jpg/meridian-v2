@@ -3564,19 +3564,27 @@ for (const [w, h, vp] of VPS) {
       window.scrollTo(0, Math.round(top + rg * q));
     }, p);
     const mix = [];
-    // walk to the first theme flip in sub-snap steps (never |Δp|>0.12 or the theme snaps),
-    // then hold still so the 560ms crossfade is not restarted mid-flight while we watch it
+    // walk across the origin→depth Turn and watch themeMix climb 0 → 1. Under a throttled rAF
+    // the scrub can move >0.12 in one update, which snaps the theme instead of fading it, so
+    // retry from before the Turn until one crossing fades.
     const themeOf = () => page.evaluate(() => document.documentElement.dataset.theme || null);
-    const t0Theme = await themeOf();
-    let flipped = false;
-    for (let q = 0.02; q <= 0.30 && !flipped; q += 0.02) {
-      await stepTo(q);
-      await page.waitForTimeout(140);
-      if ((await themeOf()) !== t0Theme) flipped = true;
-    }
-    for (let i = 0; i < 16; i++) {
-      mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
-      await page.waitForTimeout(60);
+    const sawMid = () => mix.some((v) => typeof v === 'number' && v > 0.05 && v < 0.95);
+    const sawEnd = () => mix.some((v) => typeof v === 'number' && v >= 0.99);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) { await stepTo(0.28); await page.waitForTimeout(400); }
+      await stepTo(0.185);
+      await page.waitForTimeout(400);
+      const t0 = await themeOf();
+      for (let q = 0.195; q <= 0.32; q += 0.01) {
+        await stepTo(q);
+        await page.waitForTimeout(110);
+        if ((await themeOf()) !== t0) break; // the crossfade just started
+      }
+      for (let i = 0; i < 14; i++) {
+        mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
+        await page.waitForTimeout(60);
+      }
+      if (sawMid() && sawEnd()) break;
     }
     // §35 2b.2 chapter handoff: land inside a real chapter — a Turn is a gap in the
     // chapter model, so reading there reports no active chapter and no handoff target

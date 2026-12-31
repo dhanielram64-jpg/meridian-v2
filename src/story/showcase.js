@@ -124,8 +124,12 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
   // dissolve, ends with it); a jump or reduced motion applies the theme at once.
   function setThemeFor(p) {
     const key = themeAt(p);
-    if (key === lastTheme) return;
-    const from = lastTheme || key;
+    // the route swap applies the route's own theme, so the local `lastTheme` can desync from
+    // what is actually on screen (returning to /showcase applied 'origin' while lastTheme
+    // was still 'veil' → the early return left the page on the wrong theme)
+    const onScreen = document.documentElement.dataset.theme || null;
+    if (key === lastTheme && key === onScreen) return;
+    const from = onScreen || lastTheme || key;
     const first = lastTheme === null && snap;
     lastTheme = key;
     if (first || snap || scroll.reduced) {

@@ -144,7 +144,9 @@ export function createRouter({ scroll }) {
   let tlRef = null, stepRef = null;
   if (!motion.seek) {
     motion.seek = (p) => {
-      if (!tlRef) return 0;
+      // both refs are set in the same tick, but a probe that seeks between them would report
+      // success without producing a sample — say "not ready" instead
+      if (!tlRef || !stepRef) return 0;
       const q = Math.min(1, Math.max(0, +p || 0));
       tlRef.pause();
       tlRef.progress(q);

@@ -1372,8 +1372,10 @@ def main():
                 mx = r.get('mix') or {}
                 need((mx.get('n') or 0) >= 3, f"themeMix never sampled ({mx})")
                 need(mx.get('partial') is True, f"theme never crossfaded through a mix ({mx})")
-                need((mx.get('hi') or 0) >= 0.99, f"theme crossfade never completed ({mx})")
-                need((mx.get('lo') or 1) <= 0.9, f"theme crossfade did not start from the old theme ({mx})")
+                # explicit None checks: lo is legitimately 0 and `lo or 1` read that as missing
+                hi, lo = mx.get('hi'), mx.get('lo')
+                need(hi is not None and hi >= 0.99, f"theme crossfade never completed ({mx})")
+                need(lo is not None and lo <= 0.9, f"theme crossfade did not start from the old theme ({mx})")
                 # §35 2b.2 chapter handoff: one active chapter, ≤650ms, direction-aware
                 ch = r.get('chapter') or {}
                 need(ch.get('active') == 1, f"{ch.get('active')} chapters active at once")
