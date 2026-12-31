@@ -2524,8 +2524,8 @@ for (const [w, h, vp] of VPS) {
       // the scrub value itself (q) to reach the probe point before sampling.
       const go = async (p, expect, qExp = null) => {
         let s = null;
-        for (const d of [0, 0, 0.004, -0.004, 0.01, -0.01]) {
-          await scrollStory(g.p, p + d);
+        const tryAt = async (pp) => {
+          await scrollStory(g.p, pp);
           for (let i = 0; i < 4; i++) {
             await g.p.waitForTimeout(i === 0 ? 500 : 300);
             s = await dbg();
@@ -2533,9 +2533,18 @@ for (const [w, h, vp] of VPS) {
             const qok = qExp == null || (typeof q === 'number' && Math.abs(q - qExp) < 0.06);
             // active[0] is the first chapter in DOM order: during a transition the outgoing
             // neighbour is still is-active ahead of the incoming one, so wait for it to lead.
-            if (s.active[0] === expect && qok) return s;
+            if (s.active[0] === expect && qok) return true;
           }
+          return false;
+        };
+        for (const d of [0, 0, 0.004, -0.004, 0.01, -0.01]) {
+          if (await tryAt(p + d)) return s;
         }
+        // a dropped scroll can park the story on the previous chapter: reset to the top and
+        // replay the scroll before giving up
+        await scrollStory(g.p, 0);
+        await g.p.waitForTimeout(400);
+        for (const d of [0, 0.004, -0.004]) if (await tryAt(p + d)) return s;
         return s;
       };
       const mAt = async (id, ch, q) => {
@@ -3552,12 +3561,30 @@ for (const [w, h, vp] of VPS) {
       await finish('showcase', 'showcase');
       fly = await flyOnce();
     }
-    await nav('atelier');
-    // seek first: a waitForFunction poll can land after a janky wipe has already finished
-    await seek(0.45, 'atelier');
-    await seek(1, 'atelier');
-    await finish('atelier', 'atelier');
-    const wipe = await read();
+    // click + seek in one round trip: on a janky mobile frame a separate evaluate can arrive
+    // after the whole 448ms wipe has already released
+    const navSeek = (key, q) => page.evaluate(([k, p]) => new Promise((res) => {
+      document.querySelector(`[data-nav="${k}"]`)?.click();
+      const m = window.__meridianMotion || {};
+      let i = 0;
+      const t = setInterval(() => {
+        const r = m.seek?.(p) ?? 0;
+        if (r || ++i > 40) { clearInterval(t); res(r); }
+      }, 16);
+    }), [key, q]);
+    const wipeOnce = async () => {
+      await navSeek('atelier', 0.45);
+      await seek(1, 'atelier');
+      await finish('atelier', 'atelier');
+      return read();
+    };
+    let wipe = await wipeOnce();
+    for (let k = 0; k < 2 && !mid(wipe?.lastRoute); k++) {
+      await nav('studio');
+      await seek(1, 'studio');
+      await finish('studio', 'studio');
+      wipe = await wipeOnce();
+    }
     // second navigation during a transition must queue, never stack (peak stays 1)
     await nav('maison');
     await started('maison');
@@ -3762,6 +3789,119 @@ for (const [w, h, vp] of VPS) {
 
     emit({ vp, id: 'g25-boot', section: 'gate', gate: 25, probe: 'boot', atLoad, cold, warm, clientRoute, reduced, hold, afterEsc, afterClick });
     console.log(vp, 'g25-boot', JSON.stringify({ load: atLoad.boot, cold: cold.boot && { shown: cold.boot.shown, ms: cold.boot.ms, failsafe: cold.boot.failsafe, m: cold.boot.milestones }, ov: cold.overlay, h1: cold.h1?.op, warm: warm.boot && { shown: warm.boot.shown, ms: warm.boot.ms }, red: reduced.boot?.shown, hold: [hold.boot?.progress, hold.label, hold.overlay], esc: afterEsc.overlay, click: afterClick.overlay, nav: clientRoute.overlay }));
+  }
+  /* ---------------- §35 2d: universal state transitions (g25) ---------------- */
+  if (vp === 'd1440' || vp === 'p375') {
+    const sp = await ctx.newPage();
+    await sp.bringToFront();
+    watch(sp);
+    const go = (key) => sp.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
+    const cov = {};
+    for (const key of ['showcase', 'studio', 'atelier', 'maison']) {
+      await go(key);
+      await sp.waitForTimeout(700);
+      cov[key] = await sp.evaluate(() => {
+        const c = window.__meridianMotion?.coverage || null;
+        return c ? { total: c.total, nMissing: c.missing.length, missing: c.missing.slice(0, 8),
+          overflow: document.documentElement.scrollWidth - innerWidth } : null;
+      });
+    }
+
+    const read = (sel) => sp.locator(sel).first().evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return { color: cs.color, bg: cs.backgroundColor, bc: cs.borderColor, tr: cs.transform, op: cs.opacity,
+        sh: cs.boxShadow, pre: getComputedStyle(el, '::before').transform, post: getComputedStyle(el, '::after').transform };
+    });
+    const diff = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
+
+    const hov = {}, press = {}, focus = {};
+    let reduced = null, shot = null;
+    if (vp === 'd1440') {
+      const plan = {
+        showcase: ['.head-nav a[data-nav="studio"]', '.tray-btn', '.finale-btn', '.foot-links a', '.arrow-link', '.index-btn'],
+        studio: ['.studio-tool', '.studio-tab', '.studio-opt', '.btn-primary'],
+        atelier: ['.bench-rail button'],
+        maison: ['.maison-swatch'],
+      };
+      for (const key of Object.keys(plan)) {
+        await go(key);
+        await sp.waitForTimeout(700);
+        for (const sel of plan[key]) {
+          const loc = sp.locator(sel).first();
+          if (!(await loc.count()) || !(await loc.isVisible())) { hov[sel] = { absent: true }; continue; }
+          await sp.mouse.move(2, 2);
+          await sp.waitForTimeout(120);
+          const before = await read(sel);
+          await loc.hover();
+          await sp.waitForTimeout(300);
+          const after = await read(sel);
+          hov[sel] = { changed: diff(before, after) };
+          if (sel === '.btn-primary') {
+            shot = `${vp}-hover-states.jpg`;
+            await sp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
+          }
+          await sp.mouse.move(2, 2);
+          await sp.waitForTimeout(200);
+        }
+      }
+      // press: mouse down, read, leave before the up so nothing gets clicked
+      await go('studio');
+      await sp.waitForTimeout(700);
+      for (const sel of ['.studio-tool', '.studio-tab', '.btn-primary']) {
+        const loc = sp.locator(sel).first();
+        if (!(await loc.count()) || !(await loc.isVisible())) { press[sel] = { absent: true }; continue; }
+        const box = await loc.boundingBox();
+        await sp.mouse.move(2, 2);
+        await sp.waitForTimeout(120);
+        const before = await read(sel);
+        await sp.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await sp.mouse.down();
+        await sp.waitForTimeout(160);
+        const after = await read(sel);
+        await sp.mouse.move(1, 1);
+        await sp.mouse.up();
+        press[sel] = { changed: diff(before, after) };
+        await sp.waitForTimeout(150);
+      }
+      // keyboard focus must draw an outline or a box-shadow
+      await go('showcase');
+      await sp.waitForTimeout(700);
+      for (let i = 0; i < 8 && !focus.ok; i++) {
+        await sp.keyboard.press('Tab');
+        await sp.waitForTimeout(80);
+        const f = await sp.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || el === document.body) return null;
+          const cs = getComputedStyle(el);
+          return { tag: el.tagName.toLowerCase(), cls: String(el.className || '').slice(0, 40),
+            outline: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0,
+            shadow: cs.boxShadow !== 'none', fv: el.matches(':focus-visible') };
+        });
+        if (f) { focus.n = (focus.n || 0) + 1; focus.last = f; if (f.outline || f.shadow) focus.ok = true; }
+      }
+
+      const rc = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      const rp = await rc.newPage();
+      await rp.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 });
+      await rp.waitForTimeout(900);
+      const dec = await rp.evaluate(() => {
+        const d = document.querySelector('.route-wipe i') || document.querySelector('.hero .cue') || document.querySelector('.wordmark-line');
+        if (!d) return null;
+        const cs = getComputedStyle(d);
+        return { dur: Math.max(...cs.transitionDuration.split(',').map((x) => parseFloat(x))), tr: cs.transform };
+      });
+      const rl = rp.locator('.studio-tool').first();
+      const rb = (await rl.count()) ? await rl.evaluate((el) => getComputedStyle(el).borderColor) : null;
+      if (await rl.count()) await rl.hover();
+      await rp.waitForTimeout(220);
+      const ra = (await rl.count()) ? await rl.evaluate((el) => getComputedStyle(el).borderColor) : null;
+      reduced = { dec, hover: rb !== null && rb !== ra };
+      await rc.close();
+    }
+
+    emit({ vp, id: 'g25-states', section: 'gate', gate: 25, probe: 'states', cov, hov, press, focus, reduced, shot });
+    console.log(vp, 'g25-states', JSON.stringify({ cov, hov: Object.fromEntries(Object.entries(hov).map(([k, v]) => [k, v.absent ? 'x' : v.changed.length])), press: Object.fromEntries(Object.entries(press).map(([k, v]) => [k, v.absent ? 'x' : v.changed.length])), focus: { ok: focus.ok, n: focus.n }, reduced }));
+    await sp.close();
   }
   await ctx.close();
 }
