@@ -633,3 +633,44 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(/prefers-reduced-motion/.test(css), 'reduced motion has its own branch');
   console.log('motion §35 2d ok');
 }
+
+// --- §35 2e "The Turn": envelope, per-pair character, reduced branch ---
+{
+  const { turnFx, turnEnvelope, ANTICIPATION, SETTLE } = await import('../src/core/turn.js');
+  let pa = 1, pb = 0;
+  for (let n = 0; n <= 40; n++) {
+    const t = n / 40;
+    const e = turnEnvelope({ kind: 'turn', i: 0, t });
+    assert.ok(e.solidA <= pa + 1e-9, `solid A rises again at t=${t}`);
+    assert.ok(e.solidB >= pb - 1e-9, `solid B falls back at t=${t}`);
+    assert.ok(e.cloud >= 0.5, `cloud thins out at t=${t}: ${e.cloud}`);
+    assert.ok(Math.max(e.solidA, e.solidB) > 0.4, `no silhouette at t=${t}`);
+    assert.equal(e.themeMix, e.envMix, 'theme and env crossfade share one curve');
+    pa = e.solidA; pb = e.solidB;
+  }
+  const mid = turnEnvelope({ kind: 'turn', i: 0, t: 0.5 });
+  assert.ok(mid.cloud > 0 && Math.max(mid.solidA, mid.solidB) > 0.4, 'midpoint keeps cloud + silhouette');
+  assert.ok(mid.themeMix > 0.05 && mid.themeMix < 0.95, 'theme crossfade is partial at the midpoint');
+  assert.ok(turnEnvelope({ kind: 'turn', i: 0, t: 0.2 }).solidA > 0.9, 'A is solid early in the turn');
+  assert.ok(turnEnvelope({ kind: 'turn', i: 0, t: 0.8 }).solidB > 0.9, 'B is solid late in the turn');
+  const r = turnEnvelope({ kind: 'turn', i: 0, t: 0.5, reduced: true });
+  assert.equal(r.cloud, 0, 'reduced motion draws no particles');
+  assert.ok(Math.max(r.solidA, r.solidB) > 0.9, 'reduced motion keeps one solid silhouette');
+  assert.equal(turnEnvelope({ kind: 'anticipation', i: 0, ch: 4, q: 0.5 }), null, 'anticipation only in the chapter 4 tail');
+  assert.ok(turnEnvelope({ kind: 'anticipation', i: 0, ch: 4, q: ANTICIPATION[1] }).cloud > 0, 'anticipation cloud at q=1');
+  assert.equal(turnEnvelope({ kind: 'settle', i: 0, ch: 1, q: 0.5 }), null, 'settle only in the chapter 1 head');
+  assert.ok(turnEnvelope({ kind: 'settle', i: 0, ch: 1, q: SETTLE[0] }).cloud > 0, 'settle cloud at q=0');
+  assert.equal(turnEnvelope({ kind: 'anticipation', i: 0, ch: 4, q: 0.99, reduced: true }), null, 'reduced motion: no anticipation cloud');
+  const keys = new Set([0, 1, 2, 3].map((i) => { const f = turnFx(i); return `${f.size}|${f.speed}|${f.dir}`; }));
+  assert.equal(keys.size, 4, 'each pair has its own particle character');
+  assert.ok(turnFx(0).swirl !== turnFx(1).swirl && turnFx(0).a !== turnFx(1).a, 'pair configs stay distinct');
+  const rfs = (await import('node:fs')).readFileSync;
+  const src = rfs(new URL('../src/gl/worlds/showcase.js', import.meta.url), 'utf8');
+  assert.ok(!/useEnv\(t < 0\.5/.test(src), 'no hard env switch at the midpoint');
+  assert.ok(/useEnvMix\(/.test(src), 'env crossfades through the turn');
+  assert.ok(/24000/.test(src) && /10000/.test(src), 'cloud budget unchanged');
+  assert.ok(/turnEnvelope\(/.test(src), 'the world reads the shared envelope');
+  const scss = rfs(new URL('../src/styles/showcase.css', import.meta.url), 'utf8');
+  assert.ok(/--it/.test(scss) && /clip-path: inset/.test(scss), 'intertitle lines are masked from --it');
+  console.log('motion §35 2e ok');
+}

@@ -124,6 +124,19 @@ html.js .chapter .ch-num {
 
 /* Intertitle */
 .intertitle { z-index: 12; }
+/* §35 2e.6: scrub-linked line reveal — kicker → name → line, all driven by --it (0..1) set
+   from scroll progress in story/showcase.js; reverses on scroll back, no timers */
+.intertitle .it-kicker { --r: clamp(0, calc((var(--it, 0) - 0.02) / 0.14), 1); }
+.intertitle .it-name { --r: clamp(0, calc((var(--it, 0) - 0.1) / 0.24), 1); }
+.intertitle .it-line { --r: clamp(0, calc((var(--it, 0) - 0.24) / 0.28), 1); }
+.intertitle .it-kicker, .intertitle .it-name, .intertitle .it-line {
+  opacity: var(--r, 1);
+  transform: translateY(calc((1 - var(--r, 1)) * 0.4em));
+  clip-path: inset(0 0 calc((1 - var(--r, 1)) * 100%) 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .intertitle .it-kicker, .intertitle .it-name, .intertitle .it-line { --r: 1; transform: none; clip-path: none; }
+}
 
 /* HUD — top-left under header */
 .hud {

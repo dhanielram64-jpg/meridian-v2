@@ -75,7 +75,7 @@ attribute vec3 aColorA;
 attribute vec3 aColorB;
 attribute vec3 aNormal;
 attribute float aSeed;
-uniform float uProgress, uSize, uPixelRatio, uSwirl, uTime, uMode;
+uniform float uProgress, uSize, uPixelRatio, uSwirl, uTime, uMode, uSpeed, uDir;
 uniform vec3 uAccentA, uAccentB;
 varying vec3 vColor;
 varying float vAlpha;
@@ -89,7 +89,7 @@ void main() {
   float delay = aSeed * 0.35;
   float t = smoothstep(delay, 1.0, uProgress);
   vec3 base = mix(position, aTarget, t);
-  vec3 sw = (noise3(base * 2.5 + uTime * 0.15 + aSeed * 10.0) - 0.5) * uSwirl * sin(3.14159 * t) * 2.0;
+  vec3 sw = (noise3(base * 2.5 + uTime * 0.15 + aSeed * 10.0) - 0.5) * uSwirl * uSpeed * sin(3.14159 * t) * 2.0;
   // §35 2b.3: five calibre characters — ember flakes, rising bubbles, stardust, sparks, shards
   float arc = sin(3.14159 * t);
   vec3 shape = vec3(0.0, arc * 0.12, 0.0); // 0 ember: slow upward drift
@@ -97,7 +97,7 @@ void main() {
   else if (uMode > 1.5 && uMode < 2.5) shape = vec3(0.0); // 2 stardust: no travel, swirl only
   else if (uMode > 2.5 && uMode < 3.5) shape = aNormal * arc * 0.3 + vec3(sin(uTime * 6.0 + aSeed * 20.0) * 0.06, 0.0, 0.0);
   else if (uMode >= 3.5) shape = normalize(position + vec3(0.0001)) * arc * 0.22;
-  vec3 pos = base + sw + shape + aNormal * 0.04 * arc;
+  vec3 pos = base + sw + shape * uSpeed * vec3(1.0, uDir, 1.0) + aNormal * 0.04 * arc;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
   float edge = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.75, 1.0, t));
@@ -120,7 +120,7 @@ void main() {
   gl_FragColor = vec4(vColor, a * (uAdditive > 0.5 ? 0.9 : 0.85));
 }`;
 
-export function createDissolve(cloudA, cloudB, { additive = false, mode = 0 } = {}) {
+export function createDissolve(cloudA, cloudB, { additive = false, mode = 0, speed = 1, dir = 1 } = {}) {
   const count = Math.min(cloudA.count, cloudB.count);
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(cloudA.positions.subarray(0, count * 3));
@@ -143,6 +143,8 @@ export function createDissolve(cloudA, cloudB, { additive = false, mode = 0 } = 
     uPixelRatio: { value: 1 },
     uSwirl: { value: 0.35 },
     uMode: { value: mode },
+    uSpeed: { value: speed },
+    uDir: { value: dir },
     uAccentA: { value: new THREE.Color() },
     uAccentB: { value: new THREE.Color() },
     uAdditive: { value: additive ? 1 : 0 },

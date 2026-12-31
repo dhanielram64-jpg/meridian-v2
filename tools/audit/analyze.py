@@ -1441,6 +1441,71 @@ def main():
                     need(((rd.get('dec') or {}).get('dur', 9)) <= 0.12, f"reduced motion still transitions {rd.get('dec')}")
                     need(rd.get('hover') is True, "reduced motion: hover stopped changing colour")
                     need(r.get('shot') and os.path.exists(os.path.join(OUT, r['shot'])), "hover-states screenshot missing")
+            elif g == 25 and r.get('probe') == 'turn':
+                # §35 2e "The Turn": one envelope from progress — handoff, crossfade, no snap
+                smp = {round(x.get('k', -1), 2): x for x in (r.get('samples') or [])}
+                need(len(smp) >= 8, f"turn probe sampled only {len(smp)} points")
+                for k, x in sorted(smp.items()):
+                    tn = x.get('turn')
+                    need(tn, f"motion.turn null at t={k}")
+                    if not tn:
+                        continue
+                    need(abs((tn.get('t') or -9) - k) < 0.06, f"turn t {tn.get('t')} != scroll {k}")
+                    need((tn.get('cloud') or 0) > 0, f"no cloud at t={k}")
+                    need(max(tn.get('solidA') or 0, tn.get('solidB') or 0) > 0.02, f"no silhouette at t={k}")
+                early, mid, late = smp.get(0.2) or {}, smp.get(0.5) or {}, smp.get(0.8) or {}
+                need((early.get('turn') or {}).get('solidA', 0) > 0.9, f"A not solid at t=0.2: {early.get('turn')}")
+                need((late.get('turn') or {}).get('solidB', 0) > 0.9, f"B not solid at t=0.8: {late.get('turn')}")
+                mt = mid.get('turn') or {}
+                need((mt.get('cloud') or 0) > 0 and max(mt.get('solidA') or 0, mt.get('solidB') or 0) > 0.4,
+                     f"midpoint handoff is empty: {mt}")
+                need(0.05 < (mid.get('themeMix') or 0) < 0.95, f"theme never crossfaded mid-turn (mix {mid.get('themeMix')})")
+                ends = {(smp.get(0.02) or {}).get('field'), (smp.get(0.98) or {}).get('field')}
+                need(mid.get('field') not in ends, f"field token mid-turn equals an endpoint ({mid.get('field')})")
+                # intertitle: lines stagger in from scroll, all in at the midpoint
+                need((early.get('kicker') or 0) > (early.get('name') or 0) > 0.1, f"intertitle lines do not stagger ({early.get('kicker')}/{early.get('name')})")
+                need((early.get('line') or 0) < 0.2, f"intertitle line arrives too early ({early.get('line')})")
+                need((mid.get('kicker') or 0) > 0.9 and (mid.get('name') or 0) > 0.9 and (mid.get('line') or 0) > 0.85,
+                     f"intertitle not fully in at the midpoint ({mid.get('kicker')}/{mid.get('name')}/{mid.get('line')})")
+                # anticipation / settle clouds ride on progress alone
+                an = (r.get('antic') or {}).get('turn') or {}
+                need((an.get('cloud') or 0) > 0 and an.get('t') == 0, f"no anticipation cloud at the chapter 4 tail: {an}")
+                st = (r.get('settle') or {}).get('turn') or {}
+                need((st.get('cloud') or 0) > 0 and st.get('t') == 1, f"no settle cloud at the chapter 1 head: {st}")
+                # camera: continuous into and out of the turn, with the orbit arc mid-way
+                def _d(a, b):
+                    return ((a['x'] - b['x']) ** 2 + (a['y'] - b['y']) ** 2 + (a['z'] - b['z']) ** 2) ** 0.5
+                cams = [x.get('cam') or {} for x in sorted(smp.values(), key=lambda x: x['k'])]
+                if all('x' in c for c in cams):
+                    steps = [_d(cams[i], cams[i + 1]) for i in range(len(cams) - 1)]
+                    total = sum(steps)
+                    need(total > 0.2, f"camera never moved through the turn ({total:.3f})")
+                    need(max(steps) <= 0.45 * total, f"camera snapped mid-turn: step {max(steps):.2f} of {total:.2f}")
+                    azs = [c['az'] for c in cams]
+                    need(max(azs) - min(azs) >= 12, f"no orbit arc through the turn (az sweep {max(azs) - min(azs):.1f})")
+                    pa, pb = (r.get('preA') or {}).get('cam'), (r.get('postB') or {}).get('cam')
+                    need(pa and _d(pa, cams[0]) <= 0.35, f"camera jumps into the turn: {pa} -> {cams[0]}")
+                    need(pb and _d(pb, cams[-1]) <= 0.35, f"camera jumps out of the turn: {cams[-1]} -> {pb}")
+                # budget: the live cloud never exceeds the pair's point budget
+                cl = (mid.get('cloud') or {})
+                need((cl.get('n') or 0) > 0 and (cl.get('n') or 0) <= (cl.get('budget') or 0),
+                     f"cloud budget: {cl.get('n')} points vs {cl.get('budget')}")
+                # reduced motion: no particles, one solid silhouette, no arc, text not masked
+                rs = r.get('rSamples') or []
+                need(len(rs) >= 3, "reduced turn probe is short")
+                for x in rs:
+                    tn = x.get('turn') or {}
+                    need(tn.get('cloud') == 0, f"reduced motion still draws the cloud ({tn.get('cloud')})")
+                    need(max(tn.get('solidA') or 0, tn.get('solidB') or 0) > 0.9,
+                         f"reduced motion has no solid silhouette at t={x.get('k')}: {tn}")
+                    need((x.get('name') or 0) > 0.9 and (x.get('line') or 0) > 0.9,
+                         f"reduced intertitle still masked at t={x.get('k')} ({x.get('name')}/{x.get('line')})")
+                need((r.get('rAntic') or {}).get('turn') is None, "reduced motion still shows the anticipation cloud")
+                rcz = [c['az'] for c in ((x.get('cam') or {}) for x in rs) if 'az' in c]
+                if len(rcz) >= 3 and all('x' in c for c in cams):
+                    full = max(c['az'] for c in cams) - min(c['az'] for c in cams)
+                    red = max(rcz) - min(rcz)
+                    need(red <= 0.6 * full, f"reduced motion still arcs: sweep {red:.1f} vs {full:.1f}")
             elif g == 25 and r.get('probe') == 'boot':
                 # §35 2c: an honest boot loader — only when readiness is really slow, never stuck
                 cb = (r.get('cold') or {}).get('boot') or {}

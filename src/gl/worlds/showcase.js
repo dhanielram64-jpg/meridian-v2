@@ -5,6 +5,7 @@ import { groundShadowOpacity, regGround } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
 import { sampleCloud, createDissolve } from '../particles.js';
+import { turnFx, turnEnvelope } from '../../core/turn.js';
 import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
@@ -72,7 +73,8 @@ const POSES = {
 const BUILDERS = { origin: createOrigin, depth: createDepth, orbit: createOrbit, split: createSplit, veil: createVeil };
 const ENV_OF = { origin: 'bright', depth: 'deep', orbit: 'night', split: 'bright', veil: 'bright' };
 // V2.5 per-pair dissolve character
-const TURN_FX = [0, 1, 2, 3].map((i) => dissolveFor(MODELS[i].id, MODELS[i + 1].id));
+// §35 2e: per-pair character (size/speed/dir) on top of the §2b.3 dissolve config
+const TURN_FX = [0, 1, 2, 3].map((i) => turnFx(i));
 export { DISSOLVE_FX };
 
 export function createWorld(stage) {
@@ -165,6 +167,15 @@ export function createWorld(stage) {
     if (scene.environment !== envs[theme].texture) scene.environment = envs[theme].texture;
   }
 
+  // §35 2e.4: env crossfade through the turn — the swap sits at the midpoint under an
+  // exposure dip, so neither env lands at full strength
+  function useEnvMix(a, b, mix) {
+    useEnv(mix < 0.5 ? a : b);
+    scene.environmentIntensity = 1 - 0.45 * Math.sin(Math.PI * mix);
+  }
+
+  const dm = () => (window.__meridianMotion ||= { active: 0, peak: 0, lastRoute: null });
+
   function ensureCloud(id) {
     const r = ensureModel(id);
     if (!r.cloud) r.cloud = sampleCloud(r.m.root, cloudCount);
@@ -175,7 +186,7 @@ export function createWorld(stage) {
     const a = ensureCloud(MODELS[i].id);
     const b = ensureCloud(MODELS[i + 1].id);
     const fx = TURN_FX[i];
-    const d = createDissolve(a, b, { additive: fx.additive, mode: fx.mode });
+    const d = createDissolve(a, b, { additive: fx.additive, mode: fx.mode, speed: fx.speed, dir: fx.dir });
     d.uniforms.uAccentA.value.setHex(fx.a);
     d.uniforms.uAccentB.value.setHex(fx.b);
     scene.add(d.points);
@@ -271,8 +282,8 @@ export function createWorld(stage) {
     copyPose(camB, withLayout(POSES[idB][0], LAYOUTS[idB][0], port));
     const k = smoothstep(0.12, 0.88, t);
     lerpPose(camA, camA, camB, k);
-    // arc: pull back and orbit ~28 deg around the subject mid-turn
-    const arc = Math.sin(Math.PI * k);
+    // arc: pull back and orbit ~28 deg around the subject mid-turn (reduced: straight lerp)
+    const arc = reduced ? 0 : Math.sin(Math.PI * k);
     const mul = 1 + 0.22 * arc;
     const ang = 0.5 * arc;
     const x = camA.pos[0] * mul, z = camA.pos[2] * mul;
@@ -567,6 +578,11 @@ export function createWorld(stage) {
       const c = ground.position.clone().project(camera);
       const rv = new THREE.Vector3(ground.scale.x * 2.2, 0, 0).applyQuaternion(camera.quaternion).add(ground.position).project(camera);
       const gx = ((c.x + 1) / 2) * W, gy = ((1 - c.y) / 2) * H;
+      // §35 2e: camera pose + live cloud count, so the gate can check continuity and budget
+      out.cam = { x: +camera.position.x.toFixed(3), y: +camera.position.y.toFixed(3), z: +camera.position.z.toFixed(3),
+        az: +(Math.atan2(camera.position.x, camera.position.z) * 180 / Math.PI).toFixed(2) };
+      const vis = Object.values(dissolves).filter((d) => d.points.visible);
+      out.cloud = { n: vis.reduce((a, d) => a + d.points.geometry.attributes.position.count, 0), budget: cloudCount };
       out.ground = ground.visible && groundOn
         ? { x: Math.round(gx), y: Math.round(gy), r: Math.round(Math.abs(((rv.x + 1) / 2) * W - gx)), op: +groundOp.toFixed(3) }
         : null;
@@ -580,6 +596,7 @@ export function createWorld(stage) {
       const cls = classify(p);
       let dark = 0;
 
+      if (cls.kind !== 'model' && cls.kind !== 'turn') dm().turn = null;
       if (cls.kind === 'intro') {
         setMode('origin');
         copyPose(camA, POSES.intro);
@@ -635,20 +652,39 @@ export function createWorld(stage) {
         groundAt(groundShadowOpacity(st.explode), 0, 0, 0, 0.45, 0.4); // §7b: hug the case — a wide plane reaches the copy on light themes
         m.m.update(st);
         dark = st.dark || 0;
+        // §35 2e.1: anticipation (chapter 4 tail) / settle (chapter 1 head) — the cloud licks
+        // off the case before the turn and rejoins the new silhouette after it
+        const chN = chapterOf(idx, p) + 1;
+        const ql = ck(idx, chapterOf(idx, p), p);
+        let env = turnEnvelope({ kind: 'anticipation', i: idx, ch: chN, q: ql, reduced });
+        if (!env && idx > 0) env = turnEnvelope({ kind: 'settle', i: idx - 1, ch: chN, q: ql, reduced });
+        dm().turn = env;
+        if (env && env.cloud > 0.01) {
+          const d = ensureDissolve(env.i);
+          const fx = TURN_FX[env.i];
+          d.points.visible = true;
+          d.uniforms.uPixelRatio.value = renderer.getPixelRatio();
+          d.uniforms.uSize.value = (fx.size || 6.5) * env.cloud * 1.6;
+          d.set(env.t === 0 ? 0.02 + 0.1 * env.cloud : 0.9 + 0.08 * env.cloud, time, null, null, fx.swirl, fx.mode);
+        }
       } else if (cls.kind === 'turn') {
         const i = cls.idx;
         const t = cls.t;
         setMode('turn');
         const d = ensureDissolve(i);
         const fx = TURN_FX[i];
-        d.points.visible = true;
+        const env = turnEnvelope({ kind: 'turn', i, t, reduced });
+        dm().turn = env;
+        d.points.visible = env.cloud > 0.01;
         d.uniforms.uPixelRatio.value = renderer.getPixelRatio();
-        d.uniforms.uSize.value = fx.additive ? 5.5 : 6.5;
+        d.uniforms.uSize.value = (fx.size || 6.5) * env.cloud;
         d.set(t, time, null, null, fx.swirl, fx.mode);
         ground.visible = false;
-        models[MODELS[i].id].m.root.visible = t < 0.5;
-        models[MODELS[i + 1].id].m.root.visible = t > 0.35;
-        useEnv(t < 0.5 ? ENV_OF[MODELS[i].id] : ENV_OF[MODELS[i + 1].id]);
+        // §35 2e.2: A fades out through t≈0.20–0.66, B is built from t≈0.32 — the two overlap
+        // across the middle so no frame is ever without a silhouette
+        models[MODELS[i].id].m.root.visible = env.solidA > 0.02;
+        models[MODELS[i + 1].id].m.root.visible = env.solidB > 0.02;
+        useEnvMix(ENV_OF[MODELS[i].id], ENV_OF[MODELS[i + 1].id], env.envMix);
         applyCamera(turnPose(i, t, port), aspect);
       } else {
         // finale: five models in a row, neutral gallery light

@@ -120,9 +120,28 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
     return i >= 0 ? MODELS[i].theme : 'origin';
   }
 
+  // §35 2e.4: inside a turn the theme is scrubbed from progress — no time-based snap at
+  // t=0.5, the crossfade peak sits on the dissolve's own midpoint
+  function themeScrub(p) {
+    for (let i = 0; i < TURNS.length; i++) {
+      const t = TURNS[i];
+      if (p < t.start || p >= t.end) continue;
+      const k = (p - t.start) / (t.end - t.start);
+      const from = MODELS[t.from].theme, to = MODELS[t.to].theme;
+      const m = scroll.reduced ? (k < 0.5 ? 0 : 1) : smoothstep(0.12, 0.88, k);
+      document.documentElement.dataset.theme = k < 0.5 ? from : to;
+      lerpTheme(from, to, m);
+      dm().themeMix = +m.toFixed(3);
+      lastTheme = to;
+      return true;
+    }
+    return false;
+  }
+
   // §35 2b.1: crossfade the five colour vars over --dur-scene (starts at the middle of the
   // dissolve, ends with it); a jump or reduced motion applies the theme at once.
   function setThemeFor(p) {
+    if (themeScrub(p)) return;
     const key = themeAt(p);
     // the route swap applies the route's own theme, so the local `lastTheme` can desync from
     // what is actually on screen (returning to /showcase applied 'origin' while lastTheme

@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { THEMES, accentOn } from '../../src/core/theme.js';
-import { MODELS as SHOW_MODELS, chapterRange } from '../../src/config/showcase.js';
+import { MODELS as SHOW_MODELS, chapterRange, TURNS } from '../../src/config/showcase.js';
 import { STUDIO, byId, defaultVariant, money, priceOf } from '../../src/config/models.js';
 import { SPECS } from '../../src/config/specs.js';
 
@@ -3947,6 +3947,75 @@ for (const [w, h, vp] of VPS) {
     emit({ vp, id: 'g25-states', section: 'gate', gate: 25, probe: 'states', cov, hov, press, focus, reduced, shot });
     console.log(vp, 'g25-states', JSON.stringify({ cov, hov: Object.fromEntries(Object.entries(hov).map(([k, v]) => [k, v.absent ? 'x' : v.changed.length])), press: Object.fromEntries(Object.entries(press).map(([k, v]) => [k, v.absent ? 'x' : v.changed.length])), focus: { ok: focus.ok, n: focus.n }, reduced }));
     await sp.close();
+  }
+  /* ---------------- §35 2e: "The Turn" (g25) ---------------- */
+  if (vp === 'd1440' || vp === 'p375') {
+    const T0 = TURNS[0];
+    const pAt = (k) => T0.start + (T0.end - T0.start) * k;
+    const cAt = (i, ch, q) => { const [a, b] = chapterRange(i, ch - 1); return a + (b - a) * q; };
+    const rdTurn = (page) => page.evaluate(() => {
+      const s = window.__meridianStats ? window.__meridianStats() : {};
+      const d = s.dbg || {};
+      const m = window.__meridianMotion || {};
+      const it = document.querySelector('.intertitle');
+      const op = (sel) => { const e = document.querySelector(sel); return e ? +(+getComputedStyle(e).opacity).toFixed(3) : null; };
+      const cs = getComputedStyle(document.documentElement);
+      return {
+        turn: m.turn ? { ...m.turn } : null, themeMix: m.themeMix ?? null, cam: d.cam || null, cloud: d.cloud || null,
+        it: it ? +(it.style.getPropertyValue('--it') || 0) : null,
+        kicker: op('.intertitle .it-kicker'), name: op('.intertitle .it-name'), line: op('.intertitle .it-line'),
+        field: cs.getPropertyValue('--field').trim(), accent: cs.getPropertyValue('--accent-text').trim(),
+        active: [...document.querySelectorAll('.view--showcase .chapter.is-active')].map((c) => c.dataset.chapter),
+        fr: s.frames ?? null,
+      };
+    });
+    const scrollTurn = async (page, p) => {
+      await page.evaluate((p) => {
+        const s = document.querySelector('.view--showcase .story');
+        const top = s.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+        window.scrollTo(0, Math.round(top + rg * p));
+      }, p);
+      // wait until the story has picked the scroll up and the world drew with it
+      await page.waitForFunction((p) => {
+        const m = window.__meridianMotion || {};
+        const d = (window.__meridianStats?.().dbg) || {};
+        return Math.abs((d.q ?? -9) - p) < 0.004 || Math.abs((m.turn?.t ?? -9)) >= 0;
+      }, p, { timeout: 6000 }).catch(() => {});
+      await page.waitForTimeout(320);
+    };
+    const tp = await ctx.newPage();
+    await tp.bringToFront();
+    watch(tp);
+    await tp.goto(URL + '/showcase', { waitUntil: 'load', timeout: 90000 });
+    await tp.waitForTimeout(1200);
+    const samples = [];
+    for (const k of [0.02, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.98]) {
+      await scrollTurn(tp, pAt(k));
+      samples.push({ k, ...(await rdTurn(tp)) });
+    }
+    await scrollTurn(tp, cAt(0, 4, 0.97)); const antic = await rdTurn(tp);
+    await scrollTurn(tp, cAt(0, 4, 0.999)); const preA = await rdTurn(tp);
+    await scrollTurn(tp, cAt(1, 1, 0.002)); const postB = await rdTurn(tp);
+    await scrollTurn(tp, cAt(1, 1, 0.03)); const settle = await rdTurn(tp);
+    await tp.close().catch(() => {});
+
+    // reduced motion: no cloud, one solid silhouette, no orbit arc, intertitle shown at once
+    const rctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const rtp = await rctx.newPage();
+    await rtp.goto(URL + '/showcase', { waitUntil: 'load', timeout: 90000 });
+    await rtp.waitForTimeout(1000);
+    const rSamples = [];
+    for (const k of [0.3, 0.5, 0.7]) {
+      await scrollTurn(rtp, pAt(k));
+      rSamples.push({ k, ...(await rdTurn(rtp)) });
+    }
+    await scrollTurn(rtp, cAt(0, 4, 0.97)); const rAntic = await rdTurn(rtp);
+    await rctx.close().catch(() => {});
+
+    emit({ vp, id: 'g25-turn', section: 'gate', gate: 25, probe: 'turn', samples, antic, preA, postB, settle, rSamples, rAntic });
+    console.log(vp, 'g25-turn', JSON.stringify({ mid: samples[4] && { t: samples[4].turn?.t, cloud: samples[4].turn?.cloud, sa: samples[4].turn?.solidA, sb: samples[4].turn?.solidB, mix: samples[4].themeMix, it: samples[4].it, name: samples[4].name },
+      antic: antic.turn?.cloud, settle: settle.turn?.cloud, cloudN: samples[4].cloud, red: rSamples[1] && { cloud: rSamples[1].turn?.cloud, sa: rSamples[1].turn?.solidA, sb: rSamples[1].turn?.solidB } }));
   }
   await ctx.close();
 }
