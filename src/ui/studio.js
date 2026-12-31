@@ -40,10 +40,12 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   };
   let lastTimeSec = -1;
   let lastReadout = 0;
-  const chrono = { running: false, ms: 0, last: 0 };
+  const chrono = { running: false, ms: 0, last: 0, t0: 0, timer: 0 };
   const pulses = { top: 0, bottom: 0 }; // press timestamps; reduced motion never pulses
   function renderChrono() { if (readoutEl) readoutEl.textContent = fmtChrono(chrono.ms); }
   function resetChrono() {
+    clearInterval(chrono.timer);
+    chrono.timer = 0;
     chrono.running = false;
     chrono.ms = 0;
     chrono.last = 0;
@@ -56,12 +58,24 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     if (chrono.running) return;
     chrono.running = true;
     chrono.last = performance.now();
+    chrono.t0 = chrono.last - chrono.ms;
+    // ponytail: the readout runs on its own wall-clock timer, not the GL loop, so a stalled
+    // SwiftShader frame cannot freeze the elapsed time on screen
+    clearInterval(chrono.timer);
+    chrono.timer = setInterval(() => {
+      if (!chrono.running) return;
+      chrono.ms = performance.now() - chrono.t0;
+      renderChrono();
+    }, 100);
     if (!prefersReducedMotion()) pulses.top = chrono.last;
     getWorld()?.setChrono?.({ s: chrono.ms / 1000, top: 1, bottom: 0 });
   }
   function chronoStop() {
     if (!chrono.running) return;
     chrono.running = false;
+    clearInterval(chrono.timer);
+    chrono.timer = 0;
+    chrono.ms = performance.now() - chrono.t0;
     if (!prefersReducedMotion()) pulses.bottom = performance.now();
     renderChrono();
   }
@@ -73,7 +87,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   function tickChrono(now) {
     if (current !== 'split') return;
     if (chrono.running) {
-      chrono.ms += Math.max(0, now - chrono.last);
+      chrono.ms = now - chrono.t0; // wall clock: a dropped frame must not lose elapsed time
       chrono.last = now;
     }
     if (now - lastReadout > 100 || !chrono.running) {
@@ -369,7 +383,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     if (!b) return;
     if (b.dataset.chrono === 'start') chronoStart();
     else if (b.dataset.chrono === 'stop') chronoStop();
-    else if (b.dataset.chrono === 'reset') { chrono.running = false; chrono.ms = 0; renderChrono(); }
+    else if (b.dataset.chrono === 'reset') resetChrono();
   });
 
   /* ---------- §33 S1: front / caseback ---------- */
