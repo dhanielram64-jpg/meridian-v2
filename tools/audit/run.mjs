@@ -3797,6 +3797,9 @@ for (const [w, h, vp] of VPS) {
   if (vp === 'd1440' || vp === 'p375') {
     const sp = await ctx.newPage();
     await sp.bringToFront();
+    // the probe page must be on the app before it can click the nav — coverage is read from it
+    await sp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await sp.waitForTimeout(900);
     watch(sp);
     const go = (key) => sp.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
     const cov = {};

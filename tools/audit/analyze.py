@@ -1420,7 +1420,7 @@ def main():
                 # §35 2d: every visible control eases between states; hover/press/focus actually move
                 cov = r.get('cov') or {}
                 for k in ('showcase', 'studio', 'atelier', 'maison'):
-                    c = cov.get(k)
+                    c = cov.get(k) or {}
                     need(c, f"motion.coverage missing on {k}")
                     need(c.get('nMissing') == 0, f"{k}: controls without a state transition {c.get('missing')}")
                     need((c.get('total') or 0) >= 4, f"{k}: coverage saw only {c.get('total')} controls")
