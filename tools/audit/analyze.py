@@ -1348,8 +1348,10 @@ def main():
                 wipe = r.get('wipe') or {}
                 need(fly.get('mode') == 'fly' and fly.get('to') == 'studio', f"showcase->studio mode {fly.get('mode')}")
                 need(wipe.get('mode') == 'wipe' and wipe.get('to') == 'atelier', f"studio->atelier mode {wipe.get('mode')}")
-                need(660 <= (fly.get('dur') or 0) <= 760, f"fly duration {fly.get('dur')} is not --dur-scene*1.25")
-                need(560 <= (wipe.get('dur') or 0) <= 620, f"wipe duration {wipe.get('dur')} is not --dur-scene")
+                # §35 2b.7: mobile (≤899px) runs the same score ×0.8
+                k = 0.8 if r['vp'] in MOBILE_VPS else 1
+                need(abs((fly.get('dur') or 0) - round(700 * k)) <= 12, f"fly duration {fly.get('dur')} is not --dur-scene*1.25")
+                need(abs((wipe.get('dur') or 0) - round(560 * k)) <= 12, f"wipe duration {wipe.get('dur')} is not --dur-scene")
                 for tag, tr in (('fly', fly), ('wipe', wipe)):
                     mid = [s for s in (tr.get('samples') or []) if 0.35 <= (s.get('p') or 0) <= 0.45]
                     need(len(mid) >= 1, f"{tag}: no sample in the p 0.35-0.45 window")
@@ -1365,6 +1367,53 @@ def main():
                 sc = r.get('scope') or {}
                 need(not sc.get('bad'), f"a .view-inner > * rule still transitions overlays: {sc.get('bad')}")
                 need((sc.get('loupe') or '').endswith('|0s'), f"loupe inherits a route transition ({sc.get('loupe')})")
+            elif g == 25 and r.get('probe') == 'refine':
+                # §35 2b.1 theme crossfade: starts at 0, passes through a mix, lands on 1
+                mx = r.get('mix') or {}
+                need((mx.get('n') or 0) >= 3, f"themeMix never sampled ({mx})")
+                need(mx.get('partial') is True, f"theme never crossfaded through a mix ({mx})")
+                need((mx.get('hi') or 0) >= 0.99, f"theme crossfade never completed ({mx})")
+                need((mx.get('lo') or 1) <= 0.9, f"theme crossfade did not start from the old theme ({mx})")
+                # §35 2b.2 chapter handoff: one active chapter, ≤650ms, direction-aware
+                ch = r.get('chapter') or {}
+                need(ch.get('active') == 1, f"{ch.get('active')} chapters active at once")
+                need(ch.get('dir') in ('down', 'up'), f"chapter direction missing ({ch.get('dir')})")
+                sec = lambda v: float(str(v or '0s').rstrip('s')) if str(v or '').endswith('s') else 0.0
+                outd, ind = sec(ch.get('outDur')), sec(ch.get('inDur'))
+                need(0.1 <= outd <= 0.25, f"chapter exit {ch.get('outDur')} is not the 160ms handoff")
+                need(0.3 <= ind <= 0.5, f"chapter enter {ch.get('inDur')} is not the 420ms handoff")
+                need(outd + ind <= 0.66, f"chapter handoff {outd + ind:.2f}s exceeds 650ms")
+                need(ch.get('outProp') in ('opacity', 'transform', 'all'), f"chapter exit animates {ch.get('outProp')}")
+                cur = ch.get('chapter') or {}
+                need(cur.get('to') is not None and 'p' in cur, f"motion.chapter not reported ({cur})")
+                # §35 2b.3 five calibre-specific dissolve pairs, each distinct
+                dis = r.get('dissolve') or []
+                need(len(dis) == 5, f"{len(dis)} dissolve pairs, expected 5")
+                sig = {(d.get('mode'), d.get('swirl'), d.get('additive')) for d in dis}
+                need(len(sig) == 5, f"dissolve pairs share a character ({len(sig)} distinct)")
+                # §35 2b.4 every destination names its own variant in one table
+                va = r.get('variants') or {}
+                EXP_V = {'showcase': 'dissolve', 'studio': 'brass-sweep', 'atelier': 'ripple', 'maison': 'curtain',
+                         'journal': 'paper-slide', 'reserve': 'brass-sweep', 'brands': 'brass-band', 'lost': 'chromatic'}
+                for k, name in EXP_V.items():
+                    got = (va.get(k) or {}).get('name')
+                    need(got == name, f"variant for {k} is {got}, expected {name}")
+                need(set((va.get('paths') or {}).values()) == {'reserve', 'brands', 'journal'},
+                     f"deep routes do not map to their variants ({va.get('paths')})")
+                # §35 2b.6 the overlay grows out of its trigger, not from 0,0
+                org = r.get('origin') or {}
+                need(not r.get('hasIndexBtn') or bool(org.get('open')), "index overlay did not open")
+                if org.get('open'):
+                    need(bool(org.get('inline')) and org['inline'].strip() not in ('0px 0px', '50% 50%'),
+                         f"overlay transform-origin not taken from the trigger ({org.get('inline')})")
+                # §35 2b.5 coda end card: wordmark + tagline + /reserve, hairline drawn
+                ce = r.get('codaEnd') or {}
+                need((ce.get('opacity') or 0) >= 0.99 and ce.get('visibility') == 'visible',
+                     f"end card not fully in at the end of the coda ({ce.get('opacity')}/{ce.get('visibility')})")
+                need(ce.get('link') is True, "end card lost its /reserve link")
+                need(ce.get('text') == 'Meridian', f"end card wordmark {ce.get('text')!r}")
+                need((ce.get('end') or 0) >= 0.99, f"motion.coda.end {ce.get('end')}")
+                need('matrix' in (ce.get('rule') or ''), f"end-card hairline not drawn ({ce.get('rule')})")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

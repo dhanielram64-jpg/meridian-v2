@@ -1,8 +1,8 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import gsap from 'gsap';
-import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START } from '../config/showcase.js';
-import { applyTheme, lerpTheme, THEMES } from '../core/theme.js';
-import { clamp, smoothstep } from '../core/motion.js';
+import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START, DISSOLVE_FX } from '../config/showcase.js';
+import { applyTheme, lerpTheme, fadeTheme, THEMES } from '../core/theme.js';
+import { clamp, smoothstep, cssMs } from '../core/motion.js';
 import { setSelected } from '../core/session.js';
 import { createCallouts } from '../ui/callouts.js';
 import { mechAt } from '../gl/mech.js';
@@ -60,6 +60,11 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
   let trigger = null;
   let enabled = false;
   let lastChapter = null;
+  let lastP = 0;
+  let snap = true;
+  const chaptersEl = story?.querySelector('.chapters');
+  const dm = () => (window.__meridianMotion ||= { active: 0, peak: 0, lastRoute: null });
+  dm().dissolve = Object.entries(DISSOLVE_FX).map(([pair, f]) => ({ pair, mode: f.mode, swirl: f.swirl, additive: f.additive }));
   let lastModel = -1;
   let lastTheme = '';
   let lastIt = '';
@@ -90,38 +95,47 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
 
   function setChapter(id) {
     if (id === lastChapter) return;
+    const from = lastChapter;
     for (const [key, el] of chapters) {
       const on = key === id;
       el.classList.toggle('is-active', on);
       el.setAttribute('aria-hidden', on ? 'false' : 'true');
     }
     lastChapter = id;
+    // §35 2b.2: handoff progress (0..1) for the audit; a jump snaps straight to 1
+    dm().chapter = { from, to: id, p: snap ? 1 : 0, t0: performance.now(), ms: scroll.reduced ? 120 : 420 };
     // §32.4 Collection Index scroll-spy reads the same chapter id.
     window.dispatchEvent(new CustomEvent('meridian:chapter', { detail: id }));
   }
 
-  function setThemeFor(p) {
-    let key = 'origin';
-    let mixB = null;
-    if (p >= FINALE_START) key = 'finale';
-    else {
-      for (const t of TURNS) {
-        if (p >= t.start && p < t.end) {
-          const k = (p - t.start) / (t.end - t.start);
-          mixB = [MODELS[t.from].theme, MODELS[t.to].theme, smoothstep(0.1, 0.9, k)];
-          break;
-        }
-      }
-      if (!mixB) {
-        const i = modelAt(p);
-        key = i >= 0 ? MODELS[i].theme : 'origin';
+  function themeAt(p) {
+    if (p >= FINALE_START) return 'finale';
+    for (const t of TURNS) {
+      if (p >= t.start && p < t.end) {
+        const k = (p - t.start) / (t.end - t.start);
+        return k < 0.5 ? MODELS[t.from].theme : MODELS[t.to].theme;
       }
     }
-    const sig = mixB ? `mix:${mixB[0]}:${mixB[1]}:${mixB[2].toFixed(3)}` : key;
-    if (sig === lastTheme) return;
-    lastTheme = sig;
-    if (mixB) lerpTheme(mixB[0], mixB[1], mixB[2]);
-    else applyTheme(key);
+    const i = modelAt(p);
+    return i >= 0 ? MODELS[i].theme : 'origin';
+  }
+
+  // §35 2b.1: crossfade the five colour vars over --dur-scene (starts at the middle of the
+  // dissolve, ends with it); a jump or reduced motion applies the theme at once.
+  function setThemeFor(p) {
+    const key = themeAt(p);
+    if (key === lastTheme) return;
+    const from = lastTheme || key;
+    const first = lastTheme === null && snap;
+    lastTheme = key;
+    if (first || snap || scroll.reduced) {
+      applyTheme(key);
+      dm().themeMix = 1;
+      return;
+    }
+    document.documentElement.dataset.theme = key;
+    dm().themeMix = 0;
+    fadeTheme(from, key, cssMs('--dur-scene', 560), (m) => { dm().themeMix = m; });
   }
 
   function setIntertitle(p) {
@@ -197,12 +211,17 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
 
   function onUpdate(self) {
     const p = clamp(self.progress);
+    snap = lastP === 0 ? true : Math.abs(p - lastP) > 0.12;
+    if (chaptersEl && p !== lastP) chaptersEl.dataset.dir = p > lastP ? 'down' : 'up';
+    lastP = p;
     const modelIdx = modelAt(p);
     const chapterId = activeChapterAt(p);
     if (modelIdx >= 0 && chapterId && chapterId !== 'intro' && chapterId !== 'finale') {
       setSelected(MODELS[modelIdx].id);
     }
     setChapter(chapterId);
+    const ch = dm().chapter;
+    if (ch && ch.p < 1 && chapterId === ch.to) ch.p = snap ? 1 : clamp((performance.now() - ch.t0) / ch.ms);
     setThemeFor(p);
     setIntertitle(p);
     setHud(p, chapterId, modelIdx);

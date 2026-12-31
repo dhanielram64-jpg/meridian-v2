@@ -41,12 +41,23 @@ html.js .story .chapter {
   padding: calc(var(--header-h) + clamp(16px, 3vh, 36px)) var(--pad-x) clamp(44px, 8vh, 84px);
   opacity: 0;
   visibility: hidden;
-  transition: opacity 240ms var(--ease-out), visibility 0s linear 240ms;
+  transform: translateY(-4px);
+  clip-path: inset(0 0 100% 0);
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), clip-path 160ms var(--ease-out),
+    visibility 0s linear 160ms;
 }
+/* §35 2b.2: handoff — outgoing 160ms, incoming 420ms; scrolling back flips the edge it reveals from */
 html.js .story .chapter.is-active {
   opacity: 1;
   visibility: visible;
-  transition: opacity 300ms var(--ease-out), visibility 0s;
+  transform: none;
+  clip-path: inset(0);
+  transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out), clip-path 420ms var(--ease-out),
+    visibility 0s;
+}
+html.js .chapters[data-dir='up'] .chapter {
+  transform: translateY(4px);
+  clip-path: inset(100% 0 0 0);
 }
 /* .chapter is pointer-events:none so the ring/canvas stays draggable; only the finale CTAs take taps */
 html.js .story .chapter--finale .finale-cta { pointer-events: auto; }
@@ -281,6 +292,23 @@ html.is-coda .poster { display: none; }
 }
 .coda-cta.is-on { opacity: 1; visibility: visible; transition: opacity 240ms var(--ease-out), visibility 0s; }
 .coda-cta .arrow-link { display: inline-flex; align-items: center; min-height: 44px; }
+/* §35 2b.5: closing end card — wordmark + tagline + reserve link, scrubbed in by the coda driver */
+.coda-end {
+  flex: 0 0 100%;
+  position: relative; z-index: 0;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  transform-origin: left bottom;
+  opacity: 0; visibility: hidden;
+}
+/* §35 2b.5: the frame dims to the field behind the end card (scrub-linked, see coda.js) */
+.coda-end::before {
+  content: ''; position: absolute; inset: -14px -20px; z-index: -1;
+  background: var(--field); opacity: var(--coda-dim, 0); pointer-events: none;
+}
+.coda-end-mark { font-family: var(--font-display); font-size: clamp(1.7rem, 2.6vw, 2.4rem); line-height: 1; margin: 0; }
+.coda-end-rule { display: block; width: min(220px, 60vw); height: 1px; background: var(--line); transform-origin: left; transform: scaleX(var(--coda-rule, 0)); }
+.coda-end-tag { font-size: 0.92rem; color: var(--fg-dim); margin: 0; }
+.coda-end .arrow-link { display: inline-flex; align-items: center; min-height: 44px; }
 
 html.js .coda-beat {
   position: absolute; inset: 0;
@@ -309,7 +337,7 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
   html.js .coda-beat .ch-h { font-size: clamp(1.65rem, 7.2vw, 2.5rem); }
   html.js .coda-beat .ch-body { font-size: 0.92rem; line-height: 1.42; }
   html.js .coda-beats.has-cta .coda-beat {
-    padding-bottom: calc(164px + env(safe-area-inset-bottom));
+    padding-bottom: calc(300px + env(safe-area-inset-bottom));
   }
   .coda-hud { flex-direction: column; gap: 2px; padding: 6px 0 10px; background: linear-gradient(var(--field) 0%, var(--field) 72%, transparent 100%); }
   .coda-cta { bottom: calc(18px + env(safe-area-inset-bottom)); gap: 4px 20px; flex-direction: column; align-items: flex-start; }
@@ -324,6 +352,7 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
     padding: calc(var(--header-h) + 24px) var(--pad-x) clamp(44px, 8vh, 84px);
     transition: opacity 200ms linear;
   }
+  .coda-end { opacity: 1; visibility: visible; }
   html.js .coda-cta {
     position: static; opacity: 1; visibility: visible; margin: 0 var(--pad-x);
     padding-bottom: calc(56px + env(safe-area-inset-bottom));

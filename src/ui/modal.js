@@ -1,4 +1,5 @@
 import { setOverlay } from './callouts.js';
+import { originFrom, cssMs } from '../core/motion.js';
 
 // §31 shared dialog: aria-modal pattern, focus trap, Esc + scrim close, focus back to trigger,
 // and the callout layer yields while it is open.
@@ -48,6 +49,10 @@ export function createModal(el, name) {
       open = true;
       last = trigger || document.activeElement;
       el.hidden = false;
+      const box = el.querySelector('.modal-box') || el;
+      originFrom(box, trigger || document.activeElement);
+      el.classList.add('is-entering');
+      setTimeout(() => el.classList.remove('is-entering'), cssMs('--dur-base', 280) + 120);
       document.documentElement.classList.add('has-modal');
       document.addEventListener('keydown', onKey, true);
       setOverlay(name, true);

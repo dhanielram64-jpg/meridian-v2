@@ -543,8 +543,8 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(!/wipe-line-(top|bottom)/.test(motionCss), 'hairline has no animation of its own');
   assert.equal(cssMs('--dur-scene', 560), 560, 'token fallback without a DOM');
   assert.ok(Math.abs(stagger(3, 0.08) - 0.24) < 1e-9, 'stagger is deterministic');
-  assert.equal(motionPath(true, 400), 0, 'reduced motion collapses a path');
-  assert.equal(motionPath(false, 400), 400);
+  assert.deepEqual(motionPath(true, 400), { duration: 0, immediate: true }, 'reduced motion collapses a path');
+  assert.deepEqual(motionPath(false, 400), { duration: 400, immediate: false });
   assert.equal(typeof prefersReducedMotion(), 'boolean');
   const base = fs.readFileSync(new URL('../src/styles/base.css', import.meta.url), 'utf8');
   assert.ok(/\.view \.view-inner > \.view-anim \{/.test(base), 'route transitions scoped to .view-anim');
@@ -555,4 +555,30 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(routerSrc.includes('gsap.timeline()'), 'one conductor timeline per route');
   assert.ok(routerSrc.includes('pending'), 'second navigation queued, not stacked');
   console.log('motion §35 2a ok');
+}
+
+// --- §35 2b transition refinement: one variant table, five dissolves, theme crossfade ---
+{
+  const fs = await import('node:fs');
+  const { routeTransition, variantFor, WIPE_VARIANTS } = await import('../src/core/routeTransition.js');
+  const { DISSOLVE_FX, dissolveFor } = await import('../src/config/showcase.js');
+  assert.equal(routeTransition('showcase', 'studio').variant, 'brass-sweep');
+  assert.equal(routeTransition('showcase', 'studio').dir, 1, 'forward wipe reads left to right');
+  assert.equal(routeTransition('studio', 'atelier', -1).dir, -1, 'back reverses the wipe');
+  assert.equal(variantFor('/reserve', 'lost').name, 'brass-sweep', 'reserve has its own variant');
+  assert.equal(variantFor('/for-brands', 'lost').name, 'brass-band');
+  assert.equal(variantFor('/journal', 'lost').name, 'paper-slide');
+  assert.equal(variantFor('/nowhere', 'lost').name, 'chromatic', 'unknown path keeps the 404 wipe');
+  assert.deepEqual(Object.keys(WIPE_VARIANTS).sort(), ['atelier', 'brands', 'coda', 'journal', 'lost', 'maison', 'reserve', 'showcase', 'studio']);
+  assert.equal(Object.keys(DISSOLVE_FX).length, 5, 'five calibre-specific dissolve pairs');
+  const sig = new Set(Object.values(DISSOLVE_FX).map((f) => `${f.mode}|${f.swirl}|${f.additive}`));
+  assert.equal(sig.size, 5, 'each dissolve pair has its own character');
+  assert.equal(dissolveFor('veil', 'origin').mode, 4);
+  assert.equal(dissolveFor('nope', 'nope').mode, 0, 'unknown pair falls back to a valid dissolve');
+  const themeSrc = fs.readFileSync(new URL('../src/core/theme.js', import.meta.url), 'utf8');
+  assert.ok(/export function fadeTheme\(a, b, ms = 560, onMix\)/.test(themeSrc), 'theme crossfade runs on --dur-scene');
+  assert.ok(themeSrc.includes('onMix?.(1)'), 'reduced motion lands the crossfade at once');
+  const css = fs.readFileSync(new URL('../src/styles/showcase.css', import.meta.url), 'utf8');
+  assert.ok(css.includes('.coda-end-rule'), 'end card draws its own hairline');
+  console.log('motion §35 2b ok');
 }

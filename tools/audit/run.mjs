@@ -1071,7 +1071,14 @@ for (const [w, h, vp] of VPS) {
       await g.p.waitForTimeout(1200);
       const items = [];
       for (const id of ['origin', 'depth', 'orbit', 'split', 'veil']) {
-        await g.p.locator(`.studio-tab[data-model="${id}"]`).click(); await g.p.waitForTimeout(250);
+        await g.p.locator(`.studio-tab[data-model="${id}"]`).click(); await g.p.waitForTimeout(120);
+        // accent crossfade is time-based: wait for the value to settle before comparing it
+        for (let k = 0; k < 12; k++) {
+          const a = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'));
+          await g.p.waitForTimeout(120);
+          const b = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'));
+          if (a.trim() === b.trim()) break;
+        }
         const info = await g.p.evaluate(() => {
           const num = (s) => {
             const c = (s || '').match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
@@ -3469,23 +3476,42 @@ for (const [w, h, vp] of VPS) {
     watch(page);
     const nav = (key) => page.evaluate((k) => document.querySelector(`[data-nav="${k}"]`)?.click(), key);
     const read = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__meridianMotion || null)));
-    const waitRoute = (view, to) => page.waitForFunction(([v, t]) => document.body.dataset.view === v && window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt != null, [view, to], { timeout: 25000 }).catch(() => {});
+    // the runner's frame rate is unknown: the gate steps the conductor (motion.seek) instead
+    // of hoping a tick lands inside the mid window
+    const seek = (p) => page.evaluate((q) => window.__meridianMotion?.seek?.(q) ?? 0, p);
+    const started = (to) => page.waitForFunction((t) => window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt == null, to, { timeout: 25000 }).catch(() => {});
+    const finish = async (view, to) => {
+      for (let i = 0; i < 80; i++) {
+        const done = await page.evaluate(([v, t]) => document.body.dataset.view === v && window.__meridianMotion?.lastRoute?.to === t && window.__meridianMotion.lastRoute.wipeReleaseAt != null && (window.__meridianMotion.active ?? 0) === 0, [view, to]);
+        if (done) return true;
+        await seek(1);
+        await page.waitForTimeout(100);
+      }
+      return false;
+    };
     await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(page);
     await page.waitForTimeout(900);
     await nav('studio');
-    await waitRoute('studio', 'studio');
-    await page.waitForTimeout(900);
+    await started('studio');
+    await seek(0.45);
+    await seek(1);
+    await finish('studio', 'studio');
     const fly = await read();
     await nav('atelier');
-    await waitRoute('atelier', 'atelier');
-    await page.waitForTimeout(900);
+    await started('atelier');
+    await seek(0.45);
+    await seek(1);
+    await finish('atelier', 'atelier');
     const wipe = await read();
     // second navigation during a transition must queue, never stack (peak stays 1)
     await nav('maison');
+    await started('maison');
     await page.waitForTimeout(120);
     await nav('atelier');
-    await page.waitForTimeout(3000);
+    await seek(1);
+    await page.waitForFunction(() => window.__meridianMotion?.lastRoute?.to === 'atelier', null, { timeout: 25000 }).catch(() => {});
+    await finish('atelier', 'atelier');
     const queued = await read();
     // route transitions only ever target .view-anim; fixed overlays never inherit them
     const scope = await page.evaluate(() => {
@@ -3500,6 +3526,80 @@ for (const [w, h, vp] of VPS) {
     });
     emit({ vp, id: 'g25-route', section: 'gate', gate: 25, probe: 'route', fly: fly?.lastRoute || null, wipe: wipe?.lastRoute || null, queuedTo: queued?.lastRoute?.to || null, peak: Math.max(fly?.peak || 0, wipe?.peak || 0, queued?.peak || 0), active: queued?.active ?? null, scope });
     console.log(vp, 'g25-route', JSON.stringify({ fly: fly?.lastRoute?.mode, flyDur: fly?.lastRoute?.dur, wipeEnd: wipe?.lastRoute?.wipeEndAt, wipeRel: wipe?.lastRoute?.wipeReleaseAt, queuedTo: queued?.lastRoute?.to, peak: queued?.peak, bad: scope.bad, loupe: scope.loupe }));
+    await page.close();
+  }
+  /* ---------------- §35 2b: theme crossfade, chapter handoff, dissolve, variants, coda ---------------- */
+  {
+    const page = await ctx.newPage();
+    watch(page);
+    await page.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(page);
+    await page.waitForTimeout(900);
+    // §35 2b.1 theme crossfade: walk across a Turn and watch themeMix climb 0 → 1
+    // (the rail is hidden during intro/finale, so click through the DOM rather than the pointer)
+    const mix = [];
+    await page.evaluate(() => document.querySelector('[data-model-go="1"]')?.click());
+    for (let i = 0; i < 28; i++) {
+      mix.push(await page.evaluate(() => window.__meridianMotion?.themeMix ?? null));
+      await page.waitForTimeout(60);
+    }
+    // §35 2b.2 chapter handoff: exactly one active chapter, token-timed in/out, direction kept
+    const chapter = await page.evaluate(() => {
+      const chs = [...document.querySelectorAll('.chapter')];
+      const active = chs.filter((c) => c.classList.contains('is-active'));
+      const dur = (el) => (el ? getComputedStyle(el).transitionDuration.split(',')[0].trim() : null);
+      const prop = (el) => (el ? getComputedStyle(el).transitionProperty.split(',')[0].trim() : null);
+      return {
+        n: chs.length, active: active.length, dir: document.querySelector('.chapters')?.dataset.dir || null,
+        outDur: dur(chs.find((c) => !c.classList.contains('is-active'))), outProp: prop(chs.find((c) => !c.classList.contains('is-active'))),
+        inDur: dur(active[0] || null), inProp: prop(active[0] || null),
+        chapter: JSON.parse(JSON.stringify(window.__meridianMotion?.chapter || null)),
+      };
+    });
+    // §35 2b.3 dissolve table + §35 2b.4 variant table are data, not markup: read them off the page
+    const tables = await page.evaluate(() => {
+      const m = window.__meridianMotion || {};
+      const ov = document.querySelector('#index-overlay');
+      return { dissolve: JSON.parse(JSON.stringify(m.dissolve || null)), variants: JSON.parse(JSON.stringify(m.variants || null)), hasOverlay: !!ov };
+    });
+    // §35 2b.6 overlay grows from its trigger (on phones the Index lives inside the tray)
+    const hasIndexBtn = await page.evaluate(() => [...document.querySelectorAll('[data-open-index]')].some((b) => b.offsetParent !== null));
+    if (hasIndexBtn) await page.locator('[data-open-index]:visible').first().click().catch(() => {});
+    await page.waitForTimeout(120);
+    const origin = await page.evaluate(() => {
+      const ov = document.querySelector('#index-overlay');
+      if (!ov) return null;
+      return { inline: ov.style.transformOrigin || '', entering: ov.classList.contains('is-entering'), open: !ov.hidden };
+    });
+    await page.keyboard.press('Escape').catch(() => {});
+    await page.waitForTimeout(200);
+    // §35 2b.5 coda end card: scrub-linked, so scroll to the very end
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await page.waitForTimeout(600);
+    const codaEnd = await page.evaluate(() => {
+      const el = document.querySelector('[data-coda-end]');
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      const rule = el.querySelector('.coda-end-rule');
+      return {
+        opacity: +(cs.opacity || 0), visibility: cs.visibility,
+        rule: rule ? getComputedStyle(rule).transform : null,
+        end: window.__meridianMotion?.coda?.end ?? null,
+        link: el.querySelector('a[href="/reserve"]') ? true : false,
+        text: (el.querySelector('.coda-end-mark')?.textContent || '').trim(),
+      };
+    });
+    if (vp === 'd1440') await page.screenshot({ path: path.join(OUT, `${vp}-coda-endcard-full.jpg`), type: 'jpeg', quality: 82 });
+    const deep = await page.evaluate(() => window.__meridianMotion?.lastRoute?.mode ?? null);
+    const seen = mix.filter((v) => typeof v === 'number');
+    emit({
+      vp, id: 'g25-refine', section: 'gate', gate: 25, probe: 'refine',
+      mix: { n: seen.length, lo: seen.length ? Math.min(...seen) : null, hi: seen.length ? Math.max(...seen) : null, partial: seen.some((v) => v > 0.05 && v < 0.95) },
+      chapter, dissolve: tables.dissolve, variants: tables.variants, hasIndexBtn, origin, codaEnd, deep,
+    });
+    console.log(vp, 'g25-refine', JSON.stringify({ mix: [seen.length ? Math.min(...seen) : null, seen.length ? Math.max(...seen) : null], ch: [chapter.active, chapter.inDur, chapter.outDur, chapter.dir], dis: (tables.dissolve || []).length, org: origin?.inline, coda: codaEnd?.end, deep }));
     await page.close();
   }
   await ctx.close();

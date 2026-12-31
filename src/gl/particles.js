@@ -75,7 +75,7 @@ attribute vec3 aColorA;
 attribute vec3 aColorB;
 attribute vec3 aNormal;
 attribute float aSeed;
-uniform float uProgress, uSize, uPixelRatio, uSwirl, uTime;
+uniform float uProgress, uSize, uPixelRatio, uSwirl, uTime, uMode;
 uniform vec3 uAccentA, uAccentB;
 varying vec3 vColor;
 varying float vAlpha;
@@ -90,14 +90,22 @@ void main() {
   float t = smoothstep(delay, 1.0, uProgress);
   vec3 base = mix(position, aTarget, t);
   vec3 sw = (noise3(base * 2.5 + uTime * 0.15 + aSeed * 10.0) - 0.5) * uSwirl * sin(3.14159 * t) * 2.0;
-  vec3 pos = base + sw + aNormal * 0.04 * sin(3.14159 * t);
+  // §35 2b.3: five calibre characters — ember flakes, rising bubbles, stardust, sparks, shards
+  float arc = sin(3.14159 * t);
+  vec3 shape = vec3(0.0, arc * 0.12, 0.0); // 0 ember: slow upward drift
+  if (uMode > 0.5 && uMode < 1.5) shape = vec3(sin(aSeed * 40.0 + uTime * 1.6) * 0.05, arc * 0.55, cos(aSeed * 31.0 + uTime * 1.2) * 0.05);
+  else if (uMode > 1.5 && uMode < 2.5) shape = vec3(0.0); // 2 stardust: no travel, swirl only
+  else if (uMode > 2.5 && uMode < 3.5) shape = aNormal * arc * 0.3 + vec3(sin(uTime * 6.0 + aSeed * 20.0) * 0.06, 0.0, 0.0);
+  else if (uMode >= 3.5) shape = normalize(position + vec3(0.0001)) * arc * 0.22;
+  vec3 pos = base + sw + shape + aNormal * 0.04 * arc;
   vec4 mv = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mv;
   float edge = smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.75, 1.0, t));
   vColor = mix(mix(aColorA, uAccentA, edge), mix(aColorB, uAccentB, edge), t);
   float life = smoothstep(0.0, 0.12, uProgress) * (1.0 - smoothstep(0.88, 1.0, uProgress));
   vAlpha = life;
-  gl_PointSize = uSize * uPixelRatio * (0.6 + aSeed * 0.8) * (0.5 + sin(3.14159 * t) * 0.9) / max(0.1, -mv.z);
+  float sizeMul = uMode > 0.5 && uMode < 1.5 ? 0.8 : uMode > 1.5 && uMode < 2.5 ? 0.55 : uMode > 2.5 && uMode < 3.5 ? 0.7 : uMode >= 3.5 ? 1.35 : 1.0;
+  gl_PointSize = uSize * sizeMul * uPixelRatio * (0.6 + aSeed * 0.8) * (0.5 + sin(3.14159 * t) * 0.9) / max(0.1, -mv.z);
 }`;
 
 const fragment = /* glsl */ `
@@ -112,7 +120,7 @@ void main() {
   gl_FragColor = vec4(vColor, a * (uAdditive > 0.5 ? 0.9 : 0.85));
 }`;
 
-export function createDissolve(cloudA, cloudB, { additive = false } = {}) {
+export function createDissolve(cloudA, cloudB, { additive = false, mode = 0 } = {}) {
   const count = Math.min(cloudA.count, cloudB.count);
   const geo = new THREE.BufferGeometry();
   const pos = new Float32Array(cloudA.positions.subarray(0, count * 3));
@@ -134,6 +142,7 @@ export function createDissolve(cloudA, cloudB, { additive = false } = {}) {
     uSize: { value: additive ? 5.5 : 6.5 },
     uPixelRatio: { value: 1 },
     uSwirl: { value: 0.35 },
+    uMode: { value: mode },
     uAccentA: { value: new THREE.Color() },
     uAccentB: { value: new THREE.Color() },
     uAdditive: { value: additive ? 1 : 0 },
@@ -148,7 +157,8 @@ export function createDissolve(cloudA, cloudB, { additive = false } = {}) {
   points.visible = false;
   return {
     points, uniforms,
-    set(progress, time, accentA, accentB, swirl) {
+    set(progress, time, accentA, accentB, swirl, mode) {
+      if (mode != null) uniforms.uMode.value = mode;
       uniforms.uProgress.value = progress;
       uniforms.uTime.value = time;
       if (accentA) uniforms.uAccentA.value.copy(accentA);

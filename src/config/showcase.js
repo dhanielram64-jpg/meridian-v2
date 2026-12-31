@@ -18,6 +18,16 @@ export const TURNS = [
   { from: 3, to: 4, start: 0.762, end: 0.784, line: 'Time with nothing left to hide.' },
 ];
 
+// §35 2b.3: one dissolve character per model pair — five distinct configs (shared by world + debug)
+export const DISSOLVE_FX = {
+  'origin>depth': { swirl: 0.18, additive: true, mode: 0, a: 0xa67c3b, b: 0x58a6ff }, // warm gilt ember flakes
+  'depth>orbit': { swirl: 0.45, additive: true, mode: 1, a: 0x58a6ff, b: 0xd2ae6b }, // rising water bubbles
+  'orbit>split': { swirl: 0.95, additive: false, mode: 2, a: 0xd2ae6b, b: 0xb23a22 }, // star dust
+  'split>veil': { swirl: 0.5, additive: false, mode: 3, a: 0xb23a22, b: 0x2f6b66 }, // brass sparks + sweep
+  'veil>origin': { swirl: 0.32, additive: false, mode: 4, a: 0x2f6b66, b: 0xa67c3b }, // glass bridge shards
+};
+export const dissolveFor = (from, to) => DISSOLVE_FX[`${from}>${to}`] || DISSOLVE_FX['origin>depth'];
+
 // Chapter ranges inside a model segment: S + offset (S = model start, L = 0.164)
 export const CHAPTER_OFFSETS = [
   [0.004, 0.040],

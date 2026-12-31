@@ -6,6 +6,7 @@ import { setOverlay } from './callouts.js';
 import { MODELS } from '../config/showcase.js';
 import { byId, defaultVariant, money, priceOf } from '../config/models.js';
 import { SPECS } from '../config/specs.js';
+import { originFrom, cssMs } from '../core/motion.js';
 
 function renderList(list) {
   list.innerHTML = MODELS.map((mm, i) => {
@@ -53,6 +54,9 @@ export function initIndexOverlay({ onJumpModel, onJumpChapter, onOpenStudio, onC
     lastFocus = document.activeElement;
     clearTimeout(hideTimer);
     ov.hidden = false;
+    originFrom(ov, btn);
+    ov.classList.add('is-entering');
+    setTimeout(() => ov.classList.remove('is-entering'), cssMs('--dur-base', 280) + 120);
     btn.setAttribute('aria-expanded', 'true');
     html.classList.add('index-open');
     setOverlay('index', true);

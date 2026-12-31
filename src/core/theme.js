@@ -99,3 +99,25 @@ export function lerpTheme(a, b, t, root = document.documentElement) {
     root
   );
 }
+
+// §35 2b.1: theme crossfade across a Turn — timed (--dur-scene) instead of snapped, with the
+// mix reported so the audit can time it. Reduced motion applies the target at once.
+let themeTok = 0;
+export function fadeTheme(a, b, ms = 560, onMix) {
+  const tok = ++themeTok;
+  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !(ms > 0)) {
+    lerpTheme(a, b, 1);
+    onMix?.(1);
+    return;
+  }
+  const t0 = performance.now();
+  const step = () => {
+    if (tok !== themeTok) return;
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    lerpTheme(a, b, k);
+    onMix?.(+k.toFixed(3));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}

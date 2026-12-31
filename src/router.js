@@ -1,7 +1,8 @@
 import gsap from 'gsap';
 import { SITE } from './config/site.js';
 import { ROUTE_THEME, THEMES, applyTheme, lerpTheme } from './core/theme.js';
-import { cssMs } from './core/motion.js';
+import { cssMs, smoothstep } from './core/motion.js';
+import { routeTransition, WIPE_VARIANTS, PATH_VARIANTS } from './core/routeTransition.js';
 import { indexOfSelected } from './core/session.js';
 import { MODELS } from './config/showcase.js';
 import { byId, money } from './config/models.js';
@@ -49,6 +50,20 @@ export function createRouter({ scroll }) {
   let gl = null;
   let current = null;
   let busy = false;
+  let depth = 0;
+
+  // §35 2b.7: reduced-motion still announces the new route (focus moves to its h1).
+  function announce(key) {
+    let el = document.getElementById('route-announce');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'route-announce';
+      el.className = 'sr-only';
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = SITE.routes[key]?.title || key;
+  }
 
   function setMeta(key) {
     const m = SITE.routes[key];
@@ -95,7 +110,7 @@ export function createRouter({ scroll }) {
     const prev = current;
     show(key);
     viewOf(key).classList.add('is-entering');
-    if (push) history.pushState({ key }, '', path);
+    if (push) { depth += 1; history.pushState({ key, depth }, '', path); }
     current = key;
     setMeta(key);
     syncChrome(key);
@@ -124,8 +139,22 @@ export function createRouter({ scroll }) {
     return a ? +(+getComputedStyle(a).opacity).toFixed(3) : 1;
   };
   let pending = null;
+  // §35 g25: the gate may step the conductor itself — the runner's frame rate must not
+  // decide whether a mid-transition sample exists.
+  let tlRef = null;
+  if (!motion.seek) {
+    motion.seek = (p) => {
+      if (!tlRef) return 0;
+      tlRef.pause();
+      tlRef.progress(Math.min(1, Math.max(0, +p || 0)));
+      return 1;
+    };
+  }
 
-  async function navigate(to, { push = true } = {}) {
+  // §35 2b.4: the variant table is auditable from the gate (one entry per destination)
+  motion.variants = { ...WIPE_VARIANTS, paths: PATH_VARIANTS };
+
+  async function navigate(to, { push = true, back = false } = {}) {
     // 2a.7 anti-overlap: a second navigation while one is running is queued (latest wins)
     if (busy) {
       pending = { to, push };
@@ -142,7 +171,10 @@ export function createRouter({ scroll }) {
     busy = true;
     motion.active++;
     motion.peak = Math.max(motion.peak, motion.active);
-    const rec = { from, to: key, mode: 'cut', dur: 0, swapAt: null, wipeEndAt: null, wipeReleaseAt: null, samples: [] };
+    // §35 2b.4: direction comes from history depth (back/popstate = reverse wipe)
+    if (back) depth = history.state?.depth ?? 0;
+    const tr = routeTransition(from, key, back ? -1 : 1, url.pathname);
+    const rec = { from, to: key, mode: 'cut', variant: tr.variant, dir: tr.dir, dur: 0, swapAt: null, wipeEndAt: null, wipeReleaseAt: null, samples: [] };
     motion.lastRoute = rec;
     html.classList.add('is-transitioning');
     const fromEl = viewOf(from);
@@ -153,9 +185,11 @@ export function createRouter({ scroll }) {
     rec.mode = reduced ? 'reduced' : mode || 'cut';
     const scene = cssMs('--dur-scene', 560);
     // no GL (or reduced): a short token-timed cross-fade is the whole transition
-    const T = reduced ? 0 : Math.round(mode === 'fly' ? scene * 1.25 : mode ? scene : cssMs('--dur-fast', 180));
+    // reduced: a 120ms cross-dissolve; mobile (≤899px): ×0.8 (§35 2b.7)
+    const base = reduced ? cssMs('--dur-instant', 120) : (mode === 'fly' ? scene * 1.25 : mode ? scene : cssMs('--dur-fast', 180));
+    const T = Math.round(base * (typeof innerWidth === 'number' && innerWidth <= 899 ? 0.8 : 1));
     rec.dur = T;
-    html.classList.toggle('is-route-cut', !mode && !reduced);
+    html.classList.toggle('is-route-cut', !mode);
     // the conductor hands the CSS its share of the same total duration (no magic numbers)
     html.style.setProperty('--route-out', Math.round(T * 0.3) + 'ms');
     html.style.setProperty('--route-in', Math.round(T * 0.25) + 'ms');
@@ -170,6 +204,8 @@ export function createRouter({ scroll }) {
     const themeFrom = ROUTE_THEME[from] || 'origin';
     const themeTo = ROUTE_THEME[key];
     const tl = gsap.timeline();
+    tlRef = tl;
+    html.style.setProperty('--enter-k', '0');
     let swapped = false;
     const doSwap = () => {
       if (swapped) return;
@@ -177,8 +213,6 @@ export function createRouter({ scroll }) {
       rec.swapAt = Math.round(performance.now());
       swapTo(key, { push, path, theme: !mode });
       gl?.setWorld(key);
-      // the entering blocks fade in from the swap point, inside the same total duration
-      if (mode && !reduced) requestAnimationFrame(() => requestAnimationFrame(() => viewOf(key).classList.remove('is-entering')));
     };
     const at = mode ? gl.swapAt(mode) : 1; // the swap point the GL timeline uses
     const onProgress = (p) => {
@@ -187,13 +221,16 @@ export function createRouter({ scroll }) {
         wipeEl.style.setProperty('--wipe-o', (p < 0.62 ? 1 : Math.max(0, 1 - (p - 0.62) / 0.38)).toFixed(3));
       }
       if (mode) lerpTheme(themeFrom, themeTo, Math.min(1, p / at));
+      // §35 2a.2: the entering blocks' opacity is a function of progress, so the state at
+      // p=1 is exact no matter how late the next frame arrives
+      if (mode && p > at) html.style.setProperty('--enter-k', smoothstep(at, 1, p).toFixed(3));
       if (p >= 1 && rec.wipeEndAt == null) rec.wipeEndAt = Math.round(performance.now());
       if (rec.samples.length < 90) {
         rec.samples.push({ p: +p.toFixed(3), cur: document.body.dataset.view, old: opacityOf(fromEl), neu: opacityOf(viewOf(key)) });
       }
     };
 
-    if (mode) await gl.play(mode, { from, to: key, swap: doSwap, tl, dur: T / 1000, onProgress });
+    if (mode) await gl.play(mode, { from, to: key, dir: tr.dir, swap: doSwap, tl, dur: T / 1000, onProgress });
     else doSwap();
 
     if (mode) {
@@ -201,10 +238,12 @@ export function createRouter({ scroll }) {
       rec.wipeReleaseAt = Math.round(performance.now());
       applyTheme(themeTo);
     }
-    if (!reduced) await nextFrame();
+    if (!mode && !reduced) await nextFrame();
+    tlRef = null;
     viewOf(key).classList.remove('is-entering');
     const h1 = viewOf(key).querySelector('h1');
     h1?.focus?.({ preventScroll: true });
+    announce(key);
     scroll.start();
     html.classList.remove('is-transitioning', 'is-route-cut');
     busy = false;
@@ -241,7 +280,7 @@ export function createRouter({ scroll }) {
       window.dispatchEvent(new CustomEvent('meridian:url'));
       return;
     }
-    navigate(location.pathname + location.search, { push: false });
+    navigate(location.pathname + location.search, { push: false, back: true });
   };
   document.addEventListener('click', onLinkClick);
   window.addEventListener('popstate', onPop);
@@ -263,7 +302,7 @@ export function createRouter({ scroll }) {
       setMeta(key);
       syncChrome(key);
       applyTheme(ROUTE_THEME[key]);
-      if (location.pathname !== '/' && key !== 'lost') history.replaceState({ key }, '', location.pathname + location.search);
+      history.replaceState({ key, depth: 0 }, '', location.pathname + location.search);
       window.dispatchEvent(new CustomEvent('meridian:route', { detail: { key } }));
     },
     destroy() {

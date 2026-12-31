@@ -8,7 +8,7 @@
   --dur-scene: 560ms;
   --dur-cinema: 1100ms;
   --dur-hero: 1500ms;
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-in-out: var(--ease-io);
   /* route transition slices, written by the conductor from --dur-scene */
   --route-out: var(--dur-fast);
@@ -63,6 +63,16 @@ html.is-route-wipe .route-wipe { display: block; }
 .route-wipe i { position: absolute; left: 0; right: 0; height: 1px; background: var(--accent); transform-origin: left; transform: scaleX(var(--wipe-x, 0)); opacity: var(--wipe-o, 0); }
 .route-wipe i:first-child { top: 0; }
 .route-wipe i:last-child { bottom: 0; transform-origin: right; }
+
+/* §35 2b.6: dialogs, drawer and index overlay grow out of the control that opened them;
+   the transform-origin is written inline by originFrom() from the trigger's rect. */
+@keyframes overlay-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.modal.is-entering .modal-box,
+.tray-root.is-entering .tray-panel,
+.index-overlay.is-entering { animation: overlay-in var(--dur-base) var(--ease-out) both; }
 
 @media (prefers-reduced-motion: reduce) {
   *,

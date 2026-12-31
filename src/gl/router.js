@@ -4,6 +4,7 @@ import { createWipe } from './wipe.js';
 import { themeColors } from '../core/theme.js';
 import { smoothstep } from '../core/motion.js';
 import { stepTier } from '../core/quality.js';
+import { routeTransition } from '../core/routeTransition.js';
 
 const LOADERS = {
   showcase: () => import('./worlds/showcase.js'),
@@ -91,16 +92,14 @@ export function createGLRouter(canvas, opts = {}) {
   // the fly is at the bottom of its dip. The conductor uses it to fold theme + DOM into it.
   const swapAt = (mode) => (mode === 'wipe' ? 0.55 : 0.5);
 
-  function variantFor(from, to) {
-    if (to === 'atelier') return 0; // ripple
-    if (to === 'lost') return 1; // chromatic
-    if (to === 'studio') return 3; // §35 2a.6 brass light-sweep
-    return 2; // pixel dissolve
+  // §35 2b.4: variant + direction come from the one table in core/routeTransition.js
+  function variantFor(from, to, dir) {
+    return routeTransition(from, to, dir ?? 0).shader;
   }
 
   // §35 2a.1: the route conductor (router.js) owns the timeline; play() only feeds it
   // progress + swap at the safe point, so one gsap.timeline drives wipe, DOM and theme.
-  function play(mode, { from, to, swap, tl, dur, onProgress }) {
+  function play(mode, { from, to, dir = 1, swap, tl, dur, onProgress }) {
     if (mode === 'cut') {
       swap();
       return Promise.resolve();
@@ -115,7 +114,8 @@ export function createGLRouter(canvas, opts = {}) {
       };
       if (mode === 'wipe') {
         wipe.start({
-          variant: variantFor(from, to),
+          variant: variantFor(from, to, dir),
+          dir,
           fromTheme: themeColors(from),
           toTheme: themeColors(to),
           aspect: window.innerWidth / window.innerHeight,

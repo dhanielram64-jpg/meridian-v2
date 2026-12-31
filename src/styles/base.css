@@ -463,11 +463,17 @@ html.is-route-cut .view.is-leaving .view-inner > .view-anim {
   transition-delay: 0ms;
 }
 .view.is-entering .view-inner > .view-anim {
-  opacity: 0;
-  transform: translateY(16px);
-  transition-duration: 0ms;
-  transition-delay: 0ms;
+  /* §35 2a.2: driven by the conductor's --enter-k, so the fade is a pure function of
+     progress (state at p=1 is exact on any frame rate) */
+  --d: 0;
+  --k: clamp(0, calc((var(--enter-k, 0) - var(--d)) * 1), 1);
+  opacity: var(--k);
+  transform: translateY(calc(16px * (1 - var(--k))));
+  transition: none;
 }
+.view.is-entering .view-inner > .view-anim:nth-child(2) { --d: 0.13; --k: clamp(0, calc((var(--enter-k, 0) - 0.13) * 1.149), 1); }
+.view.is-entering .view-inner > .view-anim:nth-child(3) { --d: 0.26; --k: clamp(0, calc((var(--enter-k, 0) - 0.26) * 1.351), 1); }
+.view.is-entering .view-inner > .view-anim:nth-child(4) { --d: 0.39; --k: clamp(0, calc((var(--enter-k, 0) - 0.39) * 1.639), 1); }
 
 /* ---------- hero + chapter grid primitives ---------- */
 .hero {

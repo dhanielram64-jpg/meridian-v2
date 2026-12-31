@@ -1,6 +1,7 @@
 import { byId, optionOf, money } from '../config/models.js';
 import { trayItems, trayCount, setQty, removeItem, clearTray, subscribe } from './store.js';
 import { setOverlay } from './callouts.js';
+import { originFrom, cssMs } from '../core/motion.js';
 
 // V2.18 Order Drawer: slide-over above the canvas, tray only, no network.
 const DISCLAIMER =
@@ -179,6 +180,9 @@ export function initDrawer({ onOpen, onClose, onStudioLink, onCloseToStudio, onP
     lastFocus = trigger || document.activeElement;
     render();
     panel.hidden = false;
+    originFrom(panel, trigger || document.activeElement);
+    root.classList.add('is-entering');
+    setTimeout(() => root.classList.remove('is-entering'), cssMs('--dur-base', 280) + 120);
     setOverlay('tray', true);
     requestAnimationFrame(() => root.classList.add('is-open'));
     document.addEventListener('keydown', onKey);

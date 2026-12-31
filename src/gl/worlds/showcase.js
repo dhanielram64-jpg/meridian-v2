@@ -5,7 +5,7 @@ import { groundShadowOpacity, regGround } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
 import { sampleCloud, createDissolve } from '../particles.js';
-import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS } from '../../config/showcase.js';
+import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
 import { mechAt } from '../mech.js';
@@ -72,12 +72,8 @@ const POSES = {
 const BUILDERS = { origin: createOrigin, depth: createDepth, orbit: createOrbit, split: createSplit, veil: createVeil };
 const ENV_OF = { origin: 'bright', depth: 'deep', orbit: 'night', split: 'bright', veil: 'bright' };
 // V2.5 per-pair dissolve character
-const TURN_FX = [
-  { swirl: 0.18, additive: true, a: 0xa67c3b, b: 0x58a6ff },
-  { swirl: 0.45, additive: true, a: 0x58a6ff, b: 0xd2ae6b },
-  { swirl: 0.95, additive: false, a: 0xd2ae6b, b: 0xb23a22 },
-  { swirl: 0.5, additive: false, a: 0xb23a22, b: 0x2f6b66 },
-];
+const TURN_FX = [0, 1, 2, 3].map((i) => dissolveFor(MODELS[i].id, MODELS[i + 1].id));
+export { DISSOLVE_FX };
 
 export function createWorld(stage) {
   const { scene, camera, renderer } = stage;
@@ -179,7 +175,7 @@ export function createWorld(stage) {
     const a = ensureCloud(MODELS[i].id);
     const b = ensureCloud(MODELS[i + 1].id);
     const fx = TURN_FX[i];
-    const d = createDissolve(a, b, { additive: fx.additive });
+    const d = createDissolve(a, b, { additive: fx.additive, mode: fx.mode });
     d.uniforms.uAccentA.value.setHex(fx.a);
     d.uniforms.uAccentB.value.setHex(fx.b);
     scene.add(d.points);
@@ -648,10 +644,10 @@ export function createWorld(stage) {
         d.points.visible = true;
         d.uniforms.uPixelRatio.value = renderer.getPixelRatio();
         d.uniforms.uSize.value = fx.additive ? 5.5 : 6.5;
-        d.set(t, time, null, null, fx.swirl);
+        d.set(t, time, null, null, fx.swirl, fx.mode);
         ground.visible = false;
-        models[MODELS[i].id].m.root.visible = t < 0.12;
-        models[MODELS[i + 1].id].m.root.visible = t > 0.88;
+        models[MODELS[i].id].m.root.visible = t < 0.5;
+        models[MODELS[i + 1].id].m.root.visible = t > 0.35;
         useEnv(t < 0.5 ? ENV_OF[MODELS[i].id] : ENV_OF[MODELS[i + 1].id]);
         applyCamera(turnPose(i, t, port), aspect);
       } else {

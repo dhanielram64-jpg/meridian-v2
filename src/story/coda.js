@@ -1,5 +1,5 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { clamp } from '../core/motion.js';
+import { clamp, smoothstep } from '../core/motion.js';
 import { createCallouts } from '../ui/callouts.js';
 
 const STARTS = [0, 0.30, 0.60, 0.85];
@@ -13,7 +13,9 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
   const beatsBox = root.querySelector('.coda-beats');
   const hud = root.querySelector('.coda-hud');
   const cta = root.querySelector('.coda-cta');
+  const endCard = root.querySelector('[data-coda-end]');
   const reduced = scroll.reduced;
+  const motion = (window.__meridianMotion ||= {});
   const CODA_CALLOUTS = ['coda-case', 'coda-dial', 'coda-cal', 'coda-crystal'];
   const calloutLayer = document.querySelector('#showcase-callouts');
   let calloutIds = [];
@@ -85,6 +87,19 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       cta.classList.toggle('is-on', ct);
       beatsBox.classList.toggle('has-cta', ct);
     }
+    // §35 2b.5 end card: scrub-linked — grows in over the last 8% of the coda, shrinks away on scroll up
+    if (endCard) {
+      const e = smoothstep(0.92, 1, v);
+      endCard.style.opacity = e.toFixed(3);
+      endCard.style.visibility = e > 0.01 ? 'visible' : 'hidden';
+      endCard.style.transform = `scale(${(0.96 + 0.04 * e).toFixed(4)})`;
+      endCard.style.setProperty('--coda-rule', e.toFixed(3));
+      endCard.style.setProperty('--coda-dim', (e * 0.82).toFixed(3));
+      endCard.style.pointerEvents = e > 0.6 ? 'auto' : 'none';
+      endCard.setAttribute('aria-hidden', e > 0.6 ? 'false' : 'true');
+      if (motion.coda == null) motion.coda = {};
+      motion.coda.end = +e.toFixed(3);
+    }
     // Keep the wrist world behind the CTA even while scrub progress lags behind the scroll end.
     if (trigger) setActive(!!trigger.isActive || ct);
     onProgress?.(v);
@@ -108,6 +123,8 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       beats.forEach((b) => { b.classList.add('is-active'); b.removeAttribute('aria-hidden'); });
       hud.classList.add('is-on');
       cta.classList.add('is-on');
+      if (endCard) { endCard.style.opacity = '1'; endCard.style.visibility = 'visible'; endCard.style.setProperty('--coda-rule', '1'); endCard.style.setProperty('--coda-dim', '0.82'); endCard.setAttribute('aria-hidden', 'false'); }
+      motion.coda = { ...(motion.coda || {}), end: 1 };
       trigger = ScrollTrigger.create({
         trigger: root,
         start: 'top bottom',
