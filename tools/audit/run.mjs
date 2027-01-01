@@ -1262,15 +1262,25 @@ for (const [w, h, vp] of VPS) {
       });
       if (await rd.count()) await rd.first().click();
       else await r.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
-      let focusOk = false;
-      try {
-        // §30 ronde 2: the focus lands after the route swap; 2.5s was too tight on a slow runner
-        // (focusOk false while rFocus.h1 was already true a tick later)
-        // poll on a timer, not rAF: the reduced-motion page is a separate (background) tab and
-        // Chromium throttles its rAF, so an rAF poll could time out with the focus already set
-        await r.p.waitForFunction(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1', null, { timeout: 4500, polling: 100 });
-        focusOk = true;
-      } catch {}
+      // §36 QA: poll from Node with r.p.evaluate, never with the page's own timer. The
+      // reduced-motion page is a second tab and Chromium throttles a hidden tab's timers, so the
+      // in-page waitForFunction (4500ms, polling 100) timed out although focusin had already
+      // landed on the studio h1 14ms after the click (reducedMs). The assertion is unchanged:
+      // route studio + focus on its h1. An evaluate that throws means the document is gone (a
+      // real navigation, not the SPA swap) — record that instead of masking it.
+      const fT0 = Date.now();
+      let focusOk = false, focusAt = null, focusErr = null;
+      while (Date.now() - fT0 < 6000) {
+        let hit = false;
+        try {
+          hit = await r.p.evaluate(() => document.documentElement.dataset.route === 'studio' && document.activeElement?.tagName === 'H1');
+        } catch (e) {
+          focusErr = String(e?.message || e).slice(0, 160);
+          break;
+        }
+        if (hit) { focusOk = true; focusAt = Date.now() - fT0; break; }
+        await new Promise((res) => setTimeout(res, 100));
+      }
       const reducedMs = await r.p.evaluate(() => window.__reducedMs || Math.round(performance.now() - (window.__clickT || performance.now())));
       const rFocus = await r.p.evaluate(() => ({
         tag: document.activeElement?.tagName || null,
@@ -1278,8 +1288,8 @@ for (const [w, h, vp] of VPS) {
         route: document.documentElement.dataset.route,
       }));
       await r.c.close();
-      emit({ vp, id: 'g9-fly', section: 'gate', gate: 9, flyFwd, flyBack, landed, backLand, reducedMs, focusOk, rFocus });
-      console.log(vp, 'g9-fly', JSON.stringify({ flyFwd, flyBack, landed, backLand, reducedMs, focusOk }));
+      emit({ vp, id: 'g9-fly', section: 'gate', gate: 9, flyFwd, flyBack, landed, backLand, reducedMs, focusOk, focusAt, focusErr, rFocus });
+      console.log(vp, 'g9-fly', JSON.stringify({ flyFwd, flyBack, landed, backLand, reducedMs, focusOk, focusAt, focusErr }));
     }
 
     /* 10 — coda-hud hidden outside Coda (P1-F) */
@@ -4196,13 +4206,34 @@ for (const [w, h, vp] of VPS) {
     const [x3a, x3b] = chapterRange(0, 2);
     await seekQ(gp, x3a + (x3b - x3a) * 0.45);
     await gp.waitForTimeout(500);
-    // the chapter change runs a 560ms theme crossfade: a shot taken mid-fade has a navy header
-    // on a cream field and inflates the x-ray pixel diff, so wait until the fade reports settled
-    for (let k = 0; k < 30; k++) {
-      const m = await gp.evaluate(() => (window.__meridianMotion || {}).themeMix);
-      if (m == null || m >= 1) break;
-      await gp.waitForTimeout(120);
-    }
+    // §36 QA: themeMix alone is not "settled" — the crossfade snaps the field var at half-way and
+    // the header keeps its own 240ms colour transition after themeMix already reads 1. A shot
+    // taken then had a navy header on a cream field and read 41.4/255 against the x-ray frame.
+    // Poll until the chapter, the theme mix, the painted header colour, the camera and the model
+    // box all hold still for three samples (the ambient drift moves the camera ~0.005 per 120ms).
+    const xraySettle = async () => {
+      let prev = null, held = 0;
+      for (let k = 0; k < 60 && held < 3; k++) {
+        const s = await gp.evaluate(() => {
+          const d = window.__meridianStats?.()?.dbg || {};
+          const m = window.__meridianMotion || {};
+          const head = document.querySelector('.site-head');
+          return {
+            ch: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null,
+            mix: m.themeMix ?? 1,
+            head: head ? getComputedStyle(head).backgroundColor : '',
+            box: d.box ? [d.box.x, d.box.y, d.box.w, d.box.h].join() : '',
+            cam: d.cam ? [d.cam.x, d.cam.y, d.cam.z] : null,
+          };
+        });
+        const dc = prev && s.cam && prev.cam ? Math.max(...s.cam.map((v, i) => Math.abs(v - prev.cam[i]))) : 1;
+        const still = !!prev && s.ch === 'origin-3' && s.ch === prev.ch && s.mix >= 1 && s.head === prev.head && s.box === prev.box && dc <= 0.02;
+        held = still ? held + 1 : 0;
+        prev = s;
+        await gp.waitForTimeout(120);
+      }
+    };
+    await xraySettle();
     const before = await depth();
     if (vp === 'd1440') await gp.screenshot({ path: path.join(OUT, `${vp}-xray-before.jpg`), type: 'jpeg', quality: 82 });
     if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
@@ -4213,6 +4244,7 @@ for (const [w, h, vp] of VPS) {
       await gp.waitForTimeout(100);
       on = await depth();
     }
+    await xraySettle(); // the ghost swap moves the model box — freeze it before the after shot
     const shot = `${vp}-xray-origin-exploded-full.jpg`;
     await gp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
     if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
