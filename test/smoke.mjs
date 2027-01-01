@@ -782,3 +782,17 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(!/0\.095 \* e/.test(zworld), 'the old 9.5% dolly is gone');
   console.log('motion §35 2h ok');
 }
+
+// --- §36 film frame math ---
+{
+  const { filmFrameAt } = await import('../src/config/film.js');
+  assert.equal(filmFrameAt(0, 96), 0, 'p=0 → frame 0');
+  assert.equal(filmFrameAt(1, 96), 95, 'p=1 → last frame');
+  assert.equal(filmFrameAt(0.5, 96), 48, 'p=0.5 → midpoint');
+  assert.equal(filmFrameAt(-1, 96), 0, 'clamped below');
+  assert.equal(filmFrameAt(2, 96), 95, 'clamped above');
+  assert.equal(filmFrameAt(NaN, 96), 0, 'NaN-safe');
+  assert.equal(filmFrameAt(0.5, 0), 0, 'n=0 guard');
+  assert.equal(filmFrameAt(0.5, 1), 0, 'single frame');
+  console.log('motion §36 film config ok');
+}
