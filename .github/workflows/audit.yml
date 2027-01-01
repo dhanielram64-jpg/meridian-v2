@@ -133,7 +133,9 @@ jobs:
   audit-new:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # the §35 probes (figures, motion, depth, zoom) take ~25m on this shard and the runner gets
+    # slower when the whole matrix lands at once: 30m cancelled the job mid-run (run 53114432516)
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
