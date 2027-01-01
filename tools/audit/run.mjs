@@ -4171,7 +4171,7 @@ for (const [w, h, vp] of VPS) {
     await gp.waitForTimeout(420);
     const on = await depth();
     const shot = `${vp}-xray-origin-exploded-full.jpg`;
-    if (vp === 'd1440') await gp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
+    await gp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
     if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
     await gp.waitForTimeout(320);
     const off = await depth();

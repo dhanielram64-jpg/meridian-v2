@@ -71,13 +71,14 @@ export function createGLRouter(canvas, opts = {}) {
       w = mod.createWorld(stage);
       worlds.set(key, w);
       // §35 2g.2: pay the shader compile before the world's first visible frame
+      // ponytail: sync compile (compileAsync can hang on some GPUs and stall the route); the
+      // scene is still small here — the models compile on first activation
       const t0 = performance.now();
       try {
-        if (stage.renderer.compileAsync) await stage.renderer.compileAsync(stage.scene, stage.camera);
-        else stage.renderer.compile(stage.scene, stage.camera);
+        stage.renderer.compile(stage.scene, stage.camera);
         bootState.warm.compiled++;
-        bootState.warm.ms += Math.round(performance.now() - t0);
       } catch { /* a failed warm-up must never block the route */ }
+      bootState.warm.ms += Math.round(performance.now() - t0);
     }
     return w;
   }

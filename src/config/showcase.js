@@ -1,4 +1,5 @@
 // Showcase timeline + structural data for the 5 models (V2.4). Copy lives in index.html.
+import { smoothstep } from '../core/motion.js';
 export const INTRO_END = 0.04;
 export const FINALE_START = 0.948;
 
@@ -86,3 +87,24 @@ export const clampFreeLook = (yaw, pitch) => ({
 
 // x-ray debug shape: ghosted is only meaningful while it is on
 export const xrayState = (on, ghosted = 0) => ({ on: !!on, ghosted: on ? Math.max(0, ghosted | 0) : 0 });
+
+/* ---------- §35 2h: scroll-linked macro zoom (pure, deterministic) ---------- */
+export const DETAIL = new Set(['origin-3', 'depth-2', 'depth-3', 'orbit-3', 'split-3', 'split-4', 'veil-3']);
+export const ZOOM_MIN = 1.15; // camera never closer than 1.15 × the subject radius
+// 0 at both chapter ends so nothing pops at a boundary; peaks mid-chapter
+export const zoomEnvelope = (q) => {
+  const x = Math.min(1, Math.max(0, Number(q) || 0));
+  return smoothstep(0.12, 0.48, x) * (1 - smoothstep(0.62, 0.92, x));
+};
+export function zoomAmp(model, ch) {
+  const n = Number(ch);
+  if (n === 3 || DETAIL.has(`${model}-${n}`)) return 0.24;
+  if (n === 2) return 0.14;
+  if (n === 1 || n === 4) return 0.08;
+  return 0;
+}
+// distance factor for the camera along its forward vector; `minScale` keeps it off the case
+export function zoomDistanceScale(model, ch, q, minScale = 0) {
+  const s = 1 - zoomEnvelope(q) * zoomAmp(model, ch);
+  return Math.max(s, Math.min(1, Number(minScale) || 0));
+}

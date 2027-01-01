@@ -6,7 +6,7 @@ import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
 import { sampleCloud, createDissolve } from '../particles.js';
 import { turnFx, turnEnvelope } from '../../core/turn.js';
-import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor, clampFreeLook, xrayState } from '../../config/showcase.js';
+import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor, clampFreeLook, xrayState, DETAIL, ZOOM_MIN, zoomEnvelope, zoomAmp, zoomDistanceScale } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
 import { mechAt } from '../mech.js';
@@ -134,8 +134,8 @@ export function createWorld(stage) {
   let mode = '';
   let cloudTick = 0;
   let flyK = 0;
-  // §32.2: chapters that get a macro dolly-in and a raking light cue.
-  const DETAIL = new Set(['origin-3', 'depth-2', 'depth-3', 'orbit-3', 'split-3', 'split-4', 'veil-3']);
+  // §32.2 DETAIL chapters also get a raking light cue; the macro zoom itself is §35 2h.
+  const SUBJECT_R = 1.05; // watch radius in world units (case band ≈ 1.0)
   const fwd = new THREE.Vector3();
   let lastDbg = null;
   // §32.6 ambient: pointer parallax source (desktop fine pointer only, never touch/reduced).
@@ -625,6 +625,7 @@ export function createWorld(stage) {
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
       xrayOn = false; syncXray(null);
       fl.yaw = fl.pitch = 0; fl.active = fl.returning = fl.calm = false;
+      dm().zoom = null;
     },
     fly(k) { flyK = clamp(k); },
     debug() {
@@ -660,6 +661,7 @@ export function createWorld(stage) {
         fl.calm = false;
         if (xrayOn) xrayOn = false;
         syncXray(null);
+        if (cls.kind !== 'finale') dm().zoom = null;
       }
 
       if (cls.kind !== 'model' && cls.kind !== 'turn') dm().turn = null;
@@ -677,14 +679,20 @@ export function createWorld(stage) {
         const id = MODELS[idx].id;
         setMode(id);
         applyCamera(modelPose(idx, p, port), aspect);
-        // §32.2 macro dolly-in: 9.5% closer toward the part mid-chapter, back at both ends.
-        if (!reduced && DETAIL.has(`${id}-${chapterOf(idx, p) + 1}`)) {
-          const qm = ck(idx, chapterOf(idx, p), p);
-          const e = smoothstep(0.12, 0.48, qm) * (1 - smoothstep(0.62, 0.9, qm));
-          if (e > 0.001) {
+        // §35 2h: one scroll-linked macro zoom for every chapter (replaces the DETAIL dolly)
+        {
+          const chZ = chapterOf(idx, p);
+          const qz = reduced ? 0 : ck(idx, chZ, p);
+          const push = reduced ? 0 : zoomEnvelope(qz);
+          const amp = zoomAmp(id, chZ + 1);
+          const camDist = camera.position.length();
+          const minScale = Math.min(1, (ZOOM_MIN * SUBJECT_R) / Math.max(camDist, 1e-3));
+          const zscale = reduced ? 1 : zoomDistanceScale(id, chZ + 1, qz, minScale);
+          if (zscale < 0.999) {
             camera.getWorldDirection(fwd);
-            camera.position.addScaledVector(fwd, camera.position.length() * 0.095 * e);
+            camera.position.addScaledVector(fwd, camDist * (1 - zscale));
           }
+          dm().zoom = { model: id, ch: chZ + 1, q: +qz.toFixed(3), push: +push.toFixed(3), amp, scale: +zscale.toFixed(3), dist: +(camDist * zscale).toFixed(3) };
         }
         const st = buildState(idx, p, time);
         // §7a rotor inertia: the rotor takes a kick from scroll velocity, then spins down
@@ -791,6 +799,16 @@ export function createWorld(stage) {
         pose.pos[1] = 0;
         pose.pos[2] = D;
         applyCamera(pose, aspect);
+        // §35 2h.2: the finale pulls back 6% as the lineup arrives, then returns
+        {
+          const fin = clamp((p - FINALE_START) / Math.max(1e-6, 1 - FINALE_START));
+          const pull = reduced ? 0 : smoothstep(0, 0.35, fin) * (1 - smoothstep(0.72, 1, fin)) * 0.06;
+          if (pull > 0.001) {
+            camera.getWorldDirection(fwd);
+            camera.position.addScaledVector(fwd, -camera.position.length() * pull);
+          }
+          dm().zoom = { model: 'finale', ch: 0, q: +fin.toFixed(3), push: +pull.toFixed(4), amp: 0.06, scale: +(1 + pull).toFixed(4), dist: +(camera.position.length()).toFixed(3) };
+        }
         for (let i = 0; i < MODELS.length; i++) {
           const s = buildState(i, MODELS[i].start + 0.03, time);
           s.showStrap = true;

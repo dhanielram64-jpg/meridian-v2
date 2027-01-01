@@ -754,3 +754,26 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(/compileAsync/.test(boot) && /bootState\.warm\.compiled/.test(boot), 'router warms the shaders before the first frame');
   console.log('motion §35 2g ok');
 }
+{
+  /* ---------- §35 2h: scroll-linked macro zoom ---------- */
+  const { zoomEnvelope, zoomAmp, zoomDistanceScale } = await import('../src/config/showcase.js');
+  assert.ok(Math.abs(zoomEnvelope(0)) < 1e-12, 'envelope starts at 0');
+  assert.ok(Math.abs(zoomEnvelope(0.5) - 1) < 1e-9, 'envelope peaks at mid chapter');
+  assert.ok(Math.abs(zoomEnvelope(1)) < 1e-12, 'envelope ends at 0');
+  for (let q = 0.12; q < 0.46; q += 0.02) assert.ok(zoomEnvelope(q) <= zoomEnvelope(q + 0.02) + 1e-12, `envelope climbs at ${q}`);
+  for (let q = 0.62; q < 0.9; q += 0.02) assert.ok(zoomEnvelope(q) >= zoomEnvelope(q + 0.02) - 1e-12, `envelope falls at ${q}`);
+  assert.equal(zoomEnvelope(-1), 0, 'negative q is 0');
+  assert.equal(zoomEnvelope(2), 0, 'q above 1 is 0');
+  assert.equal(zoomDistanceScale('origin', 1, 0), 1, 'chapter entry is unscaled');
+  assert.equal(zoomDistanceScale('veil', 1, 1), 1, 'chapter exit is unscaled');
+  assert.ok(zoomDistanceScale('origin', 3, 0.5) <= 0.8, 'macro chapter zooms at least 20%');
+  const calm = zoomDistanceScale('veil', 1, 0.5);
+  assert.ok(calm >= 0.88 && calm <= 0.97, 'calm chapter stays subtle');
+  assert.equal(zoomDistanceScale('origin', 3, 0.5, 0.9), 0.9, 'minimum distance clamps the zoom');
+  assert.equal(zoomAmp('depth', 2), 0.24, 'detail chapter amp');
+  assert.equal(zoomAmp('depth', 1), 0.08, 'calm chapter amp');
+  const zworld = (await import('node:fs')).readFileSync(new URL('../src/gl/worlds/showcase.js', import.meta.url), 'utf8');
+  assert.ok(/zoomDistanceScale\(/.test(zworld) && /dm\(\)\.zoom = \{/.test(zworld), 'the world publishes motion.zoom');
+  assert.ok(!/0\.095 \* e/.test(zworld), 'the old 9.5% dolly is gone');
+  console.log('motion §35 2h ok');
+}
