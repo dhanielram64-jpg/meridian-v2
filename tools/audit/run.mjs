@@ -4196,6 +4196,13 @@ for (const [w, h, vp] of VPS) {
     const [x3a, x3b] = chapterRange(0, 2);
     await seekQ(gp, x3a + (x3b - x3a) * 0.45);
     await gp.waitForTimeout(500);
+    // the chapter change runs a 560ms theme crossfade: a shot taken mid-fade has a navy header
+    // on a cream field and inflates the x-ray pixel diff, so wait until the fade reports settled
+    for (let k = 0; k < 30; k++) {
+      const m = await gp.evaluate(() => (window.__meridianMotion || {}).themeMix);
+      if (m == null || m >= 1) break;
+      await gp.waitForTimeout(120);
+    }
     const before = await depth();
     if (vp === 'd1440') await gp.screenshot({ path: path.join(OUT, `${vp}-xray-before.jpg`), type: 'jpeg', quality: 82 });
     if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
