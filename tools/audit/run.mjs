@@ -4158,8 +4158,12 @@ for (const [w, h, vp] of VPS) {
       const afterScroll = (await depth()).freeLook || {};
       flTest = { peak, held, back, afterScroll };
       await gp.locator('.rail [data-model-go="1"]').click();
-      await gp.waitForTimeout(700);
-      flTest.railCh = (await depth()).ch;
+      // the rail jump animates the whole chapter gap: poll for the landing, don't guess a delay
+      for (let k = 0; k < 40; k++) {
+        await gp.waitForTimeout(150);
+        flTest.railCh = (await depth()).ch;
+        if (String(flTest.railCh || '').startsWith('depth')) break;
+      }
     }
     // 3) x-ray in the exploded chapter
     const [x3a, x3b] = chapterRange(0, 2);
