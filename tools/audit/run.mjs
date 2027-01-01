@@ -156,6 +156,18 @@ async function shot(page, cdp, vp, id, hideCss, full, rect, color) {
   return out;
 }
 
+// the atelier story scrub eases ~0.5s after a scroll: read the plate only once the published
+// progress has converged and the plate's own transitions are done, else the frame is captured
+// mid-handoff (flake: hairline at 48% width, chapter 04 plate with no callout yet)
+const atSettle = (page, pt) => page.waitForFunction((q) => {
+  const p = window.__at?.p;
+  return p == null || Math.abs(p - q) < 0.004;
+}, pt, { timeout: 6000, polling: 100 }).catch(() => {});
+const atPlate = (page) => page.waitForFunction(() => {
+  const tx = document.querySelector('.view--atelier .chapter.is-active .ch-text');
+  return !tx || tx.getAnimations({ subtree: true }).every((a) => a.playState !== 'running');
+}, null, { timeout: 4000, polling: 100 }).catch(() => {});
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 for (const [w, h, vp] of VPS) {
@@ -410,7 +422,9 @@ for (const [w, h, vp] of VPS) {
     for (const [pt, id] of ATELIER) {
       const run = async (reloaded) => {
         await page.evaluate(({ pt, gh, vh }) => window.scrollTo(0, Math.round(pt * Math.max(0, gh - vh))), { pt, gh: geo.h, vh: geo.vh });
+        await atSettle(page, pt);
         await page.waitForTimeout(1000);
+        await atPlate(page);
         const info = await page.evaluate(() => {
           const root = document.querySelector('.view--atelier');
           const ch = root?.querySelector('.chapter.is-active');
@@ -3260,6 +3274,7 @@ for (const [w, h, vp] of VPS) {
     });
     const to = async (p, geo, pt, ms = 900) => {
       await p.evaluate(({ pt, gh, vh }) => window.scrollTo(0, Math.round(pt * Math.max(0, gh - vh))), { pt, gh: geo.h, vh: geo.vh });
+      await atSettle(p, pt);
       await p.waitForTimeout(ms);
     };
     const st = (p) => p.evaluate(() => ({
@@ -3645,14 +3660,18 @@ for (const [w, h, vp] of VPS) {
         await page.waitForTimeout(110);
         if ((await themeOf()) !== t0) break; // the crossfade just started
       }
-      for (let i = 0; i < 14; i++) {
-        // step the fade at wall-clock time: a starved frame loop would only ever show 0 or 1
-        mix.push(await page.evaluate(() => {
+      // §35 2e.4: inside a Turn the crossfade is scrubbed from progress, not from a clock, so
+      // walk the scroll through the Turn and read the mix the story publishes there
+      for (let q = 0.19; q <= 0.34; q += 0.002) {
+        await stepTo(q);
+        await page.waitForTimeout(70);
+        const v = await page.evaluate(() => {
           const m = window.__meridianMotion;
           m?.themeStep?.();
           return m?.themeMix ?? null;
-        }));
-        await page.waitForTimeout(60);
+        });
+        mix.push(v);
+        if (typeof v === 'number' && v >= 0.99) break;
       }
       // the first sample must catch the fade near its start, not only its tail
       if (sawMid() && sawEnd() && mix.some((v) => typeof v === 'number' && v <= 0.9)) break;
@@ -3987,7 +4006,7 @@ for (const [w, h, vp] of VPS) {
     const tp = await ctx.newPage();
     await tp.bringToFront();
     watch(tp);
-    await tp.goto(URL + '/showcase', { waitUntil: 'load', timeout: 90000 });
+    await tp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await tp.waitForTimeout(1200);
     const samples = [];
     for (const k of [0.02, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.98]) {
@@ -4003,7 +4022,7 @@ for (const [w, h, vp] of VPS) {
     // reduced motion: no cloud, one solid silhouette, no orbit arc, intertitle shown at once
     const rctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
     const rtp = await rctx.newPage();
-    await rtp.goto(URL + '/showcase', { waitUntil: 'load', timeout: 90000 });
+    await rtp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await rtp.waitForTimeout(1000);
     const rSamples = [];
     for (const k of [0.3, 0.5, 0.7]) {
