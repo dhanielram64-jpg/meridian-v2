@@ -17,7 +17,7 @@ const RUN = 8; // seconds the second hand walks across the whole film
 
 // framing: the watch's own span fills FILL of the frame height; the arm runs out of frame
 // ponytail: one constant tuned by eye; re-tune if the rig's proportions change
-const FILL = 0.42;
+const FILL = 0.58;
 const DPR = 2; // offline quality: supersampled, then downsampled to the frame size
 const AZ0 = 24; // start azimuth in degrees: 3/4 front, like the Coda settle pose
 const EL0 = 13, EL1 = 7;
@@ -57,11 +57,12 @@ export async function start() {
   scene.add(key, rim, rim.target, sweep, sweep.target, hemi);
 
   g.updateMatrixWorld(true);
-  const wb = new THREE.Box3().setFromObject(watch.root);
-  const target = wb.getCenter(new THREE.Vector3());
+  // frame the case (not the strap wrap), so the dial is the hero
+  const cb = new THREE.Box3().setFromObject(watch.root.children[0].children[0]);
+  const target = cb.getCenter(new THREE.Vector3());
   rim.target.position.copy(target);
   sweep.target.position.copy(target);
-  const span = wb.getSize(new THREE.Vector3());
+  const span = cb.getSize(new THREE.Vector3());
   const dist = Math.max(span.x, span.y, span.z) / (2 * FILL * TAN);
 
   window.__filmFrame = (p) => {
@@ -70,7 +71,7 @@ export async function start() {
     const az = THREE.MathUtils.degToRad(AZ0 - 360 * v); // 3/4 front → profile → 3/4 back → front
     const el = THREE.MathUtils.degToRad(EL0 + EL1 * Math.sin(v * Math.PI));
     // ease the camera back mid-orbit so the rear 3/4 reads as an arm shot, not a wall of skin
-    const d = dist * (1 + 0.28 * Math.sin(v * Math.PI));
+    const d = dist * (1 + 0.22 * Math.sin(v * Math.PI));
     camera.position.set(
       target.x + d * Math.cos(el) * Math.sin(az),
       target.y + d * Math.sin(el),
