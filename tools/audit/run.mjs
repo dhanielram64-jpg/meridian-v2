@@ -1806,7 +1806,30 @@ for (const [w, h, vp] of VPS) {
       // §30 ronde 2 (P0-3): Orbit paints a night dome over the whole viewport — the page must
       // switch to the Orbit theme so every text keeps its contrast
       await s.p.locator('.studio-tab[data-model="orbit"]').click();
-      await s.p.waitForTimeout(1100);
+      // §36 fix: the night theme is a tween — wait until the tab and every probed colour hold still
+      // (a fixed 1100ms budget caught the loupe tool mid-swap: contrast 1.02)
+      {
+        const snap = () => s.p.evaluate(() => {
+          const C = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).color : null; };
+          const fld = getComputedStyle(document.documentElement).getPropertyValue('--field').trim();
+          const n = (fld.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+          const dk = n.length === 3 && (n[0] + n[1] + n[2]) * (/color\(srgb/.test(fld) ? 255 : 1) < 140; // night field, not a mid-tween grey
+          return {
+            m: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null,
+            f: fld, dk,
+            b: getComputedStyle(document.body).backgroundColor,
+            c: ['.view--studio .page-title', '.view--studio .hero .kicker', '.view--studio .hero .sub', '.studio-live', '[data-loupe-toggle]', '.studio-panel .studio-opt', '.studio-price'].map(C).join('|'),
+          };
+        });
+        let prev = await snap();
+        for (let k = 0; k < 80; k++) {
+          await s.p.waitForTimeout(150);
+          const next = await snap();
+          const held = next.m === 'orbit' && next.dk && next.m === prev.m && next.f === prev.f && next.b === prev.b && next.c === prev.c;
+          prev = next;
+          if (held) break;
+        }
+      }
       const theme = await s.p.evaluate(() => {
         const C = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).color : null; };
         const root = getComputedStyle(document.documentElement);
