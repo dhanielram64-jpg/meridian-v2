@@ -4182,7 +4182,12 @@ for (const [w, h, vp] of VPS) {
     if (vp === 'd1440') await gp.screenshot({ path: path.join(OUT, `${vp}-xray-before.jpg`), type: 'jpeg', quality: 82 });
     if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
     await gp.waitForTimeout(420);
-    const on = await depth();
+    let on = await depth();
+    // the ghost swap lands on the next world frame; poll instead of assuming a frame fits in 420ms
+    for (let k = 0; k < 40 && !(on.xray && on.xray.on && on.xray.ghosted > 0); k++) {
+      await gp.waitForTimeout(100);
+      on = await depth();
+    }
     const shot = `${vp}-xray-origin-exploded-full.jpg`;
     await gp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
     if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
