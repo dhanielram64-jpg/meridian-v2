@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "ext": "webp",
+  "generated": "2027-01-01T21:11:49.259Z",
+  "desktop": {
+    "count": 96,
+    "width": 1280,
+    "height": 720,
+    "prefix": "d-",
+    "quality": 70,
+    "first": "d-000.webp",
+    "last": "d-095.webp",
+    "poster": "poster.webp",
+    "posterBytes": 11406,
+    "totalBytes": 614932
+  },
+  "mobile": {
+    "count": 48,
+    "width": 720,
+    "height": 405,
+    "prefix": "m-",
+    "quality": 68,
+    "first": "m-000.webp",
+    "last": "m-047.webp",
+    "poster": "poster-m.webp",
+    "posterBytes": 3486,
+    "totalBytes": 122978
+  }
+}
