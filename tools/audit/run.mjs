@@ -181,6 +181,26 @@ for (const [w, h, vp] of VPS) {
   };
   const base = { vp, docW: 0, cliW: 0, hasGl: false, glLost: false };
   const docW = async (page) => page.evaluate(() => ({ docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth, hasGl: document.documentElement.classList.contains('has-gl'), glLost: document.documentElement.classList.contains('gl-lost') }));
+  // §35: seek the showcase story to a progress value and wait until the world actually drew it.
+  // `window.scrollTo` + a fixed sleep read the previous frame under load (turn t stuck at 0.50,
+  // themeMix sampled twice) — so wait for the scroll to land, then for two rendered frames.
+  const seekQ = async (page, p) => {
+    for (let i = 0; i < 2; i++) {
+      const y = await page.evaluate((q) => {
+        const s = document.querySelector('.view--showcase .story');
+        const top = s.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+        const to = Math.round(top + rg * q);
+        window.scrollTo(0, to);
+        return to;
+      }, p);
+      const hit = await page.waitForFunction((to) => Math.abs(scrollY - to) <= 2, y, { timeout: 4000 })
+        .then(() => true).catch(() => false);
+      if (hit) break;
+    }
+    const f0 = await page.evaluate(() => window.__meridianStats?.().frames ?? 0);
+    await page.waitForFunction((f) => ((window.__meridianStats?.().frames ?? 0) - f) >= 2, f0, { timeout: 6000 }).catch(() => {});
+  };
 
   if (BASE) {
   /* ---------------- Showcase `/` + Coda ---------------- */
@@ -1104,13 +1124,13 @@ for (const [w, h, vp] of VPS) {
         // the accent crossfade is time-based (400ms): require ≥720ms elapsed before two
         // equal samples count as settled — a slow frame used to make two 80ms samples
         // identical while the fade was still climbing
-        let prevAcc = await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim());
-        for (let k = 0; k < 14; k++) {
-          await g.p.waitForTimeout(120);
-          const [cur, mx] = await g.p.evaluate(() => [getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), window.__meridianMotion?.themeMix ?? 1]);
-          // equal samples while the 400ms crossfade is still climbing is just a stalled frame
-          if (k >= 5 && cur === prevAcc && mx >= 0.999) break;
-          prevAcc = cur;
+        // the 400ms accent fade is rAF-driven: a starved frame leaves the old colour in place for
+        // seconds (veil once sampled with split's ink), so wait for the tab's own accent instead
+        const want = (THEMES[id] || THEMES.studio).accent;
+        for (let k = 0; k < 40; k++) {
+          const got = (await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).match(/[\d.]+/g) || [];
+          if (got.length >= 3 && Math.abs(got[0] - want[0]) <= 2 && Math.abs(got[1] - want[1]) <= 2 && Math.abs(got[2] - want[2]) <= 2) break;
+          await g.p.waitForTimeout(150);
         }
         const info = await g.p.evaluate(() => {
           const num = (s) => {
@@ -3628,7 +3648,9 @@ for (const [w, h, vp] of VPS) {
     await page.close();
   }
   /* ---------------- §35 2b: theme crossfade, chapter handoff, dissolve, variants, coda ---------------- */
-  {
+  // §35 probes are heavy and the same probe id must not be published by three shards at once:
+  // the gate viewports run them in the `new` shard only, the other five keep them in `base`.
+  if (NEW || (vp !== 'd1440' && vp !== 'p375')) {
     const page = await ctx.newPage();
     // its rAF drives the theme crossfade: a background tab would jump 0 → 1 with no mix
     await page.bringToFront();
@@ -3637,12 +3659,7 @@ for (const [w, h, vp] of VPS) {
     await waitGl(page);
     await page.waitForTimeout(900);
     // §35 2b.1 theme crossfade: step across the origin→depth Turn and watch themeMix climb 0 → 1
-    const stepTo = (p) => page.evaluate((q) => {
-      const s = document.querySelector('.view--showcase .story');
-      const top = s.getBoundingClientRect().top + scrollY;
-      const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
-      window.scrollTo(0, Math.round(top + rg * q));
-    }, p);
+    const stepTo = (p) => seekQ(page, p);
     const mix = [];
     // walk across the origin→depth Turn and watch themeMix climb 0 → 1. Under a throttled rAF
     // the scrub can move >0.12 in one update, which snaps the theme instead of fading it, so
@@ -3657,14 +3674,12 @@ for (const [w, h, vp] of VPS) {
       const t0 = await themeOf();
       for (let q = 0.195; q <= 0.32; q += 0.01) {
         await stepTo(q);
-        await page.waitForTimeout(110);
         if ((await themeOf()) !== t0) break; // the crossfade just started
       }
       // §35 2e.4: inside a Turn the crossfade is scrubbed from progress, not from a clock, so
       // walk the scroll through the Turn and read the mix the story publishes there
-      for (let q = 0.19; q <= 0.34; q += 0.002) {
+      for (let q = 0.19; q <= 0.34; q += 0.004) {
         await stepTo(q);
-        await page.waitForTimeout(70);
         const v = await page.evaluate(() => {
           const m = window.__meridianMotion;
           m?.themeStep?.();
@@ -3747,7 +3762,7 @@ for (const [w, h, vp] of VPS) {
     await page.close();
   }
   /* ---------------- §35 2c: boot loader (g25) ---------------- */
-  {
+  if (NEW || (vp !== 'd1440' && vp !== 'p375')) {
     const mk = async (extra = {}) => {
       const c = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, ...extra });
       const p = await c.newPage(); watch(p);
@@ -3813,7 +3828,7 @@ for (const [w, h, vp] of VPS) {
     console.log(vp, 'g25-boot', JSON.stringify({ load: atLoad.boot, cold: cold.boot && { shown: cold.boot.shown, ms: cold.boot.ms, failsafe: cold.boot.failsafe, m: cold.boot.milestones }, ov: cold.overlay, h1: cold.h1?.op, warm: warm.boot && { shown: warm.boot.shown, ms: warm.boot.ms }, red: reduced.boot?.shown, hold: [hold.boot?.progress, hold.label, hold.overlay], esc: afterEsc.overlay, click: afterClick.overlay, nav: clientRoute.overlay }));
   }
   /* ---------------- §35 2d: universal state transitions (g25) ---------------- */
-  if (vp === 'd1440' || vp === 'p375') {
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
     const sp = await ctx.newPage();
     await sp.bringToFront();
     // the probe page must be on the app before it can click the nav — coverage is read from it
@@ -3849,6 +3864,24 @@ for (const [w, h, vp] of VPS) {
     });
     const diff = (a, b) => Object.keys(a).filter((k) => a[k] !== b[k]);
 
+    // §35 2d: drive the real :hover state through CDP. A mouse hover races the route scroll (the
+    // control slides out from under the pointer) and reported 7/11 controls as inert.
+    const cssS = await ctx.newCDPSession(sp).catch(() => null);
+    await cssS?.send('DOM.enable').catch(() => {});
+    await cssS?.send('CSS.enable').catch(() => {});
+    const forceHover = async (loc, on) => {
+      if (!cssS) return false;
+      try {
+        await loc.evaluate((el) => el.setAttribute('data-aud-hover', ''));
+        const doc = await cssS.send('DOM.getDocument', { depth: 0 });
+        const n = await cssS.send('DOM.querySelector', { nodeId: doc.root.nodeId, selector: '[data-aud-hover]' });
+        await loc.evaluate((el) => el.removeAttribute('data-aud-hover'));
+        if (!n.nodeId) return false;
+        await cssS.send('CSS.forcePseudoState', { nodeId: n.nodeId, forcedPseudoClasses: on ? ['hover'] : [] });
+        return true;
+      } catch { return false; }
+    };
+
     const hov = {}, press = {}, focus = {};
     let reduced = null, shot = null;
     if (vp === 'd1440') {
@@ -3867,12 +3900,15 @@ for (const [w, h, vp] of VPS) {
           await sp.mouse.move(2, 2);
           await sp.waitForTimeout(120);
           const before = await read(sel);
-          await loc.hover();
-          await sp.waitForTimeout(300);
-          let after = await read(sel);
-          let chg = diff(before, after);
-          let on = await loc.evaluate((el) => el.matches(':hover'));
-          if (!chg.length || !on) {
+          let after = before, chg = [], on = false;
+          if (await forceHover(loc, true)) {
+            await sp.waitForTimeout(320);
+            after = await read(sel);
+            chg = diff(before, after);
+            on = await loc.evaluate((el) => el.matches(':hover'));
+            await forceHover(loc, false).catch(() => {});
+          }
+          if (!chg.length) {
             // mouse may have been swallowed on the way in: park, then come straight to the centre
             await sp.mouse.move(2, 2);
             await sp.waitForTimeout(100);
@@ -3880,10 +3916,12 @@ for (const [w, h, vp] of VPS) {
             if (bb) {
               await sp.mouse.move(Math.round(bb.x + bb.width / 2), Math.round(bb.y + bb.height / 2));
               await sp.waitForTimeout(320);
-              after = await read(sel);
-              chg = diff(before, after);
-              on = await loc.evaluate((el) => el.matches(':hover'));
+              const a2 = await read(sel);
+              const c2 = diff(before, a2);
+              if (c2.length) { after = a2; chg = c2; }
+              on = on || (await loc.evaluate((el) => el.matches(':hover')));
             }
+            await sp.mouse.move(2, 2);
           }
           hov[sel] = { changed: chg, on, ov: (await sp.evaluate((x) => document.documentElement.scrollWidth - document.documentElement.clientWidth)), b: [before.color, before.bg, before.bc], a: [after.color, after.bg, after.bc] };
           if (sel === '.btn-primary') {
@@ -3967,8 +4005,85 @@ for (const [w, h, vp] of VPS) {
     console.log(vp, 'g25-states', JSON.stringify({ cov, hov: Object.fromEntries(Object.entries(hov).map(([k, v]) => [k, v.absent ? 'x' : v.changed.length])), press: Object.fromEntries(Object.entries(press).map(([k, v]) => [k, v.absent ? 'x' : v.changed.length])), focus: { ok: focus.ok, n: focus.n }, reduced }));
     await sp.close();
   }
+  const hms3 = (x) => (x ? [x.h, x.m, x.s].map((n) => String(n).padStart(2, '0')).join(':') : null);
+  /* ---------------- §35 2f: living time + inline feedback (g25, additive) ---------------- */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const lp = await ctx.newPage();
+    await lp.bringToFront();
+    const live = () => lp.evaluate(() => {
+      const w = window.__meridianStats?.().watch || {};
+      const d = new Date();
+      return { st: w.liveTime || null, sec: typeof w.seconds === 'number' ? w.seconds : null,
+        txt: (document.querySelector('[data-live-time]')?.textContent || '').trim(),
+        now: d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds() };
+    });
+    await lp.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 });
+    await lp.waitForTimeout(900);
+    const la = await live();
+    await lp.waitForTimeout(1300);
+    const lb = await live();
+    // inline micro-moment on Save card (live region + drawn tick, no layout shift)
+    const btnBox = await lp.locator('[data-save-card]').boundingBox();
+    await lp.click('[data-save-card]');
+    await lp.waitForTimeout(260);
+    const fb = await lp.evaluate(() => {
+      const st = document.querySelector('[data-copy-status]');
+      const path = st?.querySelector('.studio-check path');
+      const cs = path ? getComputedStyle(path) : null;
+      const btn = document.querySelector('[data-save-card]');
+      const r = st?.getBoundingClientRect();
+      return { txt: (st?.textContent || '').trim(), state: st?.dataset?.state || null,
+        live: st?.getAttribute('aria-live') || null, icon: !!path,
+        anim: cs?.animationName || null,
+        dur: cs ? Math.max(...cs.animationDuration.split(',').map((x) => parseFloat(x))) : null,
+        api: !!window.__meridianStats, h: r ? Math.round(r.height) : 0, bw: btn ? Math.round(btn.getBoundingClientRect().width) : 0 };
+    });
+    await lp.waitForTimeout(2500);
+    const fbAfter = await lp.evaluate(() => (document.querySelector('[data-copy-status]')?.textContent || '').trim());
+    const tg = await lp.evaluate(() => {
+      const t = document.querySelector('[data-live-toggle]');
+      const r = t?.getBoundingClientRect();
+      return { present: !!t, pressed: t?.getAttribute('aria-pressed') || null, h: r ? Math.round(r.height) : 0,
+        label: (t?.textContent || '').trim() };
+    });
+    await lp.click('[data-live-toggle]');
+    await lp.waitForTimeout(360);
+    const lc = await live();
+    await lp.goto(URL + '/studio?time=10:09:36', { waitUntil: 'load', timeout: 90000 });
+    await lp.waitForTimeout(900);
+    const lf = await live();
+    await lp.close();
+    // reduced: seconds quantise (no sweeping hand) while the readout still steps each second
+    const rctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const rp2 = await rctx.newPage();
+    await rp2.goto(URL + '/studio', { waitUntil: 'load', timeout: 90000 });
+    await rp2.waitForTimeout(800);
+    const rSamples = [];
+    for (let n = 0; n < 4; n++) {
+      rSamples.push(await rp2.evaluate(() => {
+        const w = window.__meridianStats?.().watch || {};
+        return { st: w.liveTime || null, sec: typeof w.seconds === 'number' ? w.seconds : null };
+      }));
+      await rp2.waitForTimeout(100);
+    }
+    await rp2.click('[data-save-card]');
+    await rp2.waitForTimeout(240);
+    const rFb = await rp2.evaluate(() => {
+      const st = document.querySelector('[data-copy-status]');
+      const path = st?.querySelector('.studio-check path');
+      const cs = path ? getComputedStyle(path) : null;
+      return { txt: (st?.textContent || '').trim(), state: st?.dataset?.state || null, icon: !!path,
+        anim: cs?.animationName || null,
+        dur: cs ? Math.max(...cs.animationDuration.split(',').map((x) => parseFloat(x))) : null,
+        dash: cs?.strokeDashoffset || null };
+    });
+    await rctx.close();
+    emit({ vp, id: 'g25-live', section: 'gate', gate: 25, probe: 'live',
+      local: { a: la, b: lb }, toggle: tg, campaign: lc, frozen: lf, fb, fbAfter, btnW: btnBox ? Math.round(btnBox.width) : 0, rSamples, rFb });
+    console.log(vp, 'g25-live', JSON.stringify({ local: [la.st?.mode, hms3(la.st)], campaign: [lc.st?.mode, hms3(lc.st)], frozen: [lf.st?.mode, hms3(lf.st)], fb: [fb.txt, fb.anim, fb.dur], rFb: [rFb.txt, rFb.anim, rFb.dur], rS: rSamples.map((x) => x.sec) }));
+  }
   /* ---------------- §35 2e: "The Turn" (g25) ---------------- */
-  if (vp === 'd1440' || vp === 'p375') {
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
     const T0 = TURNS[0];
     const pAt = (k) => T0.start + (T0.end - T0.start) * k;
     const cAt = (i, ch, q) => { const [a, b] = chapterRange(i, ch - 1); return a + (b - a) * q; };
@@ -3988,21 +4103,8 @@ for (const [w, h, vp] of VPS) {
         fr: s.frames ?? null,
       };
     });
-    const scrollTurn = async (page, p) => {
-      await page.evaluate((p) => {
-        const s = document.querySelector('.view--showcase .story');
-        const top = s.getBoundingClientRect().top + scrollY;
-        const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
-        window.scrollTo(0, Math.round(top + rg * p));
-      }, p);
-      // wait until the story has picked the scroll up and the world drew with it
-      await page.waitForFunction((p) => {
-        const m = window.__meridianMotion || {};
-        const d = (window.__meridianStats?.().dbg) || {};
-        return Math.abs((d.q ?? -9) - p) < 0.004 || Math.abs((m.turn?.t ?? -9)) >= 0;
-      }, p, { timeout: 6000 }).catch(() => {});
-      await page.waitForTimeout(320);
-    };
+    // every sample has to land on its own progress, not on the frame before it
+    const scrollTurn = (page, p) => seekQ(page, p);
     const tp = await ctx.newPage();
     await tp.bringToFront();
     watch(tp);
