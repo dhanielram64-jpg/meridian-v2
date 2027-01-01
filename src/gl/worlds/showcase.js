@@ -6,7 +6,7 @@ import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
 import { sampleCloud, createDissolve } from '../particles.js';
 import { turnFx, turnEnvelope } from '../../core/turn.js';
-import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor, clampFreeLook, xrayState, DETAIL, ZOOM_MIN, zoomEnvelope, zoomAmp, zoomDistanceScale } from '../../config/showcase.js';
+import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor, clampFreeLook, xrayState, DETAIL, ZOOM_MIN, zoomEnvelope, zoomAmp, zoomDistanceScale, zoomRoom } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
 import { mechAt } from '../mech.js';
@@ -686,10 +686,11 @@ export function createWorld(stage) {
           const chZ = chapterOf(idx, p);
           const qz = reduced ? 0 : ck(idx, chZ, p);
           const push = reduced ? 0 : zoomEnvelope(qz);
-          const amp = zoomAmp(id, chZ + 1);
+          const room = zoomRoom(aspect);
+          const amp = +(zoomAmp(id, chZ + 1) * room).toFixed(3);
           const camDist = camera.position.length();
           const minScale = Math.min(1, (ZOOM_MIN * SUBJECT_R) / Math.max(camDist, 1e-3));
-          const zscale = reduced ? 1 : zoomDistanceScale(id, chZ + 1, qz, minScale);
+          const zscale = reduced ? 1 : zoomDistanceScale(id, chZ + 1, qz, minScale, room);
           if (zscale < 0.999) {
             camera.getWorldDirection(fwd);
             camera.position.addScaledVector(fwd, camDist * (1 - zscale));

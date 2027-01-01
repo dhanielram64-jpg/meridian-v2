@@ -2686,7 +2686,17 @@ for (const [w, h, vp] of VPS) {
       const idxAt = await go(cP('orbit', 2, 0.5), 'orbit-2');
       out.hud.orbit2 = { active: idxAt.active[0] || null, ch: idxAt.ch, readout: idxAt.readout, sw: idxAt.sw, cw: idxAt.cw };
       await g.p.locator('[data-open-index]:visible').first().click();
-      await g.p.waitForTimeout(500);
+      // the overlay can slip shut if a late scroll/refresh lands right after the click: poll the
+      // open state and re-click once instead of trusting a fixed delay
+      let ixOpen = false;
+      for (let k = 0; k < 12 && !ixOpen; k++) {
+        await g.p.waitForTimeout(200);
+        ixOpen = await g.p.evaluate(() => {
+          const ov = document.querySelector('#index-overlay');
+          return !!ov && ov.hidden === false && ov.classList.contains('is-open');
+        });
+        if (!ixOpen && k === 4) await g.p.locator('[data-open-index]:visible').first().click().catch(() => {});
+      }
       out.index = await g.p.evaluate((exp) => {
         const ov = document.querySelector('#index-overlay');
         const items = [...ov.querySelectorAll('[data-index-item]')];

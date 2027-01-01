@@ -103,8 +103,15 @@ export function zoomAmp(model, ch) {
   if (n === 1 || n === 4) return 0.08;
   return 0;
 }
+// §35 2h fix: a 4:3 desktop sits the copy column right beside the case (1024 wide → 12px of
+// clearance), so the zoom eases off there; portrait keeps the full push (copy is above/below)
+export function zoomRoom(aspect) {
+  const a = Number(aspect) || 1;
+  if (a < 1.05) return 1;
+  return Math.min(1, Math.max(0.35, (a - 1.32) / 0.18));
+}
 // distance factor for the camera along its forward vector; `minScale` keeps it off the case
-export function zoomDistanceScale(model, ch, q, minScale = 0) {
-  const s = 1 - zoomEnvelope(q) * zoomAmp(model, ch);
+export function zoomDistanceScale(model, ch, q, minScale = 0, room = 1) {
+  const s = 1 - zoomEnvelope(q) * zoomAmp(model, ch) * room;
   return Math.max(s, Math.min(1, Number(minScale) || 0));
 }

@@ -756,7 +756,7 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
 }
 {
   /* ---------- §35 2h: scroll-linked macro zoom ---------- */
-  const { zoomEnvelope, zoomAmp, zoomDistanceScale } = await import('../src/config/showcase.js');
+  const { zoomEnvelope, zoomAmp, zoomDistanceScale, zoomRoom } = await import('../src/config/showcase.js');
   assert.ok(Math.abs(zoomEnvelope(0)) < 1e-12, 'envelope starts at 0');
   assert.ok(Math.abs(zoomEnvelope(0.5) - 1) < 1e-9, 'envelope peaks at mid chapter');
   assert.ok(Math.abs(zoomEnvelope(1)) < 1e-12, 'envelope ends at 0');
@@ -770,6 +770,11 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   const calm = zoomDistanceScale('veil', 1, 0.5);
   assert.ok(calm >= 0.88 && calm <= 0.97, 'calm chapter stays subtle');
   assert.equal(zoomDistanceScale('origin', 3, 0.5, 0.9), 0.9, 'minimum distance clamps the zoom');
+  // §35 2h fix: 4:3 desktop has no room beside the copy column, portrait keeps the full push
+  assert.ok(zoomRoom(1024 / 768) <= 0.36, '4:3 desktop eases the zoom off');
+  assert.equal(zoomRoom(1440 / 900), 1, '16:10 keeps the full zoom');
+  assert.equal(zoomRoom(375 / 812), 1, 'portrait keeps the full zoom');
+  assert.ok(zoomDistanceScale('origin', 3, 0.5, 0, zoomRoom(1024 / 768)) >= 0.9, 'eased zoom leaves clearance on 4:3');
   assert.equal(zoomAmp('depth', 2), 0.24, 'detail chapter amp');
   assert.equal(zoomAmp('depth', 1), 0.08, 'calm chapter amp');
   const zworld = (await import('node:fs')).readFileSync(new URL('../src/gl/worlds/showcase.js', import.meta.url), 'utf8');
