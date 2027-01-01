@@ -1,6 +1,6 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import gsap from 'gsap';
-import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START, DISSOLVE_FX } from '../config/showcase.js';
+import { MODELS, TURNS, chapterRange, TEASER_OFFSET, INTRO_END, FINALE_START, DISSOLVE_FX, buildShowcaseQuery, chapterFromProgress } from '../config/showcase.js';
 import { applyTheme, lerpTheme, fadeTheme, THEMES } from '../core/theme.js';
 import { clamp, smoothstep, cssMs } from '../core/motion.js';
 import { setSelected } from '../core/session.js';
@@ -24,6 +24,36 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
   const hudReadout = hud?.querySelector('[data-hud-readout]');
   const hudCh = hud?.querySelector('[data-hud-ch]');
   const html = document.documentElement;
+  // §35 2g: the chapter 3 control row (x-ray) + shareable progress
+  const xrayBtn = root?.querySelector('[data-xray]');
+  const xrayLabel = xrayBtn?.querySelector('[data-xray-label]');
+  function setXrayUi(on) {
+    if (!xrayBtn) return;
+    xrayBtn.setAttribute('aria-pressed', String(on));
+    if (xrayLabel) xrayLabel.textContent = on ? 'Close X-ray' : 'X-ray case';
+  }
+  xrayBtn?.addEventListener('click', () => {
+    const on = xrayBtn.getAttribute('aria-pressed') !== 'true';
+    setXrayUi(on);
+    getWorld?.()?.setXray?.(on);
+  });
+  let urlTok = 0, pendingUrl = '';
+  function syncUrl() {
+    const link = chapterFromProgress(lastP);
+    dm().deepLink = link;
+    const want = link ? `/${buildShowcaseQuery(link)}` : '/';
+    if (want === pendingUrl || want === location.pathname + location.search) return;
+    pendingUrl = want;
+    clearTimeout(urlTok);
+    urlTok = setTimeout(() => {
+      pendingUrl = '';
+      if (location.pathname !== '/' || html.classList.contains('is-transitioning')) return;
+      const a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+      if (location.pathname + location.search === want) return;
+      history.replaceState({ key: 'showcase' }, '', want);
+    }, 350);
+  }
   const CALLOUT_IDS = new Set(['origin-3', 'depth-2', 'orbit-3', 'split-3', 'veil-3']);
   let activeCallout = null;
   let activeCalloutSet = new Set();
@@ -102,6 +132,10 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
       el.setAttribute('aria-hidden', on ? 'false' : 'true');
     }
     lastChapter = id;
+    // §35 2g.4: the x-ray control exists only while the exploded chapter is on screen
+    const ch3 = /-3$/.test(id || '');
+    if (xrayBtn) xrayBtn.hidden = !ch3;
+    if (!ch3) { setXrayUi(false); getWorld?.()?.setXray?.(false); }
     // §35 2b.2: handoff progress (0..1) for the audit; a jump snaps straight to 1
     dm().chapter = { from, to: id, p: snap ? 1 : 0, t0: performance.now(), ms: scroll.reduced ? 120 : 420 };
     // §32.4 Collection Index scroll-spy reads the same chapter id.
@@ -249,6 +283,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
     setIntertitle(p);
     setHud(p, chapterId, modelIdx);
     setCalloutChapter(chapterId);
+    syncUrl();
     onProgress?.(p);
   }
 
@@ -322,7 +357,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
   function enable() {
     if (enabled) return;
     enabled = true;
-    lastChapter = null; lastModel = -1; lastTheme = ''; lastIt = ''; lastReadout = '';
+    lastChapter = null; lastModel = -1; lastTheme = ''; lastIt = ''; lastReadout = ''; pendingUrl = '';
     activeCallout = null; activeCalloutSet = new Set(); callouts.setActive([]);
     callouts.start();
     trigger = ScrollTrigger.create({
@@ -341,6 +376,7 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
     enabled = false;
     trigger?.kill();
     trigger = null;
+    clearTimeout(urlTok);
     callouts.stop();
     activeCallout = null; activeCalloutSet = new Set();
     getWorld?.()?.setCalloutTarget?.(null);

@@ -156,6 +156,30 @@ html.js .chapter .ch-num {
 .hud .hud-readout:empty { display: none; }
 .hud .hud-ch { color: var(--fg-dim); }
 
+/* §35 2g.4: x-ray toggle, only rendered while the exploded chapter is active */
+.ch-xray {
+  position: fixed;
+  left: var(--pad-x);
+  top: calc(var(--header-h) + 96px);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--field) 84%, transparent);
+  color: var(--fg);
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ch-xray[hidden] { display: none; }
+.ch-xray svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.ch-xray:hover { border-color: var(--accent); }
+.ch-xray[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); }
+
 /* Rail — right side desktop, bottom bar mobile */
 .rail {
   position: fixed;

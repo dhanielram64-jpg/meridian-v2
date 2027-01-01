@@ -4082,6 +4082,125 @@ for (const [w, h, vp] of VPS) {
       local: { a: la, b: lb }, toggle: tg, campaign: lc, frozen: lf, fb, fbAfter, btnW: btnBox ? Math.round(btnBox.width) : 0, rSamples, rFb });
     console.log(vp, 'g25-live', JSON.stringify({ local: [la.st?.mode, hms3(la.st)], campaign: [lc.st?.mode, hms3(lc.st)], frozen: [lf.st?.mode, hms3(lf.st)], fb: [fb.txt, fb.anim, fb.dur], rFb: [rFb.txt, rFb.anim, rFb.dur], rS: rSamples.map((x) => x.sec) }));
   }
+  /* ---------------- §35 2g: scrollytelling depth (g25, additive) ---------------- */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const gp = await ctx.newPage();
+    await gp.bringToFront();
+    watch(gp);
+    await gp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(gp);
+    await gp.waitForTimeout(900);
+    const warm = await gp.evaluate(() => window.__meridianStats?.()?.boot?.warm || null);
+    const depth = () => gp.evaluate(() => {
+      const s = window.__meridianStats?.() || {};
+      const m = window.__meridianMotion || {};
+      const b = document.querySelector('[data-xray]');
+      const r = b?.getBoundingClientRect();
+      const t = document.querySelector('.view--showcase .chapter.is-active .ch-text');
+      const tr = t?.getBoundingClientRect();
+      const hit = r && tr ? Math.max(0, Math.min(r.right, tr.right) - Math.max(r.left, tr.left)) * Math.max(0, Math.min(r.bottom, tr.bottom) - Math.max(r.top, tr.top)) : 0;
+      return {
+        url: location.search, hist: history.length, deep: m.deepLink ? { ...m.deepLink } : null,
+        ch: document.querySelector('.view--showcase .chapter.is-active')?.dataset.chapter || null,
+        freeLook: m.freeLook ? { ...m.freeLook } : null,
+        xray: (s.dbg && s.dbg.watch && s.dbg.watch.xray) || null, box: (s.dbg && s.dbg.box) || null,
+        btn: b ? { hidden: b.hidden, pressed: b.getAttribute('aria-pressed'), h: Math.round(r.height), label: (b.textContent || '').trim() } : null,
+        btnTextOverlap: Math.round(hit),
+      };
+    });
+    // 1) URL sync: orbit chapter 2 → replaceState (no new history entry) → reload opens it
+    const h0 = await gp.evaluate(() => history.length);
+    const [oa, ob] = chapterRange(2, 1);
+    await seekQ(gp, (oa + ob) / 2);
+    await gp.waitForFunction(() => /model=orbit/.test(location.search) && /ch=2/.test(location.search), null, { timeout: 1500 }).catch(() => {});
+    const link = await depth();
+    await gp.goto(URL + '/' + link.url, { waitUntil: 'load', timeout: 90000 });
+    await waitGl(gp);
+    await gp.waitForTimeout(900);
+    const reopened = await depth();
+    await seekQ(gp, 0.01);
+    await gp.waitForTimeout(500);
+    const intro = await depth();
+    await seekQ(gp, 0.99);
+    await gp.waitForTimeout(500);
+    const finale = await depth();
+    // 2) free-look (desktop fine pointer only)
+    let flTest = null;
+    if (vp === 'd1440') {
+      const [a1, b1] = chapterRange(0, 0);
+      await seekQ(gp, (a1 + b1) / 2);
+      await gp.waitForTimeout(400);
+      const c = await gp.evaluate(() => ({ x: Math.round(innerWidth * 0.5), y: Math.round(innerHeight * 0.5) }));
+      await gp.mouse.move(c.x, c.y);
+      await gp.mouse.down();
+      let peak = 0;
+      for (let i = 1; i <= 8; i++) {
+        await gp.mouse.move(c.x + i * 10, c.y);
+        await gp.waitForTimeout(30);
+        const f = (await depth()).freeLook || {};
+        if (Math.abs(f.yaw || 0) > Math.abs(peak)) peak = f.yaw || 0;
+      }
+      const held = (await depth()).freeLook || {};
+      await gp.mouse.up();
+      await gp.waitForTimeout(950);
+      const back = (await depth()).freeLook || {};
+      await gp.mouse.move(c.x, c.y);
+      await gp.mouse.down();
+      await gp.mouse.move(c.x + 80, c.y);
+      await gp.waitForTimeout(60);
+      await gp.mouse.up();
+      await gp.mouse.wheel(0, 120);
+      await gp.waitForTimeout(140);
+      const afterScroll = (await depth()).freeLook || {};
+      flTest = { peak, held, back, afterScroll };
+      await gp.locator('.rail [data-model-go="1"]').click();
+      await gp.waitForTimeout(700);
+      flTest.railCh = (await depth()).ch;
+    }
+    // 3) x-ray in the exploded chapter
+    const [x3a, x3b] = chapterRange(0, 2);
+    await seekQ(gp, x3a + (x3b - x3a) * 0.45);
+    await gp.waitForTimeout(500);
+    const before = await depth();
+    if (vp === 'd1440') await gp.screenshot({ path: path.join(OUT, `${vp}-xray-before.jpg`), type: 'jpeg', quality: 82 });
+    if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
+    await gp.waitForTimeout(420);
+    const on = await depth();
+    const shot = `${vp}-xray-origin-exploded-full.jpg`;
+    if (vp === 'd1440') await gp.screenshot({ path: path.join(OUT, shot), type: 'jpeg', quality: 82 });
+    if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
+    await gp.waitForTimeout(320);
+    const off = await depth();
+    if (await gp.locator('[data-xray]').isVisible()) await gp.locator('[data-xray]').click();
+    await gp.waitForTimeout(240);
+    const [a2, b2] = chapterRange(0, 3);
+    await seekQ(gp, (a2 + b2) / 2);
+    await gp.waitForTimeout(500);
+    const moved = await depth();
+    // 4) reduced: no free-look, x-ray still toggles statically
+    const rctx2 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const rp3 = await rctx2.newPage();
+    await rp3.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(rp3);
+    await rp3.waitForTimeout(800);
+    const [ra, rb] = chapterRange(0, 0);
+    await seekQ(rp3, (ra + rb) / 2);
+    await rp3.waitForTimeout(300);
+    const rc = await rp3.evaluate(() => ({ x: Math.round(innerWidth * 0.5), y: Math.round(innerHeight * 0.5) }));
+    await rp3.mouse.move(rc.x, rc.y); await rp3.mouse.down();
+    await rp3.mouse.move(rc.x + 80, rc.y); await rp3.waitForTimeout(90);
+    const rfl = await rp3.evaluate(() => (window.__meridianMotion || {}).freeLook || null);
+    await rp3.mouse.up();
+    await seekQ(rp3, x3a + (x3b - x3a) * 0.45);
+    await rp3.waitForTimeout(400);
+    if (await rp3.locator('[data-xray]').isVisible()) await rp3.locator('[data-xray]').click();
+    await rp3.waitForTimeout(320);
+    const rx = await rp3.evaluate(() => (window.__meridianStats?.()?.dbg?.watch?.xray) || null);
+    await rctx2.close();
+    await gp.close();
+    emit({ vp, id: 'g25-depth', section: 'gate', gate: 25, probe: 'depth', warm, link, h0, h1: link.hist, reopened, intro, finale, flTest, before, on, off, moved, shot, rfl, rx });
+    console.log(vp, 'g25-depth', JSON.stringify({ warm, url: link.url, deep: link.deep, ch: link.ch, h: [h0, link.hist], re: [reopened.url, reopened.ch], intro: intro.url, fin: finale.url, fl: flTest && [flTest.peak, flTest.held?.active, flTest.back?.yaw, flTest.afterScroll?.yaw, flTest.railCh], x: [before.xray, on.xray, off.xray, moved.xray], btn: before.btn, ov: before.btnTextOverlap, rx }));
+  }
   /* ---------------- §35 2e: "The Turn" (g25) ---------------- */
   if (NEW && (vp === 'd1440' || vp === 'p375')) {
     const T0 = TURNS[0];

@@ -51,3 +51,38 @@ export function chapterRange(modelIndex, chapterIndex) {
   const [a, b] = CHAPTER_OFFSETS[chapterIndex];
   return [S + a, S + b];
 }
+
+/* ---------- §35 2g: shareable progress, free-look limits, x-ray debug ---------- */
+
+// progress → { model, ch } | null (intro, turn gaps and finale are not shareable)
+export function chapterFromProgress(p) {
+  if (!(p >= INTRO_END) || p >= FINALE_START) return null;
+  for (let i = 0; i < MODELS.length; i++) {
+    for (let c = 0; c < 4; c++) {
+      const [a, b] = chapterRange(i, c);
+      if (p >= a && p < b) return { model: MODELS[i].id, ch: c + 1 };
+    }
+    if (p >= MODELS[i].start && p < MODELS[i].end) return { model: MODELS[i].id, ch: 4 };
+  }
+  return null;
+}
+
+// ?model=<id>&ch=1..4 — round-trips with parseShowcaseQuery; anything else is ''
+export function buildShowcaseQuery(link) {
+  const r = link || {};
+  const m = MODELS.find((x) => x.id === r.model);
+  const ch = Number(r.ch);
+  if (!m || !Number.isInteger(ch) || ch < 1 || ch > 4) return '';
+  return `?model=${m.id}&ch=${ch}`;
+}
+
+// free-look: ±24° yaw, ±10° pitch
+export const FREE_LOOK_YAW = (24 * Math.PI) / 180;
+export const FREE_LOOK_PITCH = (10 * Math.PI) / 180;
+export const clampFreeLook = (yaw, pitch) => ({
+  yaw: Math.max(-FREE_LOOK_YAW, Math.min(FREE_LOOK_YAW, Number(yaw) || 0)),
+  pitch: Math.max(-FREE_LOOK_PITCH, Math.min(FREE_LOOK_PITCH, Number(pitch) || 0)),
+});
+
+// x-ray debug shape: ghosted is only meaningful while it is on
+export const xrayState = (on, ghosted = 0) => ({ on: !!on, ghosted: on ? Math.max(0, ghosted | 0) : 0 });

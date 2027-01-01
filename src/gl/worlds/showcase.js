@@ -6,7 +6,7 @@ import { createOrigin } from '../models/origin.js';
 import { createDepth, createOrbit, createSplit, createVeil } from '../models/variants.js';
 import { sampleCloud, createDissolve } from '../particles.js';
 import { turnFx, turnEnvelope } from '../../core/turn.js';
-import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor } from '../../config/showcase.js';
+import { INTRO_END, MODELS, TURNS, FINALE_START, chapterRange, LAYOUTS, DISSOLVE_FX, dissolveFor, clampFreeLook, xrayState } from '../../config/showcase.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
 import { clockNow } from '../../core/horology.js';
 import { mechAt } from '../mech.js';
@@ -140,12 +140,67 @@ export function createWorld(stage) {
   let lastDbg = null;
   // §32.6 ambient: pointer parallax source (desktop fine pointer only, never touch/reduced).
   const finePointer = !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches && !navigator.maxTouchPoints;
-  let ptrX = 0, ptrY = 0, ambX = 0, ambY = 0;
+  let ptrX = 0, ptrY = 0, ambX = 0, ambY = 0, lastT = 0;
   const onPtr = (e) => {
     ptrX = (e.clientX / window.innerWidth) * 2 - 1;
     ptrY = (e.clientY / window.innerHeight) * 2 - 1;
   };
   if (finePointer) window.addEventListener('pointermove', onPtr, { passive: true });
+
+  /* ---------- §35 2g.3: free-look — drag the empty canvas in a calm chapter, spring back ---------- */
+  const fl = { active: false, yaw: 0, pitch: 0, returning: false, id: -1, x: 0, y: 0, moved: false, calm: false };
+  let lastScrollAt = -1e9;
+  const flReset = () => {
+    lastScrollAt = performance.now();
+    if (fl.yaw || fl.pitch || fl.active || fl.returning) { fl.yaw = 0; fl.pitch = 0; fl.active = false; fl.returning = false; }
+  };
+  const flDown = (e) => {
+    if (!fl.calm || performance.now() - lastScrollAt < 180) return;
+    // the canvas sits under pointer-events:none, so the hit target is the page itself: only
+    // start when nothing interactive or readable is under the pointer
+    const t = e.target;
+    if (t !== stage.canvas && t !== document.body && t !== document.documentElement) {
+      if (t?.closest?.('a,button,[role="button"],input,select,textarea,label,.ch-text,.rail,.hud,.site-head,.site-foot,.coda,.intertitle')) return;
+    }
+    fl.id = e.pointerId; fl.x = e.clientX; fl.y = e.clientY; fl.moved = false; fl.returning = false;
+  };
+  const flMove = (e) => {
+    if (e.pointerId !== fl.id) return;
+    const dx = e.clientX - fl.x, dy = e.clientY - fl.y;
+    if (!fl.moved && Math.hypot(dx, dy) < 6) return;
+    fl.moved = true; fl.active = true;
+    const c = clampFreeLook(dx * 0.0026, dy * 0.0016);
+    fl.yaw = c.yaw; fl.pitch = c.pitch;
+  };
+  const flUp = (e) => {
+    if (e.pointerId !== fl.id) return;
+    fl.id = -1;
+    if (fl.active) { fl.active = false; fl.returning = true; }
+  };
+  if (finePointer && !reduced) {
+    window.addEventListener('pointerdown', flDown, { passive: true });
+    window.addEventListener('pointermove', flMove, { passive: true });
+    window.addEventListener('pointerup', flUp, { passive: true });
+    window.addEventListener('pointercancel', flUp, { passive: true });
+    for (const ev of ['wheel', 'touchmove', 'scroll']) window.addEventListener(ev, flReset, { passive: true });
+  }
+
+  /* ---------- §35 2g.4: x-ray — the case goes ghost so the calibre reads in situ ---------- */
+  const GHOST = new THREE.MeshStandardMaterial({ color: 0x9fb0c2, transparent: true, opacity: 0.16, roughness: 0.5, metalness: 0.25, depthWrite: false, side: THREE.DoubleSide });
+  let xrayOn = false, ghostSig = '';
+  const ghosted = new Map();
+  function syncXray(id) {
+    const sig = xrayOn ? id : '';
+    if (sig === ghostSig) return;
+    for (const [mesh, mat] of ghosted) mesh.material = mat;
+    ghosted.clear();
+    ghostSig = sig;
+    if (!sig) return;
+    const refs = ensureModel(sig).m.refs;
+    for (const g of [refs?.caseG, refs?.casebackG, refs?.cbCover]) {
+      g?.traverse((o) => { if (o.isMesh && o.material && !ghosted.has(o)) { ghosted.set(o, o.material); o.material = GHOST; } });
+    }
+  }
 
   const models = {};
   const dissolves = {};
@@ -550,6 +605,7 @@ export function createWorld(stage) {
     calloutOccluders,
     calloutSilhouette,
     setProgress(v) { p = clamp(v); },
+    setXray(on) { xrayOn = !!on; },
     activate() {
       active = true;
       mode = '';
@@ -567,13 +623,17 @@ export function createWorld(stage) {
       for (const k in dissolves) dissolves[k].points.visible = false;
       // coda's wrist world owns the stage while it is active — no double lighting
       key.intensity = rim.intensity = fill.intensity = hemi.intensity = 0;
+      xrayOn = false; syncXray(null);
+      fl.yaw = fl.pitch = 0; fl.active = fl.returning = fl.calm = false;
     },
     fly(k) { flyK = clamp(k); },
     debug() {
       if (!lastDbg) return null;
       const out = { ...lastDbg, ambient: !reduced && finePointer };
       const r = models[lastDbg.model] || null;
-      if (r) { out.watch = r.m.stats(); out.silhouette = silSig(); out.box = modelBox(); }
+      if (r) { out.watch = { ...r.m.stats(), xray: xrayState(xrayOn, ghosted.size) }; out.silhouette = silSig(); out.box = modelBox(); }
+      out.freeLook = { active: fl.active, yaw: +fl.yaw.toFixed(4), pitch: +fl.pitch.toFixed(4), returning: fl.returning };
+      dm().freeLook = out.freeLook;
       const W = window.innerWidth, H = window.innerHeight;
       const c = ground.position.clone().project(camera);
       const rv = new THREE.Vector3(ground.scale.x * 2.2, 0, 0).applyQuaternion(camera.quaternion).add(ground.position).project(camera);
@@ -595,6 +655,12 @@ export function createWorld(stage) {
       const port = aspect < 1.05;
       const cls = classify(p);
       let dark = 0;
+      const dt = clamp(time - lastT, 0, 0.1); lastT = time;
+      if (cls.kind !== 'model') {
+        fl.calm = false;
+        if (xrayOn) xrayOn = false;
+        syncXray(null);
+      }
 
       if (cls.kind !== 'model' && cls.kind !== 'turn') dm().turn = null;
       if (cls.kind === 'intro') {
@@ -652,9 +718,22 @@ export function createWorld(stage) {
         groundAt(groundShadowOpacity(st.explode), 0, 0, 0, 0.45, 0.4); // §7b: hug the case — a wide plane reaches the copy on light themes
         m.m.update(st);
         dark = st.dark || 0;
+        const chN = chapterOf(idx, p) + 1;
+        // §35 2g.3: free-look rides on top of the pose (calm chapters only) and springs back
+        fl.calm = chN !== 3;
+        if (!reduced && finePointer) {
+          if (fl.returning && !fl.active) {
+            const k = Math.exp(-dt / 0.12);
+            fl.yaw *= k; fl.pitch *= k;
+            if (Math.abs(fl.yaw) < 0.002 && Math.abs(fl.pitch) < 0.002) { fl.yaw = 0; fl.pitch = 0; fl.returning = false; }
+          }
+          m.m.root.rotation.set(fl.pitch, fl.yaw, 0);
+        }
+        // §35 2g.4: x-ray only exists inside the exploded chapter
+        if (xrayOn && chN !== 3) xrayOn = false;
+        syncXray(xrayOn ? id : null);
         // §35 2e.1: anticipation (chapter 4 tail) / settle (chapter 1 head) — the cloud licks
         // off the case before the turn and rejoins the new silhouette after it
-        const chN = chapterOf(idx, p) + 1;
         const ql = ck(idx, chapterOf(idx, p), p);
         let env = turnEnvelope({ kind: 'anticipation', i: idx, ch: chN, q: ql, reduced });
         if (!env && idx > 0) env = turnEnvelope({ kind: 'settle', i: idx - 1, ch: chN, q: ql, reduced });
@@ -766,6 +845,8 @@ export function createWorld(stage) {
     },
     dispose() {
       if (finePointer) window.removeEventListener('pointermove', onPtr);
+      for (const [fn, ev] of [[flDown, 'pointerdown'], [flMove, 'pointermove'], [flUp, 'pointerup'], [flUp, 'pointercancel'], [flReset, 'wheel'], [flReset, 'touchmove'], [flReset, 'scroll']]) window.removeEventListener(ev, fn);
+      xrayOn = false; syncXray(null); GHOST.dispose();
       scene.remove(key, rim, fill, hemi);
       for (const id in models) {
         scene.remove(models[id].m.root);

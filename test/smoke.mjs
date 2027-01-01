@@ -717,3 +717,40 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(/prefers-reduced-motion: reduce\)\s*\{\s*\.studio-copy-status\[data-state="ok"\] \.studio-check path \{ animation: none/.test(scss), 'reduced draws the tick instantly');
   console.log('motion §35 2f ok');
 }
+{
+  /* ---------- §35 2g: deep link, free-look limits, x-ray debug ---------- */
+  const { buildShowcaseQuery, chapterFromProgress, clampFreeLook, xrayState, MODELS, chapterRange } = await import('../src/config/showcase.js');
+  const H = await import('../src/core/horology.js');
+  assert.equal(buildShowcaseQuery({ model: 'orbit', ch: 2 }), '?model=orbit&ch=2', 'build query');
+  assert.deepEqual(H.parseShowcaseQuery(buildShowcaseQuery({ model: 'orbit', ch: 2 })), { model: 'orbit', ch: 2 }, 'query round-trips');
+  assert.equal(buildShowcaseQuery({ model: 'nope', ch: 1 }), '', 'unknown model -> empty');
+  assert.equal(buildShowcaseQuery({ model: 'origin', ch: 9 }), '', 'bad chapter -> empty');
+  assert.equal(buildShowcaseQuery({ model: 'origin', ch: 1.5 }), '', 'fractional chapter -> empty');
+  assert.equal(buildShowcaseQuery(null), '', 'missing link -> empty');
+  assert.equal(H.parseShowcaseQuery('?model=nope&ch=2'), null, 'invalid parse -> null');
+  assert.equal(chapterFromProgress(0.01), null, 'intro is not shareable');
+  assert.equal(chapterFromProgress(0.215), null, 'turn gap is not shareable');
+  assert.equal(chapterFromProgress(0.99), null, 'finale is not shareable');
+  for (let i = 0; i < MODELS.length; i++) {
+    for (let c = 0; c < 4; c++) {
+      const [a, b] = chapterRange(i, c);
+      assert.deepEqual(chapterFromProgress((a + b) / 2), { model: MODELS[i].id, ch: c + 1 }, `chapter ${MODELS[i].id}-${c + 1}`);
+    }
+  }
+  const cf = clampFreeLook(10, 10);
+  assert.ok(Math.abs(cf.yaw - (24 * Math.PI) / 180) < 1e-12, 'yaw clamps at 24 degrees');
+  assert.ok(Math.abs(cf.pitch - (10 * Math.PI) / 180) < 1e-12, 'pitch clamps at 10 degrees');
+  assert.deepEqual(clampFreeLook(0, 0), { yaw: 0, pitch: 0 }, 'zero stays zero');
+  assert.deepEqual(clampFreeLook(NaN, 'x'), { yaw: 0, pitch: 0 }, 'junk clamps to zero');
+  assert.deepEqual(xrayState(true, 6), { on: true, ghosted: 6 }, 'xray on reports the ghosts');
+  assert.deepEqual(xrayState(false, 6), { on: false, ghosted: 0 }, 'xray off hides them');
+  const rfs = (await import('node:fs')).readFileSync;
+  const story = rfs(new URL('../src/story/showcase.js', import.meta.url), 'utf8');
+  assert.ok(/replaceState\(\{ key: 'showcase' \}/.test(story) && !/pushState/.test(story), 'url sync uses replaceState only');
+  assert.ok(/data-xray/.test(story), 'the story owns the x-ray button');
+  const world = rfs(new URL('../src/gl/worlds/showcase.js', import.meta.url), 'utf8');
+  assert.ok(/clampFreeLook\(/.test(world) && /xrayState\(xrayOn/.test(world), 'world clamps free-look and reports xray');
+  const boot = rfs(new URL('../src/gl/router.js', import.meta.url), 'utf8');
+  assert.ok(/compileAsync/.test(boot) && /bootState\.warm\.compiled/.test(boot), 'router warms the shaders before the first frame');
+  console.log('motion §35 2g ok');
+}

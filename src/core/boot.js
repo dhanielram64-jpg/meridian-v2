@@ -19,6 +19,7 @@ export const bootState = {
   shown: false,
   milestones: { fonts: false, stage: false, route: false },
   progress: 0, startedAt: 0, readyAt: null, ms: null, failsafe: false,
+  warm: { compiled: 0, ms: 0 }, // §35 2g.2 shader pre-compile (gl/router fills this)
 };
 
 const R = 52;

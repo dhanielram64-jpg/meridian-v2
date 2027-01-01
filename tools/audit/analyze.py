@@ -1441,6 +1441,56 @@ def main():
                     need(((rd.get('dec') or {}).get('dur', 9)) <= 0.12, f"reduced motion still transitions {rd.get('dec')}")
                     need(rd.get('hover') is True, "reduced motion: hover stopped changing colour")
                     need(r.get('shot') and os.path.exists(os.path.join(OUT, r['shot'])), "hover-states screenshot missing")
+            elif g == 25 and r.get('probe') == 'depth':
+                # §35 2g: shareable progress, pre-compiled shaders, free-look, x-ray
+                w = r.get('warm') or {}
+                need((w.get('compiled') or 0) >= 1, f"shaders were never pre-compiled ({w})")
+                need(w.get('ms') is not None and w['ms'] < 2500, f"shader warm-up took {w.get('ms')}ms")
+                lk = r.get('link') or {}
+                need('model=orbit' in (lk.get('url') or '') and 'ch=2' in (lk.get('url') or ''),
+                     f"URL did not sync the chapter ({lk.get('url')})")
+                need((lk.get('deep') or {}).get('model') == 'orbit' and (lk.get('deep') or {}).get('ch') == 2,
+                     f"motion.deepLink is {lk.get('deep')}")
+                need(r.get('h1') == r.get('h0'), f"history grew during the scroll ({r.get('h0')} -> {r.get('h1')})")
+                need((r.get('reopened') or {}).get('ch') == 'orbit-2',
+                     f"reloading the link opened {(r.get('reopened') or {}).get('ch')}")
+                need('ch=' not in ((r.get('intro') or {}).get('url') or ''), "intro kept a chapter in the URL")
+                need('ch=' not in ((r.get('finale') or {}).get('url') or ''), "finale kept a chapter in the URL")
+                if r['vp'] == 'd1440':
+                    fl = r.get('flTest') or {}
+                    need(abs(fl.get('peak') or 0) >= 0.15, f"drag did not rotate the watch (yaw {fl.get('peak')})")
+                    need((fl.get('held') or {}).get('active') is True, f"free-look never went active ({fl.get('held')})")
+                    need(abs((fl.get('back') or {}).get('yaw') or 0) < 0.02, f"free-look did not spring back ({fl.get('back')})")
+                    need((fl.get('afterScroll') or {}).get('yaw') == 0, f"scroll did not reset free-look ({fl.get('afterScroll')})")
+                    need((fl.get('railCh') or '').startswith('depth'), f"rail click stopped working after the drag ({fl.get('railCh')})")
+                bef = r.get('before') or {}
+                btn = bef.get('btn') or {}
+                need(btn and not btn.get('hidden'), "chapter 3 has no x-ray control")
+                need((btn.get('h') or 0) >= 44, f"x-ray tap target is {btn.get('h')}px")
+                need(btn.get('pressed') == 'false', f"x-ray starts pressed ({btn.get('pressed')})")
+                need((bef.get('btnTextOverlap') or 0) == 0,
+                     f"x-ray control overlaps the copy by {bef.get('btnTextOverlap')}px2")
+                on = (r.get('on') or {}).get('xray') or {}
+                need(on.get('on') is True, f"x-ray did not switch on ({on})")
+                need((on.get('ghosted') or 0) >= 4, f"x-ray ghosted only {on.get('ghosted')} meshes")
+                off = (r.get('off') or {}).get('xray') or {}
+                need(off.get('on') is False, f"x-ray did not switch off ({off})")
+                need(((r.get('moved') or {}).get('xray') or {}).get('on') is False,
+                     f"x-ray survived a chapter change ({(r.get('moved') or {}).get('xray')})")
+                shot = os.path.join(OUT, r.get('shot') or '')
+                need(os.path.exists(shot), f"x-ray screenshot missing ({r.get('shot')})")
+                if r['vp'] == 'd1440':
+                    before_img = os.path.join(OUT, 'd1440-xray-before.jpg')
+                    box = bef.get('box') or {}
+                    if os.path.exists(before_img) and box.get('w', 0) > 4 and box.get('h', 0) > 4:
+                        from PIL import ImageChops
+                        bb = (int(box['x']), int(box['y']), int(box['x'] + box['w']), int(box['y'] + box['h']))
+                        A = Image.open(before_img).convert('RGB').crop(bb)
+                        B2 = Image.open(shot).convert('RGB').crop(bb)
+                        md = sum(ImageStat.Stat(ImageChops.difference(A, B2)).mean) / 3.0
+                        need(2 <= md <= 40, f"x-ray changed the case by {md:.1f}/255, expected 2-40")
+                need(((r.get('rfl') or {}).get('yaw') or 0) == 0, f"reduced motion still free-looks ({r.get('rfl')})")
+                need(((r.get('rx') or {}).get('on')) is True, f"reduced motion broke the x-ray toggle ({r.get('rx')})")
             elif g == 25 and r.get('probe') == 'turn':
                 # §35 2e "The Turn": one envelope from progress — handoff, crossfade, no snap
                 smp = {round(x.get('k', -1), 2): x for x in (r.get('samples') or [])}
