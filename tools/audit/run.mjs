@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
 import { THEMES, accentOn } from '../../src/core/theme.js';
-import { MODELS as SHOW_MODELS, chapterRange, TURNS } from '../../src/config/showcase.js';
+import { MODELS as SHOW_MODELS, chapterRange, TURNS, FINALE_START } from '../../src/config/showcase.js';
 import { STUDIO, byId, defaultVariant, money, priceOf } from '../../src/config/models.js';
 import { SPECS } from '../../src/config/specs.js';
 
@@ -1127,10 +1127,13 @@ for (const [w, h, vp] of VPS) {
         // the 400ms accent fade is rAF-driven: a starved frame leaves the old colour in place for
         // seconds (veil once sampled with split's ink), so wait for the tab's own accent instead
         const want = (THEMES[id] || THEMES.studio).accent;
-        for (let k = 0; k < 40; k++) {
+        let hits = 0;
+        for (let k = 0; k < 50 && hits < 2; k++) {
           const got = (await g.p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim())).match(/[\d.]+/g) || [];
-          if (got.length >= 3 && Math.abs(got[0] - want[0]) <= 2 && Math.abs(got[1] - want[1]) <= 2 && Math.abs(got[2] - want[2]) <= 2) break;
-          await g.p.waitForTimeout(150);
+          // ≤1 per channel, twice in a row: the fade rounds through neighbouring values on the way
+          if (got.length >= 3 && Math.abs(got[0] - want[0]) <= 1 && Math.abs(got[1] - want[1]) <= 1 && Math.abs(got[2] - want[2]) <= 1) hits++;
+          else hits = 0;
+          if (hits < 2) await g.p.waitForTimeout(150);
         }
         const info = await g.p.evaluate(() => {
           const num = (s) => {
@@ -3686,7 +3689,8 @@ for (const [w, h, vp] of VPS) {
           return m?.themeMix ?? null;
         });
         mix.push(v);
-        if (typeof v === 'number' && v >= 0.99) break;
+        // only stop past the turn: the first samples can still carry the previous fade's 1
+        if (q > 0.24 && typeof v === 'number' && v >= 0.99) break;
       }
       // the first sample must catch the fade near its start, not only its tail
       if (sawMid() && sawEnd() && mix.some((v) => typeof v === 'number' && v <= 0.9)) break;
@@ -4200,6 +4204,55 @@ for (const [w, h, vp] of VPS) {
     await gp.close();
     emit({ vp, id: 'g25-depth', section: 'gate', gate: 25, probe: 'depth', warm, link, h0, h1: link.hist, reopened, intro, finale, flTest, before, on, off, moved, shot, rfl, rx });
     console.log(vp, 'g25-depth', JSON.stringify({ warm, url: link.url, deep: link.deep, ch: link.ch, h: [h0, link.hist], re: [reopened.url, reopened.ch], intro: intro.url, fin: finale.url, fl: flTest && [flTest.peak, flTest.held?.active, flTest.back?.yaw, flTest.afterScroll?.yaw, flTest.railCh], x: [before.xray, on.xray, off.xray, moved.xray], btn: before.btn, ov: before.btnTextOverlap, rx }));
+  }
+  /* ---------------- §35 2h: scroll-linked macro zoom (g25, additive) ---------------- */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const zp = await ctx.newPage();
+    await zp.bringToFront();
+    watch(zp);
+    await zp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(zp);
+    await zp.waitForTimeout(900);
+    const zoomP = async (page, p) => {
+      await seekQ(page, p);
+      return page.evaluate(() => {
+        const z = (window.__meridianMotion || {}).zoom || null;
+        return z ? { ...z } : null;
+      });
+    };
+    const zoomAt = (page, i, ch, q) => {
+      const [a, b] = chapterRange(i, ch - 1);
+      return zoomP(page, a + (b - a) * q);
+    };
+    const shots = [];
+    const originEntry = await zoomAt(zp, 0, 3, 0.02);
+    const originMid = await zoomAt(zp, 0, 3, 0.45);
+    if (vp === 'd1440') { shots.push('d1440-zoom-origin-3-mid.jpg'); await zp.screenshot({ path: path.join(OUT, 'd1440-zoom-origin-3-mid.jpg'), type: 'jpeg', quality: 82 }); }
+    const veilEntry = await zoomAt(zp, 4, 1, 0.02);
+    const veilMid = await zoomAt(zp, 4, 1, 0.45);
+    if (vp === 'd1440') { shots.push('d1440-zoom-veil-1-mid.jpg'); await zp.screenshot({ path: path.join(OUT, 'd1440-zoom-veil-1-mid.jpg'), type: 'jpeg', quality: 82 }); }
+    const orbit2Mid = await zoomAt(zp, 2, 2, 0.5);
+    if (vp === 'p375') { shots.push('p375-zoom-orbit-2-mid.jpg'); await zp.screenshot({ path: path.join(OUT, 'p375-zoom-orbit-2-mid.jpg'), type: 'jpeg', quality: 82 }); }
+    const ends = [];
+    for (let i = 0; i < SHOW_MODELS.length; i++) {
+      for (let c = 1; c <= 4; c++) {
+        const z = await zoomAt(zp, i, c, 0.98);
+        ends.push({ id: `${SHOW_MODELS[i].id}-${c}`, scale: z ? z.scale : null });
+      }
+    }
+    const finMid = await zoomP(zp, FINALE_START + (1 - FINALE_START) * 0.5);
+    const dims = await docW(zp);
+    await zp.close();
+    // reduced: the zoom is off at entry, mid and exit
+    const zctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const zr = await zctx.newPage();
+    await zr.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(zr);
+    await zr.waitForTimeout(800);
+    const red = [await zoomAt(zr, 0, 3, 0.02), await zoomAt(zr, 0, 3, 0.45), await zoomAt(zr, 0, 3, 0.98)];
+    await zctx.close();
+    emit({ vp, id: 'g25-zoom', section: 'gate', gate: 25, probe: 'zoom', originEntry, originMid, veilEntry, veilMid, orbit2Mid, ends, finMid, red, shots, docW: dims.docW, cliW: dims.cliW });
+    console.log(vp, 'g25-zoom', JSON.stringify({ o: [originEntry?.dist, originEntry?.scale, originMid?.dist, originMid?.scale, originMid?.push], v: [veilMid?.scale], o2: orbit2Mid?.scale, ends: ends.filter((e) => Math.abs((e.scale ?? 9) - 1) > 0.02).length, fin: finMid && [finMid.scale, finMid.push], red: red.map((x) => x?.scale), shots }));
   }
   /* ---------------- §35 2e: "The Turn" (g25) ---------------- */
   if (NEW && (vp === 'd1440' || vp === 'p375')) {

@@ -1491,6 +1491,33 @@ def main():
                         need(2 <= md <= 40, f"x-ray changed the case by {md:.1f}/255, expected 2-40")
                 need(((r.get('rfl') or {}).get('yaw') or 0) == 0, f"reduced motion still free-looks ({r.get('rfl')})")
                 need(((r.get('rx') or {}).get('on')) is True, f"reduced motion broke the x-ray toggle ({r.get('rx')})")
+            elif g == 25 and r.get('probe') == 'zoom':
+                # §35 2h: macro zoom rides the chapter progress, never past the case, off under reduced
+                oe, om = r.get('originEntry') or {}, r.get('originMid') or {}
+                need(om.get('scale') is not None and om['scale'] <= 0.86, f"macro chapter zoom is {om.get('scale')}")
+                need((om.get('push') or 0) > 0.8, f"zoom envelope at mid is {om.get('push')}")
+                need(oe.get('dist') is not None and om.get('dist') is not None and om['dist'] < oe['dist'],
+                     f"zoom did not move the camera in ({oe.get('dist')} -> {om.get('dist')})")
+                vm = r.get('veilMid') or {}
+                need(vm.get('scale') is not None and 0.88 <= vm['scale'] <= 0.97, f"calm chapter zoom is {vm.get('scale')}")
+                need(abs((r.get('veilEntry') or {}).get('scale', 9) - 1) <= 0.02,
+                     f"calm chapter opens zoomed ({(r.get('veilEntry') or {}).get('scale')})")
+                o2 = (r.get('orbit2Mid') or {}).get('scale')
+                need(o2 is not None and o2 <= 0.9, f"mid-detail chapter zoom is {o2}")
+                ends = r.get('ends') or []
+                need(len(ends) >= 20, f"zoom probe only sampled {len(ends)} chapter tails")
+                for e in ends:
+                    need(e.get('scale') is not None and abs(e['scale'] - 1) <= 0.02,
+                         f"{e.get('id')} leaves zoom at t=0.98: {e.get('scale')}")
+                fm = r.get('finMid') or {}
+                need((fm.get('scale') or 0) >= 1.05 or (fm.get('push') or 0) >= 0.05, f"finale pull-back is {fm}")
+                for i, x in enumerate(r.get('red') or []):
+                    need(x is not None and x.get('scale') == 1, f"reduced zoom sample {i} is {x}")
+                need(r.get('docW', 0) <= r.get('cliW', 0) + 1,
+                     f"zoom introduced horizontal overflow {r.get('docW')} > {r.get('cliW')}")
+                need(bool(r.get('shots')), "zoom screenshots not taken")
+                for s in r.get('shots') or []:
+                    need(os.path.exists(os.path.join(OUT, s)), f"zoom screenshot missing ({s})")
             elif g == 25 and r.get('probe') == 'turn':
                 # §35 2e "The Turn": one envelope from progress — handoff, crossfade, no snap
                 smp = {round(x.get('k', -1), 2): x for x in (r.get('samples') or [])}
@@ -1511,7 +1538,10 @@ def main():
                      f"midpoint handoff is empty: {mt}")
                 need(0.05 < (mid.get('themeMix') or 0) < 0.95, f"theme never crossfaded mid-turn (mix {mid.get('themeMix')})")
                 ends = {(smp.get(0.02) or {}).get('field'), (smp.get(0.98) or {}).get('field')}
-                need(mid.get('field') not in ends, f"field token mid-turn equals an endpoint ({mid.get('field')})")
+                # §35 2e.4: the field token is either a real mid colour or the themeMix proves the
+                # crossfade (themes whose field luminance switches snap the field to keep contrast)
+                need(mid.get('field') not in ends or (0.05 < (mid.get('themeMix') or 0) < 0.95),
+                     f"field token mid-turn equals an endpoint ({mid.get('field')}) and themeMix is {mid.get('themeMix')}")
                 # intertitle: lines stagger in from scroll, all in at the midpoint
                 need((early.get('kicker') or 0) > (early.get('name') or 0) > 0.1, f"intertitle lines do not stagger ({early.get('kicker')}/{early.get('name')})")
                 need((early.get('line') or 0) < 0.2, f"intertitle line arrives too early ({early.get('line')})")
