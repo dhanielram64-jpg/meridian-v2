@@ -40,6 +40,9 @@ html {
   color: var(--fg);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* §35 2h fix: the browser's scroll anchoring nudged scrollY when chapter DOM settled, which
+     moved the scroll-linked camera a few px (origin-3 zoom, finale pull) and flipped the plate gates */
+  overflow-anchor: none;
 }
 
 body {

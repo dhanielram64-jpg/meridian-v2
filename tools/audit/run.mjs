@@ -234,13 +234,21 @@ for (const [w, h, vp] of VPS) {
         let attempts = 0, okState = false;
         for (const p of [pt, pt, pt, pt + 0.003, pt + 0.003, pt - 0.003, pt - 0.003]) {
           attempts++;
-          await page.evaluate((p) => {
-            const s = document.querySelector('.story');
-            const top = s.getBoundingClientRect().top + scrollY;
-            const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
-            window.scrollTo(0, Math.round(top + rg * p));
-          }, p);
-          await page.waitForTimeout(700);
+          // the camera rides the scroll: a late refresh/anchor that nudges scrollY by a few px
+          // changes the frame (origin-3 zoom, finale pull), so re-pin until scrollY holds still
+          let stable = false;
+          for (let k = 0; k < 3 && !stable; k++) {
+            await page.evaluate((p) => {
+              const s = document.querySelector('.story');
+              const top = s.getBoundingClientRect().top + scrollY;
+              const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight);
+              window.scrollTo(0, Math.round(top + rg * p));
+            }, p);
+            await page.waitForTimeout(500);
+            const a = await page.evaluate(() => Math.round(scrollY));
+            await page.waitForTimeout(200);
+            stable = Math.abs(a - (await page.evaluate(() => Math.round(scrollY)))) <= 1;
+          }
           if (good(await stateNow())) { okState = true; break; }
         }
         if (!okState) return { lost: false, hideOk: true, badState: true, attempts };
