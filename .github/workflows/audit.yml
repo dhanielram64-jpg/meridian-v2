@@ -14,6 +14,8 @@ on:
       - 'index.html'
       - 'public/**'
       - 'tools/audit/**'
+      - 'tools/film/**'
+      - 'test/**'
       - 'package*.json'
       - '.github/workflows/audit.yml'
 
@@ -214,3 +216,54 @@ jobs:
         with:
           name: audit-v4
           path: audit-out/
+
+  # §36: the film frames are captured here (Chromium + preview) and committed back to public/film/.
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.66.1
+      - run: npx playwright install --with-deps chromium
+      - run: python3 -m pip install --quiet pillow
+      - run: npm run build
+      - name: preview
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4173/ >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:4173/ >/dev/null
+      - run: npm run film:render
+        env:
+          FILM_URL: http://127.0.0.1:4173
+      - run: node test/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-frames
+          path: public/film/
+          retention-days: 7
+      - name: commit frames
+        run: |
+          git config user.name "meridian-film-bot"
+          git config user.email "film-bot@users.noreply.github.com"
+          git add public/film
+          if git diff --cached --quiet; then echo "no film changes"; exit 0; fi
+          git commit -m "§36 film frames: WebP sets + posters + manifest (CI render)"
+          for i in 1 2 3; do git pull --rebase --autostash -q && git push -q && exit 0; sleep 5; done
+          echo "push failed"; exit 1
+

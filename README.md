@@ -13,7 +13,7 @@ before any commercial promotion.
 ## Run
 
     npm install
-    npm run dev        # http://localhost:3000  (/ , /studio , /atelier)
+    npm run dev        # http://localhost:3000  (/ , /studio , /atelier , /maison)
     npm run build      # static dist/ (+ dist/404.html = copy of the shell)
     npm run preview    # serve dist/ on :4173
 
@@ -55,6 +55,7 @@ hosting needs a `base` change in `vite.config.js`.
 | Stage, camera poses, world manager | `src/gl/stage.js`, `src/gl/keyframes.js`, `src/gl/router.js` |
 | Chrome: header, index overlay, tray drawer, studio panel | `src/ui/header.js`, `indexOverlay.js`, `drawer.js`, `studio.js` |
 | Styles | `src/styles/base.css`, `views.css`, `showcase.css`, `studio.css`, `atelier.css`, `motion.css` |
+| §36 film frames, posters, manifest | `src/config/film.js`, `tools/film/render.mjs`, `src/gl/filmCapture.js`, `public/film/` |
 | Shell markup for every view | `index.html` |
 
 ## Notes

@@ -796,3 +796,62 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.equal(filmFrameAt(0.5, 1), 0, 'single frame');
   console.log('motion §36 film config ok');
 }
+
+// --- §36 film frames: manifest, files, dims, budgets, posters ---
+{
+  const { FILM, filmFrameName } = await import('../src/config/film.js');
+  const { readFileSync, existsSync, statSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../public/film/', import.meta.url);
+  // RIFF/WEBP header → canvas dims (VP8X / lossy VP8 / lossless VP8L)
+  const webpDims = (b) => {
+    if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP') return null;
+    const tag = b.toString('ascii', 12, 16);
+    if (tag === 'VP8X') return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+    if (tag === 'VP8 ') return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    if (tag === 'VP8L') { const v = b.readUInt32LE(21); return { width: (v & 0x3fff) + 1, height: ((v >> 14) & 0x3fff) + 1 }; }
+    return null;
+  };
+  assert.equal(FILM.desktop.prefix, 'd-', 'desktop prefix');
+  assert.equal(FILM.mobile.prefix, 'm-', 'mobile prefix');
+  assert.equal(FILM.ext, 'webp', 'frame ext');
+  assert.ok(FILM.desktop.quality >= 68 && FILM.desktop.quality <= 74, 'desktop webp quality in 68-74');
+  assert.ok(FILM.mobile.quality >= 66 && FILM.mobile.quality <= 72, 'mobile webp quality in 66-72');
+  assert.equal(filmFrameName('desktop', 0), 'd-000.webp', 'desktop first name');
+  assert.equal(filmFrameName('desktop', 95), 'd-095.webp', 'desktop last name');
+  assert.equal(filmFrameName('mobile', 0), 'm-000.webp', 'mobile first name');
+  assert.equal(filmFrameName('mobile', 47), 'm-047.webp', 'mobile last name');
+
+  const man = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
+  assert.equal(man.version, FILM.version, 'manifest version');
+  assert.equal(man.ext, 'webp', 'manifest ext');
+  assert.equal(readdirSync(dir).filter((f) => f.endsWith('.png')).length, 0, 'no placeholder png left');
+  for (const set of ['desktop', 'mobile']) {
+    const cfg = FILM[set], m = man[set];
+    assert.equal(m.count, cfg.count, `${set} count`);
+    assert.equal(m.width, cfg.width, `${set} width`);
+    assert.equal(m.height, cfg.height, `${set} height`);
+    assert.equal(m.prefix, cfg.prefix, `${set} prefix`);
+    assert.equal(m.quality, cfg.quality, `${set} quality`);
+    assert.equal(m.first, filmFrameName(set, 0), `${set} first frame`);
+    assert.equal(m.last, filmFrameName(set, cfg.count - 1), `${set} last frame`);
+    let total = 0;
+    for (let i = 0; i < cfg.count; i++) {
+      const name = filmFrameName(set, i);
+      const f = new URL(name, dir);
+      assert.ok(existsSync(f), `missing frame ${name}`);
+      const d = webpDims(readFileSync(f));
+      assert.ok(d && d.width === cfg.width && d.height === cfg.height, `${name} dims ${d?.width}x${d?.height}`);
+      total += statSync(f).size;
+    }
+    assert.ok(total <= cfg.maxBytes, `${set} frames ${(total / 1048576).toFixed(2)} MB > budget ${(cfg.maxBytes / 1048576).toFixed(2)} MB`);
+    assert.equal(m.totalBytes, total, `${set} manifest totalBytes = disk`);
+    assert.equal(readdirSync(dir).filter((f) => f.startsWith(cfg.prefix) && f.endsWith('.webp')).length, cfg.count, `${set} no stray frames`);
+    const pbuf = readFileSync(new URL(cfg.poster, dir));
+    const pd = webpDims(pbuf);
+    assert.ok(pbuf.length <= cfg.posterMaxBytes, `${set} poster ${(pbuf.length / 1024).toFixed(0)} KB > ${(cfg.posterMaxBytes / 1024).toFixed(0)} KB`);
+    assert.ok(pd && pd.width === cfg.width && pd.height === cfg.height, `${set} poster dims`);
+    assert.equal(m.poster, cfg.poster, `${set} poster name`);
+    assert.equal(m.posterBytes, pbuf.length, `${set} posterBytes = disk`);
+  }
+  console.log('§36 film frames ok');
+}
