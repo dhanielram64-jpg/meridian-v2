@@ -4120,8 +4120,13 @@ for (const [w, h, vp] of VPS) {
     const link = await depth();
     await gp.goto(URL + '/' + link.url, { waitUntil: 'load', timeout: 90000 });
     await waitGl(gp);
-    await gp.waitForTimeout(900);
-    const reopened = await depth();
+    // a reloaded link restores its chapter through the boot route + trigger refresh; poll for the
+    // landing instead of guessing a delay (a starved CI runner hands out frames a second apart)
+    let reopened = await depth();
+    for (let k = 0; k < 40 && reopened.ch !== 'orbit-2'; k++) {
+      await gp.waitForTimeout(150);
+      reopened = await depth();
+    }
     await seekQ(gp, 0.01);
     await gp.waitForTimeout(500);
     const intro = await depth();
@@ -4147,7 +4152,11 @@ for (const [w, h, vp] of VPS) {
       const held = (await depth()).freeLook || {};
       await gp.mouse.up();
       await gp.waitForTimeout(950);
-      const back = (await depth()).freeLook || {};
+      let back = (await depth()).freeLook || {};
+      for (let k = 0; k < 6 && back.returning; k++) {
+        await gp.waitForTimeout(100);
+        back = (await depth()).freeLook || {};
+      }
       await gp.mouse.move(c.x, c.y);
       await gp.mouse.down();
       await gp.mouse.move(c.x + 80, c.y);

@@ -312,7 +312,11 @@ export function createShowcaseStory({ scroll, onProgress, getWorld }) {
     if (!story || i < 0) return false;
     const n = clamp(Math.round(ch), 1, 4);
     const [a, b] = chapterRange(i, n - 1);
-    scrollToP(n === 1 ? MODELS[i].start + 0.02 : (a + b) / 2, { immediate: true });
+    const p = n === 1 ? MODELS[i].start + 0.02 : (a + b) / 2;
+    scrollToP(p, { immediate: true });
+    // §35 2g fix: enable() refreshes the trigger on the next frame and re-measures the page;
+    // re-assert the jump once so a reloaded deep link never lands back at the top
+    requestAnimationFrame(() => scrollToP(p, { immediate: true }));
     return true;
   }
 

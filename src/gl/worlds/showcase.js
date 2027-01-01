@@ -656,7 +656,9 @@ export function createWorld(stage) {
       const port = aspect < 1.05;
       const cls = classify(p);
       let dark = 0;
-      const dt = clamp(time - lastT, 0, 0.1); lastT = time;
+      // §35 2g fix: the spring must finish in wall-clock time even when a stalled frame hands
+      // us a whole second, so this dt is not capped at a frame
+      const dt = clamp(time - lastT, 0, 1); lastT = time;
       if (cls.kind !== 'model') {
         fl.calm = false;
         if (xrayOn) xrayOn = false;
