@@ -1,7 +1,7 @@
 {
   "version": 1,
   "ext": "webp",
-  "generated": "2027-01-01T21:11:49.259Z",
+  "generated": "2027-01-01T21:18:55.569Z",
   "desktop": {
     "count": 96,
     "width": 1280,
@@ -11,8 +11,8 @@
     "first": "d-000.webp",
     "last": "d-095.webp",
     "poster": "poster.webp",
-    "posterBytes": 11406,
-    "totalBytes": 614932
+    "posterBytes": 31060,
+    "totalBytes": 999292
   },
   "mobile": {
     "count": 48,
@@ -23,7 +23,7 @@
     "first": "m-000.webp",
     "last": "m-047.webp",
     "poster": "poster-m.webp",
-    "posterBytes": 3486,
-    "totalBytes": 122978
+    "posterBytes": 7620,
+    "totalBytes": 159254
   }
 }
