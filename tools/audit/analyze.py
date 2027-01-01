@@ -1506,6 +1506,66 @@ def main():
                     full = max(c['az'] for c in cams) - min(c['az'] for c in cams)
                     red = max(rcz) - min(rcz)
                     need(red <= 0.6 * full, f"reduced motion still arcs: sweep {red:.1f} vs {full:.1f}")
+            elif g == 25 and r.get('probe') == 'live':
+                # §35 2f: the Studio clock runs on the wall clock; the toggle parks it on 10:09:36
+                def _secs(t):
+                    return None if not t else t.get('h', 0) * 3600 + t.get('m', 0) * 60 + t.get('s', 0)
+
+                def _parse(txt):
+                    p = (txt or '').split(':')
+                    return int(p[0]) * 3600 + int(p[1]) * 60 + int(p[2]) if len(p) == 3 and all(x.isdigit() for x in p) else None
+
+                la = (r.get('local') or {}).get('a') or {}
+                st_a, st_b = la.get('st'), (r.get('local') or {}).get('b', {}).get('st')
+                need(st_a and st_a.get('mode') == 'local', f"studio clock is not local without a query: {st_a}")
+                need(st_b and st_b.get('mode') == 'local', f"studio clock left local mode mid-run: {st_b}")
+                need(_secs(st_a) != _secs(st_b), f"live clock never advanced: {st_a} -> {st_b}")
+                ra, now_a = _parse(la.get('txt')), la.get('now')
+                need(ra is not None, f"studio readout is not HH:MM:SS: {la.get('txt')!r}")
+                if ra is not None:
+                    d = abs(ra - now_a)
+                    need(min(d, 86400 - d) <= 2, f"studio readout {la.get('txt')} is {d}s off the device clock")
+                tg = r.get('toggle') or {}
+                need(tg.get('present'), "studio has no Show local time toggle")
+                need(tg.get('pressed') == 'true', f"toggle starts off (aria-pressed={tg.get('pressed')})")
+                need((tg.get('h') or 0) >= 44, f"toggle tap target is {tg.get('h')}px")
+                need('local time' in (tg.get('label') or '').lower(), f"toggle label is {tg.get('label')!r}")
+                cp = (r.get('campaign') or {}).get('st') or {}
+                need(cp.get('mode') == 'campaign', f"toggle off did not park the clock: {cp}")
+                need((cp.get('h'), cp.get('m'), cp.get('s')) == (10, 9, 36), f"campaign pose is {cp}")
+                need(((r.get('campaign') or {}).get('txt') or '') == '10:09:36',
+                     f"campaign readout is {(r.get('campaign') or {}).get('txt')!r}")
+                fz = r.get('frozen') or {}
+                fst = fz.get('st') or {}
+                need(fst.get('mode') == 'frozen', f"?time= did not freeze the clock: {fst}")
+                need((fst.get('h'), fst.get('m'), fst.get('s')) == (10, 9, 36), f"frozen pose is {fst}")
+                need((fz.get('txt') or '') == '10:09:36', f"frozen readout is {fz.get('txt')!r}")
+                # inline micro-moment: tick draws in 200ms, status announces and reverts, button keeps its size
+                fb = r.get('fb') or {}
+                need(fb.get('txt') == 'Card saved', f"save card status is {fb.get('txt')!r}")
+                need(fb.get('state') == 'ok', f"status state is {fb.get('state')!r}")
+                need(fb.get('live') == 'polite', f"status live region is {fb.get('live')!r}")
+                need(fb.get('icon'), "status has no check icon")
+                need(fb.get('anim') == 'studio-check-draw', f"check does not animate ({fb.get('anim')!r})")
+                need(fb.get('dur') is not None and 0.1 <= fb['dur'] <= 0.3,
+                     f"check draw is {fb.get('dur')}s, expected 200ms")
+                need((r.get('fbAfter') or '') == '', f"status did not revert after 2.5s: {r.get('fbAfter')!r}")
+                bw0 = r.get('btnW') or 0
+                need(bw0 == 0 or abs((fb.get('bw') or 0) - bw0) <= 1,
+                     f"save card button resized under the status ({bw0} -> {fb.get('bw')})")
+                # reduced motion: seconds quantise per second, tick appears without drawing
+                rs = r.get('rSamples') or []
+                need(len(rs) >= 3, "reduced clock probe is short")
+                rsec = [x.get('sec') for x in rs]
+                need(all(v is not None for v in rsec), f"reduced clock did not report seconds: {rsec}")
+                need(all(float(v).is_integer() for v in rsec), f"reduced seconds still sweep: {rsec}")
+                need(any(rsec[i] == rsec[i + 1] for i in range(len(rsec) - 1)),
+                     f"reduced seconds changed on every sample: {rsec}")
+                rfb = r.get('rFb') or {}
+                need(rfb.get('txt') == 'Card saved', f"reduced save card status is {rfb.get('txt')!r}")
+                need(rfb.get('icon'), "reduced status has no check icon")
+                need((rfb.get('dur') or 0) <= 0.12, f"reduced check draw is {rfb.get('dur')}s")
+                need('0' == str(rfb.get('dash') or '').rstrip('px'), f"reduced check is not fully drawn ({rfb.get('dash')})")
             elif g == 25 and r.get('probe') == 'boot':
                 # §35 2c: an honest boot loader — only when readiness is really slow, never stuck
                 cb = (r.get('cold') or {}).get('boot') or {}

@@ -2,7 +2,7 @@ import { STUDIO, byId, optionOf, priceOf, money } from '../config/models.js';
 import { variantOf, setVariantOption, resetVariant, addToTray, subscribe } from './store.js';
 import { getSelected, setSelected } from '../core/session.js';
 import { applyStudioAccent, fadeStudioAccent } from '../core/theme.js';
-import { clockNow, parseStudioQuery, buildStudioQuery } from '../core/horology.js';
+import { parseStudioQuery, buildStudioQuery, liveTimeState, liveTimeLabel, setLiveTimeMode } from '../core/horology.js';
 import { prefersReducedMotion } from '../core/motion.js';
 import { createLoupe } from './loupe.js';
 import { initFit } from './fit.js';
@@ -20,6 +20,17 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   let current = getSelected();
   const fit = initFit(view.querySelector('[data-studio-fit]'), () => current, (cm) => getWorld()?.setFit?.(cm));
   const timeEl = view.querySelector('[data-live-time]');
+  const liveToggle = () => panelEl.querySelector('[data-live-toggle]'); // §35 2f: wall clock vs the campaign pose 10:09:36
+  function livePaint() {
+    const st = liveTimeState();
+    const label = liveTimeLabel(st);
+    if (timeEl && label !== lastTimeSec) { lastTimeSec = label; timeEl.textContent = label; }
+    const t = liveToggle();
+    if (t) {
+      t.setAttribute('aria-pressed', String(st.mode === 'local'));
+      t.disabled = st.mode === 'frozen'; // ?time= owns the clock
+    }
+  }
   const chronoEl = view.querySelector('[data-chrono-controls]');
   const readoutEl = view.querySelector('[data-chrono-readout]');
   let openSpot = null;
@@ -33,7 +44,6 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   let uiLight = 'day';
 
   /* ---------- §29 live time + Studio chronograph (Split only) ---------- */
-  const hms = (sec) => [Math.floor(sec / 3600) % 24, Math.floor(sec / 60) % 60, Math.floor(sec % 60)].map((n) => String(n).padStart(2, '0')).join(':');
   const fmtChrono = (ms) => {
     const t = Math.max(0, ms) / 1000;
     return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}.${Math.floor((t * 10) % 10)}`;
@@ -207,8 +217,10 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
           <button type="button" class="mono studio-copy" data-copy-link>Copy link</button>
           <button type="button" class="mono studio-copy" data-save-card>Save card</button>
           <button type="button" class="mono studio-copy" data-compare-open aria-haspopup="dialog">Compare</button>
+          <button type="button" class="mono studio-copy" data-live-toggle aria-pressed="${liveTimeState().mode === 'local'}"
+            title="Show local time on the dial">Show local time</button>
         </div>
-        <p class="mono studio-copy-status" data-copy-status aria-live="polite"></p>
+        <p class="mono studio-copy-status" data-copy-status aria-live="polite"><svg class="studio-check" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4.5"/></svg><span data-copy-text></span></p>
       </div>
       <button type="button" class="mono studio-reset" data-dossier>Download spec sheet</button>`;
     for (const t of tabsEl.querySelectorAll('.studio-tab')) {
@@ -220,7 +232,17 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     renderSpots();
     chronoEl.hidden = current !== 'split';
     fit.sync();
+    livePaint();
     if (current !== 'split') resetChrono();
+  }
+
+  // §35 2f: inline micro-moment — the tick draws itself (200ms) and the status reverts to its label.
+  // ponytail: only the icon animates; no toast/ripple/confetti, add a shared helper if another page needs it.
+  function setStatus(st, text, state) {
+    if (!st) return;
+    (st.querySelector('[data-copy-text]') ?? st).textContent = text;
+    if (state) st.dataset.state = state;
+    else delete st.dataset.state;
   }
 
   function renderSpots() {
@@ -285,6 +307,12 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   });
 
   panelEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-live-toggle]')) {
+      setLiveTimeMode(liveTimeState().mode === 'local' ? 'campaign' : 'local');
+      lastTimeSec = -1;
+      livePaint();
+      return;
+    }
     const o = e.target.closest('.studio-opt[data-group]');
     if (o) {
       setVariantOption(current, o.dataset.group, o.dataset.opt);
@@ -368,13 +396,12 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     }
     const st = panelEl.querySelector('[data-copy-status]');
     if (st) {
-      st.textContent = ok ? 'Link copied' : 'Copy failed';
-      st.dataset.state = ok ? 'ok' : 'fail';
+      setStatus(st, ok ? 'Link copied' : 'Copy failed', ok ? 'ok' : 'fail');
     }
     clearTimeout(copyTok);
     copyTok = setTimeout(() => {
       const s2 = panelEl.querySelector('[data-copy-status]');
-      if (s2) { s2.textContent = ''; delete s2.dataset.state; }
+      setStatus(s2, '', null);
     }, 1600);
   }
 
@@ -445,12 +472,11 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   function cardStatus(text) {
     const st = panelEl.querySelector('[data-copy-status]');
     if (!st) return;
-    st.textContent = text;
-    st.dataset.state = 'ok';
+    setStatus(st, text, 'ok');
     clearTimeout(statusTok);
     statusTok = setTimeout(() => {
       const s2 = panelEl.querySelector('[data-copy-status]');
-      if (s2) { s2.textContent = ''; delete s2.dataset.state; }
+      setStatus(s2, '', null);
     }, 2500);
   }
   function saveCard() {
@@ -663,11 +689,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
     raf = requestAnimationFrame(tick);
     const now = performance.now();
     // §29 live clock readout: one write per second, deterministic under ?clock=
-    const sec = Math.floor(clockNow());
-    if (sec !== lastTimeSec) {
-      lastTimeSec = sec;
-      if (timeEl) timeEl.textContent = hms(sec);
-    }
+    livePaint();
     tickChrono(now);
     const w = getWorld();
     if (!w?.projectHotspots) return;
@@ -739,11 +761,7 @@ export function initStudio({ getWorld, drawer, scroll, compare }) {
   /* §29 live clock: the rAF loop stops in a background tab, so a 1s timer keeps the readout honest */
   setInterval(() => {
     if (!active) return;
-    const sec = Math.floor(clockNow());
-    if (sec !== lastTimeSec) {
-      lastTimeSec = sec;
-      if (timeEl) timeEl.textContent = hms(sec);
-    }
+    livePaint();
   }, 250);
 
   return {

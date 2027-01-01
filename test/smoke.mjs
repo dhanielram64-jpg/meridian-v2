@@ -674,3 +674,46 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(/--it/.test(scss) && /clip-path: inset/.test(scss), 'intertitle lines are masked from --it');
   console.log('motion §35 2e ok');
 }
+
+// --- §35 2f "Living time": clock pose, hands, readout label, frozen query, reduced quantisation ---
+{
+  const H = await import('../src/core/horology.js');
+  // 10:09:36 is the campaign pose — the canonical watch-ads frame
+  const pose = H.clockPose(Date.now(), 'campaign');
+  assert.deepEqual(pose, { h: 10, m: 9, s: 36 }, 'campaign pose is 10:09:36');
+  assert.equal(H.liveTimeLabel(pose), '10:09:36', 'label formats as HH:MM:SS');
+  assert.equal(H.liveTimeLabel({ h: 4, m: 5, s: 6 }), '04:05:06', 'label zero-pads');
+  assert.equal(H.secondsFromTime(pose), 10 * 3600 + 9 * 60 + 36, 'seconds-of-day round trip');
+  assert.deepEqual(H.hmsFromSeconds(H.secondsFromTime(pose)), pose, 'hms <-> seconds agree');
+  // local pose follows the epoch ms it is handed (independent of the test host's zone)
+  const t0 = new Date(2027, 0, 1, 14, 32, 8).getTime();
+  assert.deepEqual(H.clockPose(t0, 'local'), { h: 14, m: 32, s: 8 }, 'local pose comes from the timestamp');
+  assert.deepEqual(H.clockPose(t0, 'frozen', { h: 1, m: 2, s: 3 }), { h: 1, m: 2, s: 3 }, 'frozen keeps ?time=');
+  // hand angles as fractions of a turn
+  const hs = H.handsFromTime(10, 9, 36);
+  assert.ok(Math.abs(hs.hour - (10 + 9 / 60 + 36 / 3600) / 12) < 1e-12, 'hour hand at 10:09:36');
+  assert.ok(Math.abs(hs.minute - (9 + 36 / 60) / 60) < 1e-12, 'minute hand at 10:09:36');
+  assert.ok(Math.abs(hs.second - 36 / 60) < 1e-12, 'second hand at :36');
+  assert.ok(Math.abs(H.handsFromTime(0, 0, 0).hour) < 1e-12, 'midnight is 12 o clock');
+  assert.ok(Math.abs(H.handsFromTime(12, 0, 0).minute) < 1e-12, 'no drift at the hour');
+  // ?time=HH:MM:SS freezes, invalid values are ignored
+  assert.deepEqual(H.parseTimeQuery('?time=10:09:36'), { h: 10, m: 9, s: 36 }, 'time query parses');
+  assert.equal(H.parseTimeQuery('?time=25:00:00'), null, 'out-of-range time ignored');
+  assert.equal(H.parseTimeQuery('?model=origin'), null, 'no time query is null');
+  assert.equal(H.liveTimeState('?time=07:08:09').mode, 'frozen', '?time= wins over the toggle');
+  assert.ok(Math.abs(H.liveTimeSeconds(false) - H.clockNow()) < 1.001, 'live time runs on the wall clock');
+  assert.ok(Number.isInteger(H.liveTimeSeconds(true)), 'reduced jumps whole seconds (no sweep)');
+  const rd = H.liveTimeState('?time=10:09:36');
+  assert.equal(H.liveTimeLabel(rd), '10:09:36', 'frozen readout shows the query time');
+  // studio is the only consumer of living time; the worlds keep their own pose plumbing
+  const rfs = (await import('node:fs')).readFileSync;
+  const world = rfs(new URL('../src/gl/worlds/studio.js', import.meta.url), 'utf8');
+  assert.ok(/watchSeconds: liveTimeSeconds\(reduced\)/.test(world), 'studio hands read living time');
+  const ui = rfs(new URL('../src/ui/studio.js', import.meta.url), 'utf8');
+  assert.ok(/data-live-toggle/.test(ui) && /setLiveTimeMode\(/.test(ui), 'studio has the Show local time toggle');
+  assert.ok(/data-copy-text/.test(ui) && /studio-check/.test(ui), 'inline status carries its check icon');
+  const scss = rfs(new URL('../src/styles/studio.css', import.meta.url), 'utf8');
+  assert.ok(/studio-check-draw 200ms/.test(scss), 'the tick draws in 200ms');
+  assert.ok(/prefers-reduced-motion: reduce\)\s*\{\s*\.studio-copy-status\[data-state="ok"\] \.studio-check path \{ animation: none/.test(scss), 'reduced draws the tick instantly');
+  console.log('motion §35 2f ok');
+}

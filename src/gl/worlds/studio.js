@@ -7,7 +7,7 @@ import { createWrist } from '../models/wrist.js';
 import { sampleCloud, createDissolve } from '../particles.js';
 import { byId, optionOf } from '../../config/models.js';
 import { clamp, prefersReducedMotion } from '../../core/motion.js';
-import { clockNow, moonPhase } from '../../core/horology.js';
+import { liveTimeSeconds, moonPhase } from '../../core/horology.js';
 
 // V2.17 Studio world: one watch, 360° drag, live material swaps, model dissolve.
 const TAN = Math.tan((15 * Math.PI) / 180);
@@ -638,7 +638,7 @@ export function createWorld(stage) {
       // caseback is never behind a ribbon; cos(yaw) flips sign exactly when the case is edge-on
       const backK = Math.max(0, -Math.cos(yaw));
       m.update({
-        watchSeconds: reduced ? 0 : clockNow(),
+        watchSeconds: liveTimeSeconds(reduced),
         explode: 0, reserve: 42, strapT: 1, showStrap: backK < 0.02, time, reduced,
         strapHex: m.root.userData.strapHex,
         ...(extra ? extra(time) : null),

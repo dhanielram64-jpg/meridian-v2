@@ -6,6 +6,7 @@ import { smoothstep } from '../core/motion.js';
 import { stepTier } from '../core/quality.js';
 import { routeTransition } from '../core/routeTransition.js';
 import { bootState } from '../core/boot.js';
+import { liveTimeState, liveTimeSeconds } from '../core/horology.js';
 
 const LOADERS = {
   showcase: () => import('./worlds/showcase.js'),
@@ -48,7 +49,7 @@ export function createGLRouter(canvas, opts = {}) {
         for (const ch of o.children) walk(ch);
       };
       walk(stage.scene);
-      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), frames, hidden: document.hidden, dbg: active?.debug?.() ?? null, studio: active?.studioStats?.() ?? null, boot: bootState, motion: window.__meridianMotion ?? null };
+      return { meshes, tris: Math.round(tris), drawCalls: calls, textures: texs.size, quality: document.documentElement.dataset.quality, pixelRatio: stage.renderer.getPixelRatio(), frames, hidden: document.hidden, dbg: active?.debug?.() ?? null, studio: active?.studioStats?.() ?? null, boot: bootState, motion: window.__meridianMotion ?? null, watch: { liveTime: liveTimeState(), seconds: liveTimeSeconds(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) } };
     };
   }
 
