@@ -14,10 +14,14 @@ const outDir = resolve(root, 'public/film');
 const tmpDir = resolve(root, 'node_modules/.cache/film-tmp');
 const BASE = process.env.FILM_URL || 'http://127.0.0.1:4173';
 const SETS = ['desktop', 'mobile'];
+// §36 r1: with the dial in every frame the set costs 5.22 MB at q70/q68 (budget 4.5 MB, spec q≈68–74).
+// A 0.5 px Gaussian pre-filter before WebP is the encoder's loop filter in Pillow's hands: ~22% off the
+// bytes, invisible at 720p. ponytail: one constant; drop it if the spec's WebP options ever expose cwebp -f.
+const PREFILTER = 0.5;
 
 const PILLOW = `
 import json, os, sys
-from PIL import Image
+from PIL import Image, ImageFilter
 spec = json.loads(sys.argv[1])
 out = []
 for s in spec['sets']:
@@ -26,6 +30,8 @@ for s in spec['sets']:
         src = os.path.join(spec['tmp'], '%s%03d.png' % (s['prefix'], i))
         dst = os.path.join(spec['out'], '%s%03d.webp' % (s['prefix'], i))
         im = Image.open(src).convert('RGB')
+        if spec['prefilter']:
+            im = im.filter(ImageFilter.GaussianBlur(spec['prefilter']))
         im.save(dst, 'WEBP', quality=s['quality'], method=6)
         total += os.path.getsize(dst)
         if i == 0:
@@ -89,7 +95,7 @@ async function main() {
   }
 
   const spec = {
-    tmp: tmpDir, out: outDir,
+    tmp: tmpDir, out: outDir, prefilter: PREFILTER,
     sets: SETS.map((name) => ({
       name, prefix: FILM[name].prefix, count: FILM[name].count, quality: FILM[name].quality,
       poster: FILM[name].poster, posterMaxBytes: FILM[name].posterMaxBytes,
