@@ -10,8 +10,8 @@
     "first": "d-000.webp",
     "last": "d-095.webp",
     "poster": "poster.webp",
-    "posterBytes": 97606,
-    "totalBytes": 3405868
+    "posterBytes": 73762,
+    "totalBytes": 3819616
   },
   "mobile": {
     "count": 48,
@@ -22,7 +22,7 @@
     "first": "m-000.webp",
     "last": "m-047.webp",
     "poster": "poster-m.webp",
-    "posterBytes": 30944,
-    "totalBytes": 543270
+    "posterBytes": 21202,
+    "totalBytes": 493616
   }
 }
