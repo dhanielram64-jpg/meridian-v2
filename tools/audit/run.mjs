@@ -1813,7 +1813,7 @@ for (const [w, h, vp] of VPS) {
           const C = (sel) => { const e = document.querySelector(sel); return e ? getComputedStyle(e).color : null; };
           const fld = getComputedStyle(document.documentElement).getPropertyValue('--field').trim();
           const n = (fld.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
-          const dk = n.length === 3 && (n[0] + n[1] + n[2]) * (/color\(srgb/.test(fld) ? 255 : 1) < 140; // night field, not a mid-tween grey
+          const dk = n.length === 3 && (n[0] + n[1] + n[2]) * (/color\(srgb/.test(fld) ? 255 : 1) < 60; // night field, not a mid-tween grey
           return {
             m: document.querySelector('.studio-tab[aria-pressed="true"]')?.dataset.model || null,
             f: fld, dk,
@@ -1822,12 +1822,15 @@ for (const [w, h, vp] of VPS) {
           };
         });
         let prev = await snap();
+        let stable = 0;
         for (let k = 0; k < 80; k++) {
           await s.p.waitForTimeout(150);
           const next = await snap();
           const held = next.m === 'orbit' && next.dk && next.m === prev.m && next.f === prev.f && next.b === prev.b && next.c === prev.c;
+          stable = held ? stable + 1 : 0;
           prev = next;
-          if (held) break;
+          // 600ms of no change: a stalled rAF cannot end the wait on a mid-tween colour
+          if (stable >= 4) break;
         }
       }
       const theme = await s.p.evaluate(() => {

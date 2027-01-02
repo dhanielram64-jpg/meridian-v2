@@ -1710,7 +1710,7 @@ def main():
                     po = b.get('poster') or {}
                     need(po.get('vis') is True and po.get('src') in POSTERS, f"poster not shown before frames {po}")
                     need(po.get('nw', 0) > 1, f"poster not decoded {po}")
-                    early = [f for f in (r.get('lazyReqs') or []) if f not in POSTERS]
+                    early = [f for f in (r.get('lazyReqs') or []) if (f.get('n') if isinstance(f, dict) else f) not in POSTERS]
                     need(not early, f"frames requested before the section neared the viewport: {early[:4]}")
                     for k, x in (('p0.15', s1), ('p0.65', s2)):
                         need(x.get('exists') is True, f"{k}: film missing")
