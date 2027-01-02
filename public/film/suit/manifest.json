@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "ext": "webp",
   "swapIndex": 0,
   "desktop": {
@@ -30,8 +30,8 @@
     "posterBytes": 32892,
     "posterQuality": 78,
     "posterFirst": "poster-first-m.webp",
-    "posterFirstBytes": 35244,
+    "posterFirstBytes": 50148,
     "posterFirstQuality": 78,
-    "totalBytes": 645772
+    "totalBytes": 722406
   }
 }
