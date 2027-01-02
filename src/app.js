@@ -6,6 +6,7 @@ import { mountBlueprints } from './ui/blueprint.js';
 import { initIndexOverlay } from './ui/indexOverlay.js';
 import { createShowcaseStory } from './story/showcase.js';
 import { createCodaStory } from './story/coda.js';
+import { SUIT } from './config/suit.js';
 import { createFilm } from './ui/film.js';
 import { createAtelierStory } from './story/atelier.js';
 import { initDrawer } from './ui/drawer.js';
@@ -119,7 +120,7 @@ function swapCodaWorld(on) {
   const go = async () => {
     await gl.setWorld(on ? 'wrist' : 'showcase');
     if (tok !== codaTok || gl.activeKey !== (on ? 'wrist' : 'showcase')) return;
-    gl.activeWorld?.setProgress?.(on ? coda.progress() : story.progress);
+    gl.activeWorld?.setProgress?.(on ? wristProgress(coda.progress()) : story.progress);
   };
   if (scroll.reduced) { go(); return; }
   veil?.classList.add('is-on');
@@ -128,12 +129,15 @@ function swapCodaWorld(on) {
     go().then(() => requestAnimationFrame(() => { if (tok === codaTok) veil?.classList.remove('is-on'); }));
   }, 140);
 }
+// §36b: the wrist world's timeline was authored for beats 0-3 (0..B4 of the taller coda)
+const wristProgress = (c) => Math.min(1, c / SUIT.beat4);
 const coda = createCodaStory({
   scroll,
   getWorld: () => (glRef?.activeKey === 'wrist' ? glRef.activeWorld : null),
   onActive: swapCodaWorld,
+  onPause3d: (v) => glRef?.setPaused3d?.(v),
   onProgress: (c) => {
-    if (glRef?.activeKey === 'wrist') glRef.activeWorld?.setProgress?.(c);
+    if (glRef?.activeKey === 'wrist') glRef.activeWorld?.setProgress?.(wristProgress(c));
   },
 });
 

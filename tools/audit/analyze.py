@@ -225,6 +225,20 @@ def field_overlap(im, rect):
     return round(100.0 * hit / area, 2) if area else 0.0
 
 
+def mean_abs_diff(fa, fb, size=(96, 54)):
+    """mean |ΔRGB| (0..255) between two shots, downscaled — match-cut check."""
+    rs = getattr(Image, 'Resampling', Image).BILINEAR
+    a = Image.open(fa).convert('RGB').resize(size, rs)
+    c = Image.open(fb).convert('RGB').resize(size, rs)
+    pa, pc = a.load(), c.load()
+    tot = 0
+    for y in range(size[1]):
+        for x in range(size[0]):
+            q, w = pa[x, y], pc[x, y]
+            tot += abs(q[0] - w[0]) + abs(q[1] - w[1]) + abs(q[2] - w[2])
+    return round(tot / (size[0] * size[1] * 3), 2)
+
+
 def nonfield_bbox(im, thr=24):
     """bbox of pixels that differ from the corner field colour (watch-only shot)."""
     px = im.load()
@@ -1782,6 +1796,92 @@ def main():
                     need(bk.get('total', 0) > 0 and bk.get('ready') == bk.get('total'), f"film did not reload on return {bk.get('ready')}/{bk.get('total')}")
                 else:
                     need(False, f"unknown g26 probe {pr}")
+            elif g == 28:
+                pr = r.get('probe')
+                if pr == 'phases':
+                    b0, a3, sw, f0, tie, hero, back, again = (r.get(k) or {} for k in
+                        ('before', 's3d', 'sSwap', 's0', 'sTie', 'sHero', 'sBack', 'sAgain'))
+                    need(b0.get('phase') == '3d', f"beat 4 idle phase {b0.get('phase')}")
+                    need(not (r.get('lazyReqs') or []), f"suit assets requested on load {[x.get('n') for x in (r.get('lazyReqs') or [])][:4]}")
+                    need(a3.get('phase') == '3d' and a3.get('paused') is False and a3.get('glVis') == 'visible',
+                         f"phase A not live 3D {a3.get('phase')}/{a3.get('paused')}/{a3.get('glVis')}")
+                    need(a3.get('beat') == '4', f"phase A beat {a3.get('beat')}")
+                    need(float(a3.get('suitA') or 0) < 0.02, f"phase A suit overlay on {a3.get('suitA')}")
+                    need(sw.get('phase') == 'swap' and 0.0 < float(sw.get('suitA') or 0) < 1.0, f"swap phase {sw.get('phase')} a={sw.get('suitA')}")
+                    need(f0.get('phase') == 'film' and f0.get('frame') == '0' and f0.get('paused') is True and f0.get('glVis') == 'hidden',
+                         f"film frame0 {f0.get('phase')}/{f0.get('frame')}/{f0.get('paused')}/{f0.get('glVis')}")
+                    need(f0.get('shown') == 0, f"frame 0 not drawn shown={f0.get('shown')}")
+                    need(float(f0.get('suitA') or 0) > 0.98, f"film overlay opacity {f0.get('suitA')}")
+                    walk = r.get('walk') or []
+                    fr = [w.get('frame') for w in walk]
+                    need(len(fr) >= 5 and all(isinstance(x, int) for x in fr), f"scrub walk {fr}")
+                    if fr and all(isinstance(x, int) for x in fr):
+                        need(all(fr[i] <= fr[i + 1] for i in range(len(fr) - 1)), f"scrub frames go backwards {fr}")
+                        need(fr[-1] > fr[0], f"scrub frames did not advance {fr}")
+                        need(all(0 <= x <= (tie.get('n') or 48) - 1 for x in fr), f"scrub frames out of range {fr}")
+                    need(tie.get('phase') == 'film' and tie.get('beat') == '4' and tie.get('beatN') == 5,
+                         f"tie beat {tie.get('beat')}/{tie.get('beatN')} phase {tie.get('phase')}")
+                    cp = tie.get('cap') or {}
+                    need(len(cp.get('text') or '') > 12 and cp.get('h', 0) > 6, f"beat 4 caption missing {cp}")
+                    need(hero.get('phase') == 'film-hold' and hero.get('ctaOn') is True and hero.get('paused') is True,
+                         f"hero hold {hero.get('phase')}/{hero.get('ctaOn')}/{hero.get('paused')}")
+                    need(hero.get('beatsOn') == 1 and hero.get('beat') == '4', f"hero beats {hero.get('beatsOn')} beat {hero.get('beat')}")
+                    need(hero.get('docW', 0) <= hero.get('cliW', 0) + 1, f"hero overflow {hero.get('docW')} > {hero.get('cliW')}")
+                    need(back.get('phase') == '3d' and back.get('paused') is False and back.get('glVis') == 'visible',
+                         f"scroll back to 3d {back.get('phase')}/{back.get('paused')}/{back.get('glVis')}")
+                    need(again.get('phase') == 'film-hold' and again.get('ctaOn') is True, f"forward again {again.get('phase')}/{again.get('ctaOn')}")
+                    names = [f.get('n', '') for f in (r.get('suitFiles') or [])]
+                    want, other = ('m-', 'd-') if r['vp'] == 'p375' else ('d-', 'm-')
+                    need(not [f for f in names if f.startswith(other)], f"wrong suit frame set {[f for f in names if f.startswith(other)][:4]}")
+                    need(len([f for f in names if f.startswith(want)]) >= 6, f"suit frames loaded {names[:8]}")
+                    need(any(f in ('poster.webp', 'poster-first.webp', 'poster-m.webp', 'poster-first-m.webp') for f in names),
+                         f"suit poster not requested {names[:6]}")
+                    tot = sum(f.get('s', 0) for f in (r.get('suitFiles') or []))
+                    need(tot <= (838861 if r['vp'] == 'p375' else 2516582), f"suit bytes {tot} > budget")
+                    need(not (r.get('errs') or []), f"suit console errors {r.get('errs')}")
+                    fa, fb = os.path.join(OUT, f"{r['vp']}-coda-suit-3d-watch.jpg"), os.path.join(OUT, f"{r['vp']}-suit-cut0-watch.jpg")
+                    if os.path.exists(fa) and os.path.exists(fb):
+                        md = mean_abs_diff(fa, fb)
+                        need(md <= 12, f"match-cut 3D→frame0 diff {md} > 12")
+                    else:
+                        need(False, "match-cut shots missing")
+                    ft, fh = os.path.join(OUT, f"{r['vp']}-coda-suit-tie-watch.jpg"), os.path.join(OUT, f"{r['vp']}-coda-suit-hero-watch.jpg")
+                    if os.path.exists(ft) and os.path.exists(fh):
+                        need(mean_abs_diff(ft, fh) > 2, "sequence canvas static: 0.5 and 0.95 shots identical")
+                    else:
+                        need(False, "sequence shots missing")
+                elif pr == 'reduced':
+                    x = r.get('red') or {}
+                    need(x.get('phase') == 'film-hold', f"reduced phase {x.get('phase')}")
+                    need(x.get('staticMode') is True, f"reduced not static {x.get('staticMode')}")
+                    st = x.get('still') or {}
+                    need(st.get('vis') is True and st.get('src') in ('poster.webp', 'poster-m.webp') and st.get('nw', 0) > 1,
+                         f"reduced poster not shown {st}")
+                    need(x.get('beatsOn') == 5 and x.get('beatN') == 5, f"reduced captions {x.get('beatsOn')}/{x.get('beatN')}")
+                    need((x.get('canvas') or {}).get('disp') == 'none', f"reduced canvas visible {x.get('canvas')}")
+                    need(x.get('docW', 0) <= x.get('cliW', 0) + 1, f"reduced overflow {x.get('docW')} > {x.get('cliW')}")
+                    rq = r.get('redReqs') or []
+                    need(not [f for f in rq if f.startswith(('d-', 'm-'))], f"reduced loaded frames {[f for f in rq if f.startswith(('d-', 'm-'))][:3]}")
+                    need(any(f in ('poster.webp', 'poster-m.webp') for f in rq), f"reduced poster not requested {rq[:5]}")
+                elif pr == 'save':
+                    x = r.get('save') or {}
+                    st = x.get('still') or {}
+                    need(x.get('staticMode') is True, f"saveData not static {x.get('staticMode')}")
+                    need(st.get('vis') is True and st.get('src') in ('poster.webp', 'poster-m.webp'), f"saveData poster not shown {st}")
+                    rq = r.get('saveReqs') or []
+                    need(not [f for f in rq if f.startswith(('d-', 'm-'))], f"saveData loaded frames {[f for f in rq if f.startswith(('d-', 'm-'))][:3]}")
+                    need(float(x.get('suitA') or 0) > 0.98, f"saveData overlay {x.get('suitA')}")
+                elif pr == 'route':
+                    rt = r.get('routeSuit') or {}
+                    for k in ('studio', 'atelier'):
+                        y = rt.get(k) or {}
+                        need(not y.get('files'), f"/{k}: suit assets requested {y.get('files')}")
+                        need(y.get('active') is False, f"/{k}: suit film still active")
+                    bk = rt.get('back') or {}
+                    need(bk.get('phase') == 'film' and bk.get('shown') is not None and bk.get('shown') >= 0,
+                         f"suit after return to / {bk.get('phase')} shown={bk.get('shown')}")
+                else:
+                    need(False, f"unknown g28 probe {pr}")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

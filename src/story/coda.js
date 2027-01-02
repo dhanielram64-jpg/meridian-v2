@@ -1,11 +1,17 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { clamp, smoothstep } from '../core/motion.js';
 import { createCallouts } from '../ui/callouts.js';
+import { createSuitFilm } from '../ui/suit-film.js';
+import { SUIT, suitFrameAt } from '../config/suit.js';
 
-const STARTS = [0, 0.30, 0.60, 0.85];
+// §36b beat 4 (The Suit) owns the last 1 - B4 of the scroll. Beats 0-3 keep their old share,
+// so 0..B4 is the same 380vh the wrist world timeline was authored for (coda: 380vh -> 550vh).
+const B4 = SUIT.beat4;
+const STARTS = [0, 0.30 * B4, 0.60 * B4, 0.85 * B4, B4];
+const CTA_V = B4 + SUIT.scrub[1] * (1 - B4); // the end card waits for the hero frame, not the scrub
 
 // V2.19 Coda driver: local progress c 0..1 over .coda — beats, readout, CTA, world swap.
-export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
+export function createCodaStory({ scroll, onActive, onProgress, getWorld, onPause3d }) {
   const root = document.querySelector('[data-coda]');
   if (!root) return { enable() {}, disable() {}, progress: () => 0, isActive: () => false };
   const html = document.documentElement;
@@ -14,6 +20,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
   const hud = root.querySelector('.coda-hud');
   const cta = root.querySelector('.coda-cta');
   const endCard = root.querySelector('[data-coda-end]');
+  const suit = createSuitFilm({ scroll, root });
   const reduced = scroll.reduced;
   const motion = (window.__meridianMotion ||= {});
   const CODA_CALLOUTS = ['coda-case', 'coda-dial', 'coda-cal', 'coda-crystal'];
@@ -60,7 +67,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     callouts.setActive(ids);
   }
   let trigger = null, beat0Trigger = null, enabled = false, act = false, c = 0;
-  let lastBeat = -1, lastRead = false, lastCta = false;
+  let lastBeat = -1, lastRead = false, lastCta = false, lastPhase = '', lastFrame = -1;
 
   function showBeat(i) {
     if (i === lastBeat) return;
@@ -74,13 +81,13 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
   function apply(v) {
     c = v;
     let i = 0;
-    for (let k = 0; k < 4; k++) if (v >= STARTS[k]) i = k;
+    for (let k = 0; k < STARTS.length; k++) if (v >= STARTS[k]) i = k;
     showBeat(i);
     if (!reduced) {
-      const ids = i === 0 && v > 0.015 && v < 0.245 ? CODA_CALLOUTS : [];
+      const ids = i === 0 && v > 0.015 && v < STARTS[1] - 0.002 ? CODA_CALLOUTS : [];
       if (ids.length !== calloutIds.length) setCodaCallouts(ids);
     }
-    const read = v >= 0.60, ct = v >= 0.92;
+    const read = v >= 0.60 * B4, ct = v >= CTA_V;
     if (read !== lastRead) { lastRead = read; hud.classList.toggle('is-on', read); }
     if (ct !== lastCta) {
       lastCta = ct;
@@ -89,7 +96,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     }
     // §35 2b.5 end card: scrub-linked — grows in over the last 8% of the coda, shrinks away on scroll up
     if (endCard) {
-      const e = smoothstep(0.92, 1, v);
+      const e = smoothstep(CTA_V, 1, v);
       endCard.style.opacity = e.toFixed(3);
       endCard.style.visibility = e > 0.01 ? 'visible' : 'hidden';
       endCard.style.transform = `scale(${(0.96 + 0.04 * e).toFixed(4)})`;
@@ -99,6 +106,22 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       endCard.setAttribute('aria-hidden', e > 0.6 ? 'false' : 'true');
       if (motion.coda == null) motion.coda = {};
       motion.coda.end = +e.toFixed(3);
+    }
+    // §36b beat 4: live 3D → crossfade → sequence scrub → hold. One direction; scroll back reverses.
+    if (suit) {
+      const q4 = clamp((v - B4) / (1 - B4));
+      const [s0, s1] = SUIT.swap, e1 = SUIT.scrub[1];
+      const ph = q4 < s0 ? '3d' : q4 < s1 ? 'swap' : q4 < e1 ? 'film' : 'film-hold';
+      const k = clamp((q4 - s0) / (s1 - s0));
+      const a = ph === '3d' ? 0 : ph === 'swap' ? smoothstep(0, 1, k) : 1;
+      root.style.setProperty('--suit-a', a.toFixed(3));
+      root.style.setProperty('--suit-grade', smoothstep(0, s1, q4).toFixed(3));
+      root.style.setProperty('--suit-wipe', k.toFixed(3));
+      root.style.setProperty('--suit-wipe-o', Math.sin(Math.PI * k).toFixed(3));
+      if (ph !== lastPhase) { lastPhase = ph; root.dataset.codaPhase = ph; }
+      const fi = suitFrameAt(q4, suit.state().n || SUIT.desktop.count);
+      if (ph !== '3d' && fi !== lastFrame) { lastFrame = fi; root.dataset.suitFrame = String(fi); }
+      suit.set(q4, ph, onPause3d);
     }
     // Keep the wrist world behind the CTA even while scrub progress lags behind the scroll end.
     if (trigger) setActive(!!trigger.isActive || ct);
@@ -119,6 +142,8 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     if (enabled) return;
     enabled = true;
     if (reduced) {
+      suit?.enable();
+      root.dataset.codaPhase = 'film-hold';
       callouts.start();
       beats.forEach((b) => { b.classList.add('is-active'); b.removeAttribute('aria-hidden'); });
       hud.classList.add('is-on');
@@ -147,6 +172,7 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       return;
     }
     callouts.start();
+    suit?.enable();
     trigger = ScrollTrigger.create({
       trigger: root,
       start: 'top top',
@@ -155,10 +181,10 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
       onUpdate: (s) => apply(clamp(s.progress)),
       // at the very bottom the trigger sits on its end edge (progress 1, isActive false):
       // the coda is still the section on screen, so keep the wrist world behind the CTA
-      onToggle: (s) => setActive(!!s.isActive || s.progress >= 0.92),
-      onRefresh: (s) => { apply(clamp(s.progress)); setActive(!!s.isActive || s.progress >= 0.92); },
+      onToggle: (s) => setActive(!!s.isActive || s.progress >= CTA_V),
+      onRefresh: (s) => { apply(clamp(s.progress)); setActive(!!s.isActive || s.progress >= CTA_V); },
     });
-    setActive(!!trigger.isActive || trigger.progress >= 0.92);
+    setActive(!!trigger.isActive || trigger.progress >= CTA_V);
     apply(clamp(trigger.progress));
   }
 
@@ -170,6 +196,12 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld }) {
     beat0Trigger?.kill();
     beat0Trigger = null;
     setActive(false);
+    suit?.disable();
+    lastPhase = ''; lastFrame = -1;
+    root.dataset.codaPhase = '3d';
+    delete root.dataset.suitFrame;
+    for (const k of ['--suit-a', '--suit-grade', '--suit-wipe', '--suit-wipe-o']) root.style.removeProperty(k);
+    onPause3d?.(false);
     callouts.stop();
     hud.classList.remove('is-on');
     lastBeat = -1; lastRead = false; lastCta = false;

@@ -286,7 +286,7 @@ html.is-ended .intertitle { opacity: 0; pointer-events: none; }
 /* ---------- Coda: On the Wrist (V2.19) ---------- */
 .coda { position: relative; width: 100%; }
 .coda-stage { position: relative; }
-html.js .coda { height: 380vh; }
+html.js .coda { height: 550vh; }
 html.js .coda-stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
 .coda-veil {
   position: fixed; inset: 0; z-index: 30; background: var(--field);
@@ -356,6 +356,33 @@ html.js .coda-beat {
 }
 html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opacity 300ms var(--ease-out); }
 .coda-beat .ch-text { background: transparent; }
+.coda-beat .ch-caption { font-size: 0.78rem; line-height: 1.45; color: var(--fg-dim); margin: 0; max-width: 42ch; }
+
+/* §36b beat 4 "The Suit": the live wrist hands over to the captured sequence, one direction.
+   --suit-a/-grade/-wipe are written by story/coda.js (q4 = beat-4 local progress). */
+.coda-suit-still, .coda-suit {
+  position: absolute; inset: 0; z-index: 0;
+  width: 100%; height: 100%;
+  opacity: var(--suit-a, 0);
+  pointer-events: none;
+}
+.coda-suit-still { object-fit: cover; object-position: 50% 50%; }
+.coda-suit { display: block; }
+/* film grade: field wash under the left text column (contrast) + a light vignette over the frame */
+.coda-grade {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  opacity: var(--suit-grade, 0);
+  background:
+    linear-gradient(90deg, var(--field) 0%, var(--field) 34%, color-mix(in srgb, var(--field) 62%, transparent) 44%, transparent 56%),
+    radial-gradient(120% 100% at 50% 50%, transparent 58%, rgb(18 17 14 / 0.14) 100%);
+}
+/* glint / sleeve wipe across the crossfade only */
+.coda-suit-wipe {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  opacity: var(--suit-wipe-o, 0);
+  background: linear-gradient(105deg, transparent 40%, rgb(239 234 224 / 0.85) 50%, transparent 60%);
+  transform: translate3d(calc((var(--suit-wipe, 0) - 0.5) * 160%), 0, 0);
+}
 
 /* rail, HUD and intertitle off while the wrist is on */
 html.is-coda .rail,
@@ -363,7 +390,7 @@ html.is-coda .hud,
 html.is-coda .intertitle { opacity: 0; pointer-events: none; }
 
 @media (max-width: 900px), (orientation: portrait) {
-  html.js .coda { height: 340vh; }
+  html.js .coda { height: 490vh; }
   .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 44%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 72%, transparent 100%); }
   html.js .coda-beat {
     align-items: flex-end;
@@ -376,6 +403,7 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
   html.js .coda-beats.has-cta .coda-beat {
     padding-bottom: calc(300px + env(safe-area-inset-bottom));
   }
+  .coda-grade { background: radial-gradient(120% 100% at 50% 50%, transparent 60%, rgb(18 17 14 / 0.12) 100%); }
   .coda-hud { flex-direction: column; gap: 2px; padding: 6px 0 10px; background: linear-gradient(var(--field) 0%, var(--field) 72%, transparent 100%); }
   .coda-cta { bottom: calc(18px + env(safe-area-inset-bottom)); gap: 4px 20px; flex-direction: column; align-items: flex-start; }
 }
@@ -388,6 +416,11 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
     position: relative; inset: auto; min-height: 100svh; opacity: 1; visibility: visible;
     padding: calc(var(--header-h) + 24px) var(--pad-x) clamp(44px, 8vh, 84px);
     transition: opacity 200ms linear;
+  }
+  .coda-suit, .coda-grade, .coda-suit-wipe { display: none; }
+  .coda-suit-still {
+    position: static; display: block; width: 100%; height: auto; opacity: 1;
+    max-height: 78svh; object-fit: contain; margin-top: var(--header-h);
   }
   .coda-end { opacity: 1; visibility: visible; }
   html.js .coda-cta {

@@ -4594,6 +4594,177 @@ for (const [w, h, vp] of VPS) {
     emit({ vp, id: 'g26-film-route', section: 'gate', gate: 26, probe: 'route', routeFilm });
     console.log(vp, 'g26-film', JSON.stringify({ before: { st: before.state, ready: before.ready, poster: before.poster && before.poster.src, lazy: lazyReqs.length }, s15: s15.frame, s65: s65.frame, ready: s65.ready, total: s65.total, ink: [s15.ink, s65.ink], ov: [s15.overlap, s65.overlap], con: [s15.contrast, s65.contrast], beats: [s15.beatsVisible, s65.beatsVisible], end: atEnd, after: afterEnd, files: filmFiles.length, bytes: filmFiles.reduce((a, e) => a + e.s, 0), red: { st: red.state, pos: red.stagePos, ready: red.ready, files: redFiles.length, beats: red.beatsVisible }, save: { st: save.state, files: saveFiles.length, poster: save.poster && save.poster.src, beats: save.beatsVisible }, routes: { studio: routeFilm.studio, atelier: routeFilm.atelier, back: { active: routeFilm.back.active, ready: routeFilm.back.ready } } }));
   }
+
+  /* ---------------- §36b Coda beat 4 "The Suit" (g28, additive) ---------------- */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    const B4 = 0.6909, D4 = 1 - B4;
+    // keep the captured frame in the shot (it is the point); hide the copy so the plate under it is measured
+    const SUIT_HIDE = HIDE_SHOW.replace('.coda,', '') + ',.coda-beat{visibility:hidden !important}';
+    const suitPerf = (page) => page.evaluate(() => performance.getEntriesByType('resource')
+      .filter((e) => e.name.includes('/film/suit/')).map((e) => ({ n: e.name.split('/').pop(), s: e.encodedBodySize })));
+    const rdSuit = (page) => page.evaluate(() => {
+      const c = document.querySelector('.coda'), cv = document.querySelector('[data-suit-canvas]'), still = document.querySelector('[data-suit-still]');
+      const gl = document.getElementById('gl');
+      const s = window.__suit || {}, st = s.state || {};
+      const cs = (e) => getComputedStyle(e);
+      const beat = document.querySelector('.coda-beat.is-active');
+      const tx = beat?.querySelector('.ch-text'), tr = tx?.getBoundingClientRect();
+      const v = (k) => (c ? cs(c).getPropertyValue(k).trim() : '');
+      const cp = beat?.querySelector('.ch-caption'), cpr = cp?.getBoundingClientRect();
+      return {
+        phase: c?.dataset.codaPhase || null, frame: c?.dataset.suitFrame || null, beat: beat?.dataset.beat ?? null,
+        suitA: v('--suit-a'), grade: v('--suit-grade'), wipe: v('--suit-wipe-o'),
+        paused: !!st.paused3d, glVis: gl ? cs(gl).visibility : null,
+        set: st.set || null, n: st.n || 0, want: st.want ?? null, shown: st.shown ?? null, drawn: st.drawn ?? null,
+        loaded: st.loaded ?? 0, held: st.held ?? 0, near: !!st.near, active: !!st.active, staticMode: st.static ?? null,
+        canvas: cv ? { w: cv.width, h: cv.height, vis: cs(cv).visibility, op: +cs(cv).opacity, disp: cs(cv).display } : null,
+        still: still ? { src: (still.getAttribute('src') || '').split('/').pop(), vis: cs(still).visibility !== 'hidden' && cs(still).display !== 'none', op: +cs(still).opacity, nw: still.naturalWidth } : null,
+        ctaOn: !!document.querySelector('.coda-cta.is-on'),
+        beatsOn: [...document.querySelectorAll('.coda-beat')].filter((b) => { const k = cs(b); return k.visibility !== 'hidden' && +k.opacity > 0.5; }).length,
+        beatN: document.querySelectorAll('.coda-beat').length,
+        rect: tr && tr.width ? { l: Math.max(0, Math.ceil(tr.left) + 1), t: Math.max(0, Math.ceil(tr.top) + 1), r: Math.min(innerWidth, Math.floor(tr.right) - 1), b: Math.min(innerHeight, Math.floor(tr.bottom) - 1) } : null,
+        color: tx?.querySelector('.ch-h') ? cs(tx.querySelector('.ch-h')).color : null,
+        cap: cp ? { text: (cp.textContent || '').trim(), w: Math.round(cpr.width), h: Math.round(cpr.height), lh: cs(cp).lineHeight, fs: cs(cp).fontSize } : null,
+        docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth,
+      };
+    });
+    const suitSeek = async (page, q4, phase) => {
+      await page.evaluate(({ q4, B4, D4 }) => {
+        const el = document.querySelector('.coda');
+        const top = el.getBoundingClientRect().top + scrollY;
+        const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+        window.scrollTo(0, Math.round(top + rg * (B4 + q4 * D4)));
+      }, { q4, B4, D4 });
+      await page.waitForFunction((p) => { const c = document.querySelector('.coda'); return !!c && c.dataset.codaPhase === p; }, phase, { timeout: 9000, polling: 100 }).catch(() => {});
+      await page.waitForFunction(() => { const s = window.__suit; return !s || s.static || s.shown === s.state.want; }, null, { timeout: 9000, polling: 100 }).catch(() => {});
+      await page.waitForTimeout(600);
+    };
+    const g28e0 = errs.length;
+    const sp = await ctx.newPage();
+    await sp.bringToFront();
+    watch(sp);
+    const scdp = await ctx.newCDPSession(sp);
+    await sp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(sp);
+    await sp.waitForTimeout(500);
+    const before = await rdSuit(sp);
+    const lazyReqs = await suitPerf(sp);            // nothing from /film/suit/ on page load
+    // A — Phase A live 3D at the end of beat 4 (the wrist at SWAP_POSE, film grade fading in)
+    await suitSeek(sp, 0.085, '3d');
+    await sp.waitForFunction(() => window.__suit && window.__suit.paused3d === false, null, { timeout: 5000 }).catch(() => {});
+    await sp.waitForTimeout(500);
+    const s3d = await rdSuit(sp);
+    await shot(sp, scdp, vp, 'coda-suit-3d', SUIT_HIDE, true, null, null);
+    // B — crossfade window
+    await suitSeek(sp, 0.13, 'swap');
+    const sSwap = await rdSuit(sp);
+    await shot(sp, scdp, vp, 'coda-suit-swap', SUIT_HIDE, true, null, null);
+    // C — sequence frame 0: the match-cut partner of the 3D frame above
+    await sp.evaluate(({ B4, D4 }) => {
+      const el = document.querySelector('.coda');
+      const top = el.getBoundingClientRect().top + scrollY;
+      const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+      window.scrollTo(0, Math.round(top + rg * (B4 + 0.168 * D4)));
+    }, { B4, D4 });
+    await sp.waitForFunction(() => { const s = window.__suit, c = document.querySelector('.coda'); return !!s && c.dataset.codaPhase === 'film' && c.dataset.suitFrame === '0' && s.shown === 0; }, null, { timeout: 12000, polling: 100 }).catch(() => {});
+    await sp.waitForTimeout(400);
+    const s0 = await rdSuit(sp);
+    await shot(sp, scdp, vp, 'suit-cut0', SUIT_HIDE, false, null, null);
+    // D — scrub walk (frames must never go backwards), tie frame, hero hold
+    const walk = [];
+    for (const q4 of [0.22, 0.36, 0.5, 0.64, 0.78, 0.84]) {
+      await suitSeek(sp, q4, 'film');
+      const x = await rdSuit(sp);
+      walk.push({ q4, frame: x.frame === null ? null : +x.frame, shown: x.shown, want: x.want, loaded: x.loaded, held: x.held });
+    }
+    await suitSeek(sp, 0.5, 'film');
+    const sTie = await rdSuit(sp);
+    await shot(sp, scdp, vp, 'coda-suit-tie', SUIT_HIDE, true, sTie.rect, sTie.color);
+    await suitSeek(sp, 0.95, 'film-hold');
+    const sHero = await rdSuit(sp);
+    await shot(sp, scdp, vp, 'coda-suit-hero', SUIT_HIDE, true, sHero.rect, sHero.color);
+    const suitFiles = await suitPerf(sp);
+    // E — one direction forward, reversible back: hero → 3d resumes
+    await suitSeek(sp, 0.05, '3d');
+    await sp.waitForFunction(() => window.__suit && window.__suit.paused3d === false, null, { timeout: 6000 }).catch(() => {});
+    await sp.waitForTimeout(400);
+    const sBack = await rdSuit(sp);
+    await suitSeek(sp, 0.95, 'film-hold');
+    const sAgain = await rdSuit(sp);
+    await sp.close();
+
+    // F — reduced motion: poster + every caption in flow, no frame set
+    const rc = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const rp = await rc.newPage();
+    await rp.bringToFront();
+    watch(rp);
+    await rp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(rp);
+    await rp.evaluate(() => { const el = document.querySelector('.coda'); window.scrollTo(0, Math.round(el.getBoundingClientRect().top + scrollY + el.getBoundingClientRect().height)); });
+    await rp.waitForTimeout(900);
+    const red = await rdSuit(rp);
+    const redReqs = (await suitPerf(rp)).map((f) => f.n);
+    if (vp === 'd1440') {
+      const el = await rp.$('.coda');
+      if (el) await el.screenshot({ path: path.join(OUT, `${vp}-coda-suit-reduced-full.jpg`), type: 'jpeg', quality: 82 });
+    }
+    await rc.close();
+
+    // G — saveData: poster only, zero frames
+    const sc = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+    await sc.addInitScript(() => { try { Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true }); } catch {} });
+    const svp = await sc.newPage();
+    await svp.bringToFront();
+    watch(svp);
+    await svp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(svp);
+    await svp.evaluate(() => { const el = document.querySelector('.coda'); window.scrollTo(0, Math.round(el.getBoundingClientRect().top + scrollY + el.getBoundingClientRect().height)); });
+    await svp.waitForTimeout(900);
+    const save = await rdSuit(svp);
+    const saveReqs = (await suitPerf(svp)).map((f) => f.n);
+    await sc.close();
+
+    // H — other routes request no suit frame; back on / beat 4 still loads
+    const xc = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+    const xp = await xc.newPage();
+    await xp.bringToFront();
+    watch(xp);
+    const routeSuit = {};
+    for (const key of ['studio', 'atelier']) {
+      await xp.goto(URL + '/' + key + '/', { waitUntil: 'load', timeout: 90000 });
+      await waitGl(xp);
+      await xp.waitForTimeout(600);
+      routeSuit[key] = { files: (await suitPerf(xp)).map((f) => f.n), active: await xp.evaluate(() => !!(window.__suit && window.__suit.active)) };
+    }
+    await xp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(xp);
+    await xp.evaluate(({ B4, D4 }) => {
+      const el = document.querySelector('.coda');
+      const top = el.getBoundingClientRect().top + scrollY;
+      const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+      window.scrollTo(0, Math.round(top + rg * (B4 + 0.5 * D4)));
+    }, { B4, D4 });
+    await xp.waitForFunction(() => { const s = window.__suit; return !!s && s.shown >= 0 && s.shown === s.state.want; }, null, { timeout: 12000, polling: 100 }).catch(() => {});
+    await xp.waitForTimeout(500);
+    routeSuit.back = await rdSuit(xp);
+    await xc.close();
+
+    const base28 = { vp, section: 'gate', gate: 28 };
+    emit({ ...base28, id: 'g28-suit', probe: 'phases', before, lazyReqs, s3d, sSwap, s0, walk, sTie, sHero, suitFiles, sBack, sAgain, errs: [...new Set(errs.slice(g28e0))] });
+    emit({ ...base28, id: 'g28-suit-reduced', probe: 'reduced', red, redReqs });
+    emit({ ...base28, id: 'g28-suit-save', probe: 'save', save, saveReqs });
+    emit({ ...base28, id: 'g28-suit-route', probe: 'route', routeSuit });
+    emit({ ...base28, ...sTie, id: 'coda-suit-tie', section: 'coda', file: `${vp}-coda-suit-tie-watch.jpg`, c: null });
+    emit({ ...base28, ...sHero, id: 'coda-suit-hero', section: 'coda', file: `${vp}-coda-suit-hero-watch.jpg`, c: null });
+    console.log(vp, 'g28-suit', JSON.stringify({
+      lazy: lazyReqs.length, ph: [s3d.phase, sSwap.phase, s0.phase, sTie.phase, sHero.phase, sBack.phase, sAgain.phase],
+      paused: [s3d.paused, sSwap.paused, s0.paused, sHero.paused, sBack.paused], gl: [s3d.glVis, s0.glVis],
+      a: [s3d.suitA, sSwap.suitA, s0.suitA], fr: [s0.frame, walk.map((x) => x.frame), sHero.frame], files: suitFiles.length,
+      hero: { cta: sHero.ctaOn, beats: sHero.beatsOn, cap: sHero.cap && sHero.cap.text.slice(0, 40) },
+      red: { ph: red.phase, still: red.still, beats: red.beatsOn, reqs: redReqs }, save: { still: save.still && save.still.src, reqs: saveReqs },
+      route: { studio: routeSuit.studio, atelier: routeSuit.atelier, back: routeSuit.back.shown },
+    }));
+  }
   await ctx.close();
 }
 

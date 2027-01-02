@@ -868,3 +868,92 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   }
   console.log('§36 film frames ok');
 }
+
+// --- §36b The Suit: frame math, SWAP_POSE, manifest/budgets, capture scene out of the entry graph ---
+{
+  const { SUIT, SWAP_POSE, suitFrameAt, suitFrameName, suitSwapCam } = await import('../src/config/suit.js');
+  const { readFileSync, existsSync, statSync, readdirSync } = await import('node:fs');
+  const assert = (await import('node:assert/strict')).default;
+  assert.equal(suitFrameName('desktop', 0), 'd-000', 'desktop first name');
+  assert.equal(suitFrameName('desktop', 47), 'd-047', 'desktop last name');
+  assert.equal(suitFrameName('mobile', 23), 'm-023', 'mobile last name');
+  assert.equal(suitFrameAt(0, 48), 0, 'q4=0 → frame 0');
+  assert.equal(suitFrameAt(1, 48), 47, 'q4=1 → last frame');
+  assert.equal(suitFrameAt(SUIT.scrub[0], 48), 0, 'scrub start → frame 0');
+  assert.equal(suitFrameAt(SUIT.scrub[1], 48), 47, 'scrub end → last frame');
+  assert.equal(suitFrameAt(-1, 48), 0, 'clamped below');
+  assert.equal(suitFrameAt(2, 48), 47, 'clamped above');
+  assert.equal(suitFrameAt(NaN, 48), 0, 'NaN-safe');
+  assert.equal(suitFrameAt(0.5, 0), 0, 'n=0 guard');
+  for (const n of [48, 24]) {
+    let prev = -1;
+    for (let i = 0; i <= 400; i++) {
+      const f = suitFrameAt(i / 400, n);
+      assert.ok(Number.isInteger(f) && f >= prev && f >= 0 && f <= n - 1, `monotonic n=${n} q4=${i / 400} → ${f}`);
+      prev = f;
+    }
+  }
+  const nums = [...SWAP_POSE.dir, ...SWAP_POSE.look, SWAP_POSE.tx, ...Object.values(SWAP_POSE.g), ...suitSwapCam(30).pos, ...suitSwapCam(30).look];
+  assert.ok(nums.length > 0 && nums.every(Number.isFinite), 'SWAP_POSE + swap cam are finite');
+  assert.ok(SUIT.swap[0] < SUIT.swap[1] && SUIT.swap[1] <= SUIT.scrub[0] && SUIT.scrub[0] < SUIT.scrub[1], 'phase windows ordered');
+  assert.ok(SUIT.beat4 > 0.5 && SUIT.beat4 < 1, 'beat 4 takes the tail of the coda');
+
+  const dir = new URL('../public/film/suit/', import.meta.url);
+  const webpDims = (b) => {
+    if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WEBP') return null;
+    const tag = b.toString('ascii', 12, 16);
+    if (tag === 'VP8X') return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
+    if (tag === 'VP8 ') return { width: b.readUInt16LE(26) & 0x3fff, height: b.readUInt16LE(28) & 0x3fff };
+    if (tag === 'VP8L') { const v = b.readUInt32LE(21); return { width: (v & 0x3fff) + 1, height: ((v >> 14) & 0x3fff) + 1 }; }
+    return null;
+  };
+  if (existsSync(new URL('manifest.json', dir))) {
+    const man = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
+    assert.equal(man.version, SUIT.version, 'manifest version');
+    assert.equal(man.ext, 'webp', 'manifest ext');
+    assert.ok(!('generated' in man), 'manifest is timestamp-free');
+    assert.ok(man.swapIndex === 0, 'swap frame is index 0');
+    for (const set of ['desktop', 'mobile']) {
+      const cfg = SUIT[set], m = man[set];
+      assert.equal(m.count, cfg.count, `${set} count`);
+      assert.equal(m.width, cfg.width, `${set} width`);
+      assert.equal(m.height, cfg.height, `${set} height`);
+      assert.equal(m.prefix, cfg.prefix, `${set} prefix`);
+      let total = 0;
+      for (let i = 0; i < cfg.count; i++) {
+        const f = new URL(`${suitFrameName(set, i)}.webp`, dir);
+        assert.ok(existsSync(f), `missing suit frame ${suitFrameName(set, i)}`);
+        const d = webpDims(readFileSync(f));
+        assert.ok(d && d.width === cfg.width && d.height === cfg.height, `${set} ${i} dims ${d?.width}x${d?.height}`);
+        total += statSync(f).size;
+      }
+      assert.ok(total <= cfg.maxBytes, `${set} suit frames ${(total / 1048576).toFixed(2)} MB > ${(cfg.maxBytes / 1048576).toFixed(2)} MB`);
+      assert.equal(m.totalBytes, total, `${set} totalBytes = disk`);
+      assert.equal(readdirSync(dir).filter((f) => f.startsWith(cfg.prefix) && f.endsWith('.webp')).length, cfg.count, `${set} no stray frames`);
+      for (const p of [cfg.poster, cfg.posterFirst]) {
+        const pb = readFileSync(new URL(p, dir));
+        const pd = webpDims(pb);
+        assert.ok(pb.length <= cfg.posterMaxBytes, `${set} ${p} ${(pb.length / 1024).toFixed(0)} KB > budget`);
+        assert.ok(pd && pd.width === cfg.width && pd.height === cfg.height, `${set} ${p} dims`);
+      }
+    }
+    console.log('§36b suit frames ok');
+  } else {
+    console.log('§36b suit frames pending (CI suit render)');
+  }
+
+  // the capture scene must never be reachable from the runtime entry: dynamic import only
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(/import\('\.\/gl\/scene\/suit\.js'\)/.test(main), 'main.js loads the suit scene lazily');
+  assert.ok(!/from '\.\/gl\/scene\/suit\.js'/.test(main), 'main.js has no static suit scene import');
+  const srcDir = new URL('../src/', import.meta.url);
+  const walk = (u) => readdirSync(u, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(new URL(e.name + '/', u)) : [new URL(e.name, u)]));
+  for (const f of walk(srcDir)) {
+    if (!/\.m?js$/.test(f.pathname) || f.pathname.endsWith('/gl/scene/suit.js')) continue;
+    const t = readFileSync(f, 'utf8');
+    assert.ok(!/from ['"][^'"]*gl\/scene\/suit\.js['"]/.test(t), `static import of the suit scene in ${f.pathname}`);
+  }
+  const scene = readFileSync(new URL('../src/gl/scene/suit.js', import.meta.url), 'utf8');
+  assert.ok(/__suitPose/.test(scene) && /__suitReady/.test(scene), 'capture scene exposes the pose hook');
+  console.log('§36b suit scene isolated ok');
+}

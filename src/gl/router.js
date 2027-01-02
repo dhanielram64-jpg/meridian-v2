@@ -155,10 +155,10 @@ export function createGLRouter(canvas, opts = {}) {
     });
   }
 
-  let frames = 0;
+  let frames = 0, paused3d = false;
   const frame = (_time, dt) => {
     frames++;
-    if (document.hidden || stage.lost()) {
+    if (document.hidden || stage.lost() || paused3d) {
       qState = stepTier(qState, { ms: 0, hidden: true }); // hold the tier; no gap carried on resume
       return;
     }
@@ -190,6 +190,11 @@ export function createGLRouter(canvas, opts = {}) {
     swapAt,
     get activeKey() { return activeKey; },
     get activeWorld() { return active; },
+    // §36b: beat-4 film phases pause the 3D wrist (no rAF work, canvas hidden)
+    setPaused3d(v) {
+      paused3d = !!v;
+      stage.renderer.domElement.style.visibility = paused3d ? 'hidden' : '';
+    },
     dispose() {
       gsap.ticker.remove(frame);
       wipe.dispose();
