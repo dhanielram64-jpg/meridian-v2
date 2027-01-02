@@ -4,9 +4,16 @@ import { groundShadowOpacity, regGround } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { createWrist } from '../models/wrist.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
+import { SWAP_POSE, suitSwapCam } from '../../config/suit.js';
 import { clockNow } from '../../core/horology.js';
 
 const TAN = Math.tan((15 * Math.PI) / 180);
+// §36b: the camera + pose the sequence's frame 0 was rendered from. The live world is pinned to
+// these at the end of the timeline, so the swap is a match-cut instead of a jump.
+const SWAP_CAM = suitSwapCam(30);
+const SWAP_CAM_POS = new THREE.Vector3().fromArray(SWAP_CAM.pos);
+const SWAP_CAM_LOOK = new THREE.Vector3().fromArray(SWAP_CAM.look);
+const lookT = new THREE.Vector3();
 const BND = [0.30, 0.60, 0.85]; // beat boundaries
 const ZC = -0.95; // wrist centre depth (matches models/wrist.js)
 
@@ -128,6 +135,7 @@ export function createWorld(stage) {
     const place = (tx, dd) => {
       const hw = dd * TAN * aspect, hh = dd * TAN;
       const ox = lx - rx * tx * hw, oy = ly - ty * hh, oz = lz - rz * tx * hw;
+      lookT.set(ox, oy, oz);
       camera.position.set(ox + dx * dd, oy + dy * dd, oz + dz * dd);
       camera.lookAt(ox, oy, oz);
       camera.updateMatrixWorld();
@@ -145,6 +153,15 @@ export function createWorld(stage) {
         if (maxX - minX > free * 0.92) { d *= (maxX - minX) / (free * 0.92); place(tx, d); [minX] = edgesNdc(); }
         if (minX < need) place(tx + Math.min(1.4, need - minX), d);
       }
+    }
+    // §36b hand-over: both fits above are viewport-dependent, so beat 3 ends by blending into
+    // the shared SWAP_POSE camera — exact at v = 1, which is where the sequence takes over.
+    const pin = reduced ? 1 : smoothstep(0.88, 1, c);
+    if (pin > 1e-4) {
+      camera.position.lerp(SWAP_CAM_POS, pin);
+      camera.lookAt(lookT.lerp(SWAP_CAM_LOOK, pin));
+      camera.updateMatrixWorld();
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     }
   }
 
@@ -175,10 +192,12 @@ export function createWorld(stage) {
     // §34 beat 3: the wrist rolls ±7° under the light sweep, and settles with a breath
     // one roll out and back inside the sweep window, level again by the beat's end pose
     const roll = reduced ? 0 : 0.13 * Math.sin(clamp((v - 0.85) / 0.075) * Math.PI);
-    g.rotation.x = -tilt + roll;
-    g.rotation.z = -0.28 * smoothstep(0.82, 0.96, v);
+    // §36b: land the pose exactly on SWAP_POSE.g too — rotation and lift are part of frame 0
+    const pin = reduced ? 1 : smoothstep(0.88, 1, v);
+    g.rotation.x = lerp(-tilt + roll, SWAP_POSE.g.rx, pin);
+    g.rotation.z = lerp(-0.28 * smoothstep(0.82, 0.96, v), SWAP_POSE.g.rz, pin);
     // §34: the assembled wrist lifts clear of the beat-3 copy block as it settles
-    g.position.y = (reduced ? 0 : Math.sin(time * 0.9) * 0.006) + 0.12 * smoothstep(0.9, 0.96, v);
+    g.position.y = lerp((reduced ? 0 : Math.sin(time * 0.9) * 0.006) + 0.12 * smoothstep(0.9, 0.96, v), SWAP_POSE.g.y, pin);
 
     sweep.intensity = 3.2 * sweepT;
     sweep.position.set(lerp(-6, 6, smoothstep(0.85, 1, v)), 2.6, 4.5);

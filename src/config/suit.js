@@ -1,13 +1,14 @@
 // §36b The Suit — Coda beat 4 image sequence (offline capture → runtime scrub, one direction).
-// Frame contract mirrors §36 (config/film.js): desktop 48 @ 1280×720, mobile 24 @ 720×405.
+// Frame contract: desktop 48 @ 1280×720 (16:9), mobile 24 @ 540×1170 (portrait — beat 4 is a
+// full-viewport cover on a phone, so a 16:9 set there throws away 3/4 of every frame).
 export const SUIT = {
   desktop: {
-    count: 48, width: 1280, height: 720, prefix: 'd-', quality: 72,
+    count: 48, width: 1280, height: 720, prefix: 'd-', quality: 71,
     poster: 'poster.webp', posterFirst: 'poster-first.webp',
     posterMaxBytes: 110 * 1024, maxBytes: 2.4 * 1048576,
   },
   mobile: {
-    count: 24, width: 720, height: 405, prefix: 'm-', quality: 70,
+    count: 24, width: 540, height: 1170, prefix: 'm-', quality: 66,
     poster: 'poster-m.webp', posterFirst: 'poster-first-m.webp',
     posterMaxBytes: 55 * 1024, maxBytes: 0.8 * 1048576,
   },
@@ -27,8 +28,9 @@ export const SWAP_POSE = {
   g: { rx: -0.224, ry: 0, rz: -0.22, y: 0.16 },
 };
 
-// Same camera maths as worlds/wrist.js applyCamera() with a fixed fov (no aspect fit: the
-// sequence is 16:9 on both sets, so the desktop branch is the only one that runs).
+// Same camera maths as worlds/wrist.js applyCamera() with a fixed fov and no aspect fit: the
+// live camera is pinned to exactly this pose at the end of the timeline (the match-cut frame),
+// so the sequence's vertical framing holds at every viewport.
 export function suitSwapCam(fov = 30) {
   const { dir, look, tx } = SWAP_POSE;
   const d = Math.hypot(dir[0], dir[1], dir[2]);

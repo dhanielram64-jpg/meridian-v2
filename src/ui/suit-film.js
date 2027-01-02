@@ -108,6 +108,9 @@ export function createSuitFilm({ scroll, root } = {}) {
     if (active) return;
     active = true;
     pickSet();
+    // reduced / saveData / low tier: the poster is the whole beat, and nothing is scrolling it
+    // into view for the IntersectionObserver, so set it here instead of waiting for setNear().
+    if (staticMode && still && !still.getAttribute('src')) still.src = stillSrc();
     addEventListener('resize', onResize, { passive: true });
     if (io) io.disconnect();
     io = new IntersectionObserver((es) => { for (const e of es) setNear(e.isIntersecting); }, { rootMargin: '150% 0px' });
@@ -131,7 +134,7 @@ export function createSuitFilm({ scroll, root } = {}) {
     schedule();
   };
 
-  if (still) still.loading = 'lazy';
+  if (still) still.loading = staticMode ? 'eager' : 'lazy';
 
   const api = {
     enable, disable, set: apply,

@@ -4700,8 +4700,9 @@ for (const [w, h, vp] of VPS) {
     watch(rp);
     await rp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(rp);
-    await rp.evaluate(() => { const el = document.querySelector('.coda'); window.scrollTo(0, Math.round(el.getBoundingClientRect().top + scrollY + el.getBoundingClientRect().height)); });
-    await rp.waitForTimeout(900);
+    await rp.evaluate(() => { const el = document.querySelector('.coda-beat[data-beat="4"]'); if (el) el.scrollIntoView(); });
+    await rp.waitForFunction(() => { const i = document.querySelector('[data-suit-still]'); return !!i && i.naturalWidth > 0; }, null, { timeout: 12000, polling: 100 }).catch(() => {});
+    await rp.waitForTimeout(500);
     const red = await rdSuit(rp);
     const redReqs = (await suitPerf(rp)).map((f) => f.n);
     if (vp === 'd1440') {
@@ -4718,8 +4719,9 @@ for (const [w, h, vp] of VPS) {
     watch(svp);
     await svp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(svp);
-    await svp.evaluate(() => { const el = document.querySelector('.coda'); window.scrollTo(0, Math.round(el.getBoundingClientRect().top + scrollY + el.getBoundingClientRect().height)); });
-    await svp.waitForTimeout(900);
+    await svp.evaluate(() => { const el = document.querySelector('.coda-beat[data-beat="4"]'); if (el) el.scrollIntoView(); });
+    await svp.waitForFunction(() => { const i = document.querySelector('[data-suit-still]'); return !!i && i.naturalWidth > 0; }, null, { timeout: 12000, polling: 100 }).catch(() => {});
+    await svp.waitForTimeout(500);
     const save = await rdSuit(svp);
     const saveReqs = (await suitPerf(svp)).map((f) => f.n);
     await sc.close();
