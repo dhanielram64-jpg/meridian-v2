@@ -2721,18 +2721,23 @@ for (const [w, h, vp] of VPS) {
       // §32.4 Collection Index (scroll-spy on orbit-2) + HUD CH
       const idxAt = await go(cP('orbit', 2, 0.5), 'orbit-2');
       out.hud.orbit2 = { active: idxAt.active[0] || null, ch: idxAt.ch, readout: idxAt.readout, sw: idxAt.sw, cw: idxAt.cw };
-      await g.p.locator('[data-open-index]:visible').first().click();
       // the overlay can slip shut if a late scroll/refresh lands right after the click: poll the
-      // open state and re-click once instead of trusting a fixed delay
-      let ixOpen = false;
-      for (let k = 0; k < 12 && !ixOpen; k++) {
-        await g.p.waitForTimeout(200);
-        ixOpen = await g.p.evaluate(() => {
-          const ov = document.querySelector('#index-overlay');
-          return !!ov && ov.hidden === false && ov.classList.contains('is-open');
-        });
-        if (!ixOpen && k === 4) await g.p.locator('[data-open-index]:visible').first().click().catch(() => {});
-      }
+      // open state and re-click once instead of trusting a fixed delay (a closed overlay leaves
+      // the tick buttons 0px wide, so the next .click() would hang until its 30s timeout)
+      const openIndex = async () => {
+        await g.p.locator('[data-open-index]:visible').first().click();
+        for (let k = 0; k < 12; k++) {
+          await g.p.waitForTimeout(200);
+          const ok = await g.p.evaluate(() => {
+            const ov = document.querySelector('#index-overlay');
+            return !!ov && ov.hidden === false && ov.classList.contains('is-open');
+          });
+          if (ok) return true;
+          if (k === 4) await g.p.locator('[data-open-index]:visible').first().click().catch(() => {});
+        }
+        return false;
+      };
+      await openIndex();
       out.index = await g.p.evaluate((exp) => {
         const ov = document.querySelector('#index-overlay');
         const items = [...ov.querySelectorAll('[data-index-item]')];
@@ -2765,15 +2770,13 @@ for (const [w, h, vp] of VPS) {
       await g.p.waitForFunction(() => document.querySelector('#index-overlay').hidden === true, null, { timeout: 2500 }).catch(() => {});
       out.index.afterEsc = await g.p.evaluate(() => ({ hidden: document.querySelector('#index-overlay').hidden, open: document.documentElement.classList.contains('index-open') }));
       // tick jump: split-3
-      await g.p.locator('[data-open-index]:visible').first().click();
-      await g.p.waitForTimeout(450);
+      await openIndex();
       await g.p.locator('[data-index-tick][data-model="split"][data-ch="3"]').click();
       await g.p.waitForTimeout(1200);
       const tj = await dbg();
       out.index.tickJump = { active: tj.active[0] || null, hud: tj.ch };
       // Compare from index (one modal at a time), then close
-      await g.p.locator('[data-open-index]:visible').first().click();
-      await g.p.waitForTimeout(450);
+      await openIndex();
       await g.p.locator('[data-index-compare="split"]').click();
       await g.p.waitForFunction(() => document.getElementById('compare')?.hidden === false && document.querySelector('#index-overlay').hidden === true, null, { timeout: 2500 }).catch(() => {});
       await g.p.waitForTimeout(150);
@@ -2785,8 +2788,7 @@ for (const [w, h, vp] of VPS) {
       await g.p.keyboard.press('Escape');
       await g.p.waitForTimeout(450);
       // Open in Studio from index
-      await g.p.locator('[data-open-index]:visible').first().click();
-      await g.p.waitForTimeout(450);
+      await openIndex();
       await g.p.locator('[data-index-studio="orbit"]').click();
       await g.p.waitForFunction(() => document.documentElement.dataset.route === 'studio', null, { timeout: 5000 }).catch(() => {});
       await g.p.waitForFunction(() => document.querySelector('#index-overlay')?.hidden === true, null, { timeout: 2500 }).catch(() => {});
