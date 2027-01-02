@@ -218,7 +218,7 @@ jobs:
           python3 - <<'PY'
           import glob, json
           rows = [json.loads(l) for l in open('audit-out/shots.jsonl') if l.strip()]
-          vps = sorted({r['vp'] for r in rows})
+          vps = sorted({r['vp'] for r in rows if r.get('vp')})
           print('merged rows=%d vps=%s jpg=%d' % (len(rows), vps, len(glob.glob('audit-out/*.jpg'))))
           PY
       - run: python3 -m pip install --quiet pillow

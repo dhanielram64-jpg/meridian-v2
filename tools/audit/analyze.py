@@ -1910,7 +1910,7 @@ def main():
             pts.append({'vp': r['vp'], 'id': r['id'], 'section': 'gate', 'gate': g})
             continue
         if r.get('hideOk') is False:
-            viol.append(f"{tag}: hide failed — watch shot may still contain UI")
+            viol.append(f"{tag}: hide failed — watch shot may still contain UI {r.get('hideLeak') or ''}")
             pts.append({'vp': r['vp'], 'id': r['id'], 'section': r['section'], 'hideOk': False})
             continue
         # the plate stays (v5 behaviour), so the copy rect is readable again like any other section
@@ -1986,8 +1986,8 @@ def main():
 
     # §36b ronde 1: one probe per coda beat — a probe regression (two shots on the same beat)
     # silently dropped beats 2 and 3, so assert the beat ids and that every beat has its own rect
-    for vp in sorted({r['vp'] for r in rows}):
-        cb = sorted([r for r in rows if r['vp'] == vp and r['section'] == 'coda' and r.get('beat') is not None],
+    for vp in sorted({r.get('vp') for r in rows if r.get('vp')}):
+        cb = sorted([r for r in rows if r.get('vp') == vp and r.get('section') == 'coda' and r.get('beat') is not None],
                     key=lambda r: r['id'])
         if not cb:
             continue

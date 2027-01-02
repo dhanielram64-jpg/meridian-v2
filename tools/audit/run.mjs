@@ -63,8 +63,11 @@ const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.gh
 // §36b ronde 1: HIDE_SHOW carried .coda, which took the canvas, the still, .coda-grade and the wash
 // with it — every coda shot measured a bare wrist (or an empty field). The coda probe hides the copy
 // and the chrome only; the stage it sits on stays.
-const CODA_HIDE = HIDE_SHOW.replace('.coda,', '').replace('.chapter,', '')
-  + ',.coda-beat .ch-text > *{visibility:hidden !important}';
+// §36b ronde 2: the extra selector must live INSIDE the one selector list — appending
+// ',.coda-beat .ch-text > *{...}' after the closing brace made a rule whose prelude starts with ','
+// (invalid → dropped), so the copy stayed in the watch shot and hideOk was false everywhere.
+const CODA_HIDE = (HIDE_SHOW.replace('.coda,', '').replace('.chapter,', '')
+  .replace('{visibility:hidden !important}', ',.coda-beat .ch-text > *{visibility:hidden !important}'));
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
@@ -132,24 +135,30 @@ async function shot(page, cdp, vp, id, hideCss, full, rect, color) {
     if (!s) { s = document.createElement('style'); s.id = '__aud'; document.head.appendChild(s); }
     s.textContent = css;
     const sel = css.replace(/\{[^}]*\}/g, '').split(',').map((x) => x.trim()).filter(Boolean);
-    const leaks = () => sel.flatMap((q) => { try { return [...document.querySelectorAll(q)]; } catch { return []; } })
-      .filter((e) => { const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && e.getClientRects().length > 0; }).length;
+    // §36b ronde 2: visibility transitions (240ms delay on .coda-cta / chapter copy) left the old 5×rAF
+    // window too short — poll up to ~900ms and return the selectors still visible (diagnostic + gate).
+    const leaks = () => sel.filter((q) => { try { return [...document.querySelectorAll(q)].some((e) => { const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && cs.display !== 'none' && e.getClientRects().length > 0; }); } catch { return false; } });
     let tries = 0;
-    const step = () => requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (!leaks()) return res(true);
-      if (++tries >= 5) return res(false);
-      step();
-    }));
+    const step = () => {
+      const bad = leaks();
+      if (!bad.length) return res([]);
+      if (++tries >= 15) return res(bad.slice(0, 4));
+      setTimeout(step, 60);
+    };
     step();
   }), hideCss);
   const grab = async () => (await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 92 })).data;
-  let hideOk = await applyHide();
+  let lk = await applyHide();
+  let hideOk = lk.length === 0;
   let b64 = await grab();
   const out = { hideOk, retried: false };
+  if (lk.length) out.hideLeak = lk;
   if (rect && color) {
     let p = await probe(page, b64, rect, color);
     if (p && (p.ov > 0.5 || p.mc < 4.5)) {
-      hideOk = await applyHide();
+      lk = await applyHide();
+      hideOk = lk.length === 0;
+      if (lk.length) out.hideLeak = lk;
       await page.waitForTimeout(400);
       const b2 = await grab();
       const p2 = await probe(page, b2, rect, color);
@@ -304,7 +313,7 @@ for (const [w, h, vp] of VPS) {
         const d = await docW(page);
         const file = `${vp}-${id}-watch.jpg`;
         const cap = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded, info.rect, info.color);
-        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded, attempts, hideOk: cap.hideOk, retried: cap.retried });
+        emit({ ...base, ...d, ...info, id, section: 'showcase', pt, expChap, expTurn, file, reloaded, attempts, hideOk: cap.hideOk, hideLeak: cap.hideLeak, retried: cap.retried });
         return { lost: d.glLost, hideOk: cap.hideOk, attempts };
       };
       let r = await run(false);
@@ -422,7 +431,7 @@ for (const [w, h, vp] of VPS) {
       const d = await docW(page);
       const file = `${vp}-${id}-watch.jpg`;
       const cap = await shot(page, cdp, vp, id, CODA_HIDE, FULL_UI.has(id) && !reloaded, info.rect, info.color);
-      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk: cap.hideOk, retried: cap.retried, settleOk, callDbg });
+      emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk: cap.hideOk, hideLeak: cap.hideLeak, retried: cap.retried, settleOk, callDbg });
       return cap.hideOk;
     };
     for (const [c, id] of CODA) {
@@ -1276,7 +1285,11 @@ for (const [w, h, vp] of VPS) {
         }, true);
       });
       if (await rd.count()) await rd.first().click();
-      else await r.p.locator('#index-overlay a[data-nav="studio"]:visible').first().click();
+      else {
+        const il = r.p.locator('#index-overlay a[data-nav="studio"]:visible').first();
+        try { await il.click({ timeout: 8000 }); }
+        catch { await il.evaluate((el) => el.click()); }
+      }
       // §36 QA: poll from Node with r.p.evaluate, never with the page's own timer. The
       // reduced-motion page is a second tab and Chromium throttles a hidden tab's timers, so the
       // in-page waitForFunction (4500ms, polling 100) timed out although focusin had already
@@ -1385,6 +1398,10 @@ for (const [w, h, vp] of VPS) {
       const beats = [];
       for (const f of [0.285, 0.305, 0.585, 0.605, 0.835, 0.855]) {
         await scrollCoda(g.p, f);
+        // §36b ronde 2: the driver scrubs at 0.5s; a fixed 80/140ms read caught the beat mid-transition (n=0)
+        await g.p.waitForFunction(() => [...document.querySelectorAll('.coda-beat')]
+          .filter((b) => { const s = getComputedStyle(b); return s.visibility !== 'hidden' && +s.opacity > 0.5; }).length === 1,
+          null, { timeout: 3000 }).catch(() => {});
         let worst = { n: 0, vis: [] };
         for (const wait of [80, 220]) {
           await g.p.waitForTimeout(wait === 80 ? 80 : 140);
@@ -3144,6 +3161,9 @@ for (const [w, h, vp] of VPS) {
         const rg = Math.max(0, c.getBoundingClientRect().height - innerHeight);
         window.scrollTo(0, Math.round(top + rg * f));
       }, f);
+      await p.waitForFunction(() => [...document.querySelectorAll('.coda-beat')]
+        .filter((b) => { const s = getComputedStyle(b); return s.visibility !== 'hidden' && +s.opacity > 0.5; }).length === 1,
+        null, { timeout: 3000 }).catch(() => {});
       let worst = { n: 0, vis: [] };
       for (const wait of [80, 220]) {
         await p.waitForTimeout(wait === 80 ? 80 : 140);
@@ -4553,6 +4573,7 @@ for (const [w, h, vp] of VPS) {
     await fp.waitForTimeout(700);
     const afterEnd = await fp.evaluate(() => { const r = document.getElementById('film'), st = r.querySelector('.film-stage').getBoundingClientRect(), coda = document.querySelector('.coda').getBoundingClientRect(); return { p: window.__film.p, stageTop: Math.round(st.top), stageBottom: Math.round(st.bottom), codaTop: Math.round(coda.top), vh: innerHeight, docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth }; });
     const filmFiles = await filmPerf(fp);
+    const suitLeak = await fp.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/suit/')).map((e) => e.name.split('/').pop()));
     await fp.close();
 
     // B — reduced motion: no pin/scrub, poster + every caption in flow, no frame set
@@ -4603,7 +4624,6 @@ for (const [w, h, vp] of VPS) {
     routeFilm.back = await rdFilm(xp);
     await xc.close();
 
-    const suitLeak = await fp.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/suit/')).map((e) => e.name.split('/').pop()));
     emit({ vp, id: 'g26-film', section: 'gate', gate: 26, probe: 'film', before, lazyReqs, s15, s65, shots, atEnd, afterEnd, filmFiles, suitLeak, errs: [...new Set(errs.slice(g26e0))] });
     emit({ vp, id: 'g26-film-reduced', section: 'gate', gate: 26, probe: 'reduced', red, redFiles });
     emit({ vp, id: 'g26-film-save', section: 'gate', gate: 26, probe: 'save', save, saveFiles });
