@@ -48,15 +48,23 @@ const SHOWCASE = [
   [0.773, null, 'VEIL'], [0.806, 'veil-1', null], [0.846, 'veil-2', null], [0.886, 'veil-3', null], [0.926, 'veil-4', null],
   [0.975, 'finale', null],
 ];
-const CODA = [[0.14, 'coda-0'], [0.44, 'coda-1'], [0.72, 'coda-2'], [0.93, 'coda-3']];
+// §36b ronde 1: STARTS = [0, .2073, .4145, .5873, .6909] — one probe per beat (beat 2 and beat 3
+// had none; the old 0.72/0.93 pair were both beat 4) and beat 4 measured in its film phase
+// (q4 .353); the hold is measured by g28.
+const CODA = [[0.14, 'coda-0'], [0.31, 'coda-1'], [0.50, 'coda-2'], [0.64, 'coda-3'], [0.80, 'coda-4']];
 const ATELIER = [
   [0.02, 'at-hero'], [0.12, 'at-01'], [0.26, 'at-02'], [0.41, 'at-03'], [0.55, 'at-04'], [0.70, 'at-05'], [0.82, 'at-06'],
   [0.8925, 'at-e0'], [0.9079, 'at-e1'], [0.9238, 'at-e2'], [0.9396, 'at-e3'], [0.9554, 'at-e4'], [0.9692, 'at-e5'], [0.985, 'at-e6'],
 ];
-const FULL_UI = new Set(['intro', 'finale', 'coda-0', 'coda-3', 'studio', 'at-01', 'at-02', 'at-03', 'at-04', 'at-05', 'at-e5', 'origin-3']);
+const FULL_UI = new Set(['intro', 'finale', 'coda-0', 'coda-4', 'studio', 'at-01', 'at-02', 'at-03', 'at-04', 'at-05', 'at-e5', 'origin-3']);
 const RAIL_VPS = new Set(['p375', 'p412']);
 
 const HIDE_SHOW = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.chapter,.ghost,.site-foot,.coda,.coda-hud,.coda-cta,.coda-end,.coda-poster,.tray-panel,.tray-scrim,.index-overlay,.hero,.hero--studio,.studio-side,.studio-viewer,.studio-hotspots,.studio-card,.studio-hud,.studio-chrono,.loupe,.studio-fallback,.view--atelier,.view--lost,.callout-layer,.callout-layer *{visibility:hidden !important}';
+// §36b ronde 1: HIDE_SHOW carried .coda, which took the canvas, the still, .coda-grade and the wash
+// with it — every coda shot measured a bare wrist (or an empty field). The coda probe hides the copy
+// and the chrome only; the stage it sits on stays.
+const CODA_HIDE = HIDE_SHOW.replace('.coda,', '').replace('.chapter,', '')
+  + ',.coda-beat .ch-text > *{visibility:hidden !important}';
 // the atelier copy goes but its .ch-text plate (background + halo) stays: that plate IS the real
 // backdrop of the text, hiding it would photograph the bench/shadow scenery behind it.
 const HIDE_AT = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.ghost,.at-ghost,.site-foot,.tray-panel,.tray-scrim,.index-overlay,.view--atelier .chapter .ch-text > *,.view--atelier .chapter .ch-num,.view--atelier .chapter .ch-text::before,.view--atelier .chapter .kicker::after,.hud--atelier,.at-readout,.at-labels,.callout-layer,.story--other{visibility:hidden !important}';
@@ -312,6 +320,13 @@ for (const [w, h, vp] of VPS) {
         const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
         window.scrollTo(0, Math.round(top + rg * c));
       }, c);
+      // the sequence loads on demand: wait for the frame matching this scroll to be drawn, else the
+      // shot lands mid-load (d1440/l1280 at c=.93 came back as an empty field)
+      await page.waitForFunction(() => {
+        const s = window.__suit, st = s && s.state;
+        if (!st) return true;
+        return !st.active || st.paused3d || st.static || (st.want >= 0 && st.shown === st.want);
+      }, null, { timeout: 9000, polling: 100 }).catch(() => {});
       await page.waitForTimeout(1000);
       let settleOk = null, callDbg = null;
       if (id === 'coda-0') {
@@ -406,7 +421,7 @@ for (const [w, h, vp] of VPS) {
       });
       const d = await docW(page);
       const file = `${vp}-${id}-watch.jpg`;
-      const cap = await shot(page, cdp, vp, id, HIDE_SHOW, FULL_UI.has(id) && !reloaded, info.rect, info.color);
+      const cap = await shot(page, cdp, vp, id, CODA_HIDE, FULL_UI.has(id) && !reloaded, info.rect, info.color);
       emit({ ...base, ...d, ...info, id, section: 'coda', c, file, reloaded, hideOk: cap.hideOk, retried: cap.retried, settleOk, callDbg });
       return cap.hideOk;
     };
@@ -4502,7 +4517,7 @@ for (const [w, h, vp] of VPS) {
         docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth, vh: innerHeight,
       };
     });
-    const filmPerf = (page) => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/')).map((e) => ({ n: e.name.split('/').pop(), s: e.encodedBodySize })));
+    const filmPerf = (page) => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/') && !e.name.includes('/film/suit/')).map((e) => ({ n: e.name.split('/').pop(), s: e.encodedBodySize })));
     const filmSeek = async (page, p) => {
       await page.evaluate((q) => { const s = document.getElementById('film'); const top = s.getBoundingClientRect().top + scrollY; const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight); window.scrollTo(0, Math.round(top + rg * q)); }, p);
       await page.waitForFunction((q) => { const f = window.__film; return !!f && Math.abs(f.p - q) < 0.01 && f.shown === f.frame && f.shown >= 0; }, p, { timeout: 10000, polling: 100 }).catch(() => {});
@@ -4579,7 +4594,7 @@ for (const [w, h, vp] of VPS) {
       await xp.goto(URL + '/' + key + '/', { waitUntil: 'load', timeout: 90000 });
       await waitGl(xp);
       await xp.waitForTimeout(700);
-      routeFilm[key] = await xp.evaluate(() => ({ files: performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/')).map((e) => e.name.split('/').pop()), active: !!(window.__film && window.__film.active), state: (window.__film && window.__film.state) || null }));
+      routeFilm[key] = await xp.evaluate(() => ({ files: performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/') && !e.name.includes('/film/suit/')).map((e) => e.name.split('/').pop()), active: !!(window.__film && window.__film.active), state: (window.__film && window.__film.state) || null }));
     }
     await xp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(xp);
@@ -4588,7 +4603,8 @@ for (const [w, h, vp] of VPS) {
     routeFilm.back = await rdFilm(xp);
     await xc.close();
 
-    emit({ vp, id: 'g26-film', section: 'gate', gate: 26, probe: 'film', before, lazyReqs, s15, s65, shots, atEnd, afterEnd, filmFiles, errs: [...new Set(errs.slice(g26e0))] });
+    const suitLeak = await fp.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/suit/')).map((e) => e.name.split('/').pop()));
+    emit({ vp, id: 'g26-film', section: 'gate', gate: 26, probe: 'film', before, lazyReqs, s15, s65, shots, atEnd, afterEnd, filmFiles, suitLeak, errs: [...new Set(errs.slice(g26e0))] });
     emit({ vp, id: 'g26-film-reduced', section: 'gate', gate: 26, probe: 'reduced', red, redFiles });
     emit({ vp, id: 'g26-film-save', section: 'gate', gate: 26, probe: 'save', save, saveFiles });
     emit({ vp, id: 'g26-film-route', section: 'gate', gate: 26, probe: 'route', routeFilm });
@@ -4739,7 +4755,7 @@ for (const [w, h, vp] of VPS) {
     await xp.bringToFront();
     watch(xp);
     const routeSuit = {};
-    for (const key of ['studio', 'atelier']) {
+    for (const key of ['studio', 'atelier', 'maison', 'lost-time']) {
       await xp.goto(URL + '/' + key + '/', { waitUntil: 'load', timeout: 90000 });
       await waitGl(xp);
       await xp.waitForTimeout(600);

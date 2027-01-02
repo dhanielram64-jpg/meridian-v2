@@ -225,11 +225,20 @@ def field_overlap(im, rect):
     return round(100.0 * hit / area, 2) if area else 0.0
 
 
-def mean_abs_diff(fa, fb, size=(96, 54)):
+# §36b ronde 1: the phone wash covers the bottom 60% of the coda stage, so a whole-shot diff was
+# diluted to 1.94 by identical field. Both g28 pixel checks measure the frame band instead.
+FRAME_BAND = (0.0, 0.40)
+
+
+def mean_abs_diff(fa, fb, size=(96, 54), band=None):
     """mean |ΔRGB| (0..255) between two shots, downscaled — match-cut check."""
     rs = getattr(Image, 'Resampling', Image).BILINEAR
-    a = Image.open(fa).convert('RGB').resize(size, rs)
-    c = Image.open(fb).convert('RGB').resize(size, rs)
+    a, c = Image.open(fa).convert('RGB'), Image.open(fb).convert('RGB')
+    if band:
+        ba = (0, int(a.size[1] * band[0]), a.size[0], max(1, int(a.size[1] * band[1])))
+        bc = (0, int(c.size[1] * band[0]), c.size[0], max(1, int(c.size[1] * band[1])))
+        a, c = a.crop(ba), c.crop(bc)
+    a, c = a.resize(size, rs), c.resize(size, rs)
     pa, pc = a.load(), c.load()
     tot = 0
     for y in range(size[1]):
@@ -1758,8 +1767,9 @@ def main():
                     bad = [f for f in files if f.startswith(other)]
                     need(not bad, f"wrong frame set loaded: {bad[:4]}")
                     fr = [f for f in files if f.startswith(want)]
-                    # +1: the poster (frame 0 / hero) shares the prefix in the resource list
-                    need(len(fr) <= (s2.get('total') or 0) + 1, f"loaded {len(fr)} frames, set has {s2.get('total')}")
+                    need(len(fr) == (s2.get('total') or 0), f"loaded {len(fr)} frames, set has {s2.get('total')}")
+                    need(len(files) == len(fr) + 1, f"film set requested {len(files)} entries, want {len(fr)} frames + poster")
+                    need(not (r.get('suitLeak') or []), f"coda suit frames requested by the film: {(r.get('suitLeak') or [])[:4]}")
                     need(any(f in POSTERS for f in files), f"poster not loaded: {files[:6]}")
                     tot = sum(f.get('s', 0) for f in (r.get('filmFiles') or []))
                     key = 'mobile' if r['vp'] == 'p375' else 'desktop'
@@ -1787,7 +1797,7 @@ def main():
                     need(any(f in POSTERS for f in files), f"{label}: poster not loaded {files[:6]}")
                 elif pr == 'route':
                     rt = r.get('routeFilm') or {}
-                    for k in ('studio', 'atelier'):
+                    for k in ('studio', 'atelier', 'maison', 'lost-time'):
                         x = rt.get(k) or {}
                         need(not x.get('files'), f"/{k}: film assets requested {x.get('files')}")
                         need(x.get('active') is False, f"/{k}: film still active")
@@ -1844,13 +1854,14 @@ def main():
                     need(not (r.get('errs') or []), f"suit console errors {r.get('errs')}")
                     fa, fb = os.path.join(OUT, f"{r['vp']}-coda-suit-3d-watch.jpg"), os.path.join(OUT, f"{r['vp']}-suit-cut0-watch.jpg")
                     if os.path.exists(fa) and os.path.exists(fb):
-                        md = mean_abs_diff(fa, fb)
-                        need(md <= 12, f"match-cut 3D→frame0 diff {md} > 12")
+                        md = mean_abs_diff(fa, fb, band=FRAME_BAND)
+                        need(md <= 12, f"match-cut 3D→frame0 diff {md} > 12 (frame band)")
                     else:
                         need(False, "match-cut shots missing")
                     ft, fh = os.path.join(OUT, f"{r['vp']}-coda-suit-tie-watch.jpg"), os.path.join(OUT, f"{r['vp']}-coda-suit-hero-watch.jpg")
                     if os.path.exists(ft) and os.path.exists(fh):
-                        need(mean_abs_diff(ft, fh) > 2, "sequence canvas static: 0.5 and 0.95 shots identical")
+                        need(mean_abs_diff(ft, fh, band=FRAME_BAND) > 2,
+                             "sequence canvas static: 0.5 and 0.95 shots identical in the frame band")
                     else:
                         need(False, "sequence shots missing")
                 elif pr == 'reduced':
@@ -1876,7 +1887,7 @@ def main():
                     need(float(x.get('suitA') or 0) > 0.98, f"saveData overlay {x.get('suitA')}")
                 elif pr == 'route':
                     rt = r.get('routeSuit') or {}
-                    for k in ('studio', 'atelier'):
+                    for k in ('studio', 'atelier', 'maison', 'lost-time'):
                         y = rt.get(k) or {}
                         need(not y.get('files'), f"/{k}: suit assets requested {y.get('files')}")
                         need(y.get('active') is False, f"/{k}: suit film still active")
@@ -1972,6 +1983,20 @@ def main():
                 rec['ctaOverlapPct'] = ov
                 if ov is not None and ov > VG:
                     viol.append(f"{tag}: scene behind coda CTA {ov}% > {VG}%")
+
+    # §36b ronde 1: one probe per coda beat — a probe regression (two shots on the same beat)
+    # silently dropped beats 2 and 3, so assert the beat ids and that every beat has its own rect
+    for vp in sorted({r['vp'] for r in rows}):
+        cb = sorted([r for r in rows if r['vp'] == vp and r['section'] == 'coda' and r.get('beat') is not None],
+                    key=lambda r: r['id'])
+        if not cb:
+            continue
+        beats = [str(r.get('beat')) for r in cb]
+        if beats != ['0', '1', '2', '3', '4']:
+            viol.append(f"{vp}: coda beat probes {beats} != ['0','1','2','3','4']")
+        rects = [tuple(round(r['rect'][k]) for k in ('l', 't', 'r', 'b')) for r in cb if r.get('rect')]
+        if len(rects) != len(cb) or len(set(rects)) != len(rects):
+            viol.append(f"{vp}: coda beats share a copy rect: {rects}")
 
     for vp, e in env.items():
         for err in e.get('errs', []):

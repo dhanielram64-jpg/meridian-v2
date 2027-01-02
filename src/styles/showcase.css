@@ -277,6 +277,10 @@ html.is-ended .intertitle { opacity: 0; pointer-events: none; }
   .hud, .rail { transition: none; }
 }
 
+/* §36b ronde 1: the end card sat 30px under the beat-4 caption at d1440 (16px at l1024) */
+@media (min-width: 900px) and (orientation: landscape) {
+  html.js .coda-beats.has-cta .coda-beat { padding-bottom: clamp(150px, 22vh, 210px); }
+}
 /* desktop: keep right-edge text columns clear of the fixed rail labels */
 @media (min-width: 900px) and (orientation: landscape) {
   html.js .chapter[data-layout='right'] .ch-text,
@@ -339,8 +343,10 @@ html.is-coda .poster { display: none; }
 }
 /* §35 2b.5: the frame dims to the field behind the end card (scrub-linked, see coda.js) */
 .coda-end::before {
-  content: ''; position: absolute; inset: -14px -20px; z-index: -1;
-  background: var(--field); opacity: var(--coda-dim, 0); pointer-events: none;
+  /* §36b ronde 1: a solid box cut the dial in half at d1440/l1024 — full-bleed band that fades up */
+  content: ''; position: absolute; inset: auto -100vw -24vh -100vw; height: 70vh; z-index: -1;
+  background: linear-gradient(to top, var(--field) 0%, var(--field) 56%, transparent 100%);
+  opacity: var(--coda-dim, 0); pointer-events: none;
 }
 .coda-end-mark { font-family: var(--font-display); font-size: clamp(1.7rem, 2.6vw, 2.4rem); line-height: 1; margin: 0; }
 .coda-end-rule { display: block; width: min(220px, 60vw); height: 1px; background: var(--line); transform-origin: left; transform: scaleX(var(--coda-rule, 0)); }
@@ -378,13 +384,6 @@ html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opac
     linear-gradient(90deg, var(--field) 0%, var(--field) 42%, color-mix(in srgb, var(--field) 62%, transparent) 52%, transparent 64%),
     radial-gradient(120% 100% at 50% 50%, transparent 58%, rgb(18 17 14 / 0.14) 100%);
 }
-/* §36b: the copy's backdrop, CSS-only. --suit-grade is written by coda.js, and the audit's
-   hidden-UI shots render before that state exists (grade 0), so the wash is held by the layer
-   itself: cream on cream for beats 0-3, and the field under the copy for beat 4. */
-.coda-beats {
-  background: linear-gradient(90deg, var(--field) 0, var(--field) 42%,
-    color-mix(in srgb, var(--field) 62%, transparent) 52%, transparent 64%);
-}
 
 /* glint / sleeve wipe across the crossfade only */
 .coda-suit-wipe {
@@ -404,8 +403,6 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
   /* §36b: the copy band on a phone starts ~416px down, so the scrim has to be solid under it,
      not just under the last third — a single soft row under the headline reads contrast 1.0 */
   .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 60%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 88%, transparent 100%); }
-  /* the copy band on a phone starts ~338px down: solid field below it, the frame reads above */
-  .coda-beats { background: linear-gradient(to top, var(--field) 0%, var(--field) 60%, transparent 100%); }
   html.js .coda-beat {
     align-items: flex-end;
     padding-bottom: calc(44px + env(safe-area-inset-bottom));
@@ -418,6 +415,9 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
     padding-bottom: calc(150px + env(safe-area-inset-bottom));
   }
   .coda-grade { background: radial-gradient(120% 100% at 50% 50%, transparent 60%, rgb(18 17 14 / 0.12) 100%); }
+  /* §36b ronde 1: the mobile set frames the dial at y 650–1170 of 1170 and the wash owns the bottom
+     60%, so the dial was never on screen — lift the frame into the band above the copy */
+  .coda-suit-still, .coda-suit { transform: translateY(-46%); }
   .coda-hud { flex-direction: column; gap: 2px; padding: 6px 0 10px; background: linear-gradient(var(--field) 0%, var(--field) 72%, transparent 100%); }
   .coda-cta { bottom: calc(18px + env(safe-area-inset-bottom)); gap: 4px 20px; flex-direction: column; align-items: flex-start; }
 }
@@ -435,6 +435,7 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
   .coda-suit-still {
     position: static; display: block; width: 100%; height: auto; opacity: 1;
     max-height: 78svh; object-fit: contain; margin-top: var(--header-h);
+    transform: none;
   }
   .coda-end { opacity: 1; visibility: visible; }
   html.js .coda-cta {

@@ -783,7 +783,7 @@ export function createWorld(stage) {
         const W = window.innerWidth, H = window.innerHeight;
         const D = port ? 20 : 16;
         const r = textRect();
-        const topPx = r ? Math.max(H * 0.34, r.y1 + 34) : H * 0.62;
+        const topPx = r ? Math.max(H * 0.34, r.y1 + 70) : H * 0.62; // §36b ronde 1: +70 clears the copy box with margin
         const bandH = Math.max(60, H - (port ? 16 : 24) - topPx);
         const kpx = H / 2 / (D * TAN);
         const sc = Math.min((bandH * 0.94) / (3.5 * kpx), port ? 0.42 : 0.8);
