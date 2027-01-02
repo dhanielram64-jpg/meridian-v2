@@ -3,12 +3,12 @@
 // full-viewport cover on a phone, so a 16:9 set there throws away 3/4 of every frame).
 export const SUIT = {
   desktop: {
-    count: 48, width: 1280, height: 720, prefix: 'd-', quality: 71,
+    count: 48, width: 1280, height: 720, prefix: 'd-', quality: 71, cam: 1,
     poster: 'poster.webp', posterFirst: 'poster-first.webp',
     posterMaxBytes: 110 * 1024, maxBytes: 2.4 * 1048576,
   },
   mobile: {
-    count: 24, width: 540, height: 1170, prefix: 'm-', quality: 66,
+    count: 24, width: 540, height: 1170, prefix: 'm-', quality: 66, cam: 1.45,
     poster: 'poster-m.webp', posterFirst: 'poster-first-m.webp',
     posterMaxBytes: 55 * 1024, maxBytes: 0.8 * 1048576,
   },
@@ -29,12 +29,14 @@ export const SWAP_POSE = {
 };
 
 // Same camera maths as worlds/wrist.js applyCamera() with a fixed fov and no aspect fit: the
-// live camera is pinned to exactly this pose at the end of the timeline (the match-cut frame),
-// so the sequence's vertical framing holds at every viewport.
-export function suitSwapCam(fov = 30) {
+// live camera is pinned to exactly this pose at the end of the timeline (the match-cut frame).
+// `cam` dollies the set out — a portrait frame is 2.3x taller than it is wide, so the same
+// distance crops the case off the right edge; a proportional dolly keeps the composition.
+export function suitSwapCam(fov = 30, set = 'desktop') {
   const { dir, look, tx } = SWAP_POSE;
-  const d = Math.hypot(dir[0], dir[1], dir[2]);
-  const n = [dir[0] / d, dir[1] / d, dir[2] / d];
+  const l = Math.hypot(dir[0], dir[1], dir[2]);
+  const d = l * (SUIT[set]?.cam ?? 1);
+  const n = [dir[0] / l, dir[1] / l, dir[2] / l];
   const rl = Math.hypot(n[2], n[0]) || 1;
   const rx = n[2] / rl, rz = -n[0] / rl;
   const hh = d * Math.tan((fov * Math.PI) / 360);
@@ -50,6 +52,9 @@ export function suitFrameAt(p, n) {
   const t = (p - a) / (b - a);
   return Math.min(n - 1, Math.max(0, Math.round(t * (n - 1))));
 }
+
+// one breakpoint for the set, the frames and the camera pin — they must never disagree
+export const suitSetFor = (w) => (w < 768 ? 'mobile' : 'desktop');
 
 export const suitFrameName = (set, i) => SUIT[set].prefix + String(i).padStart(3, '0');
 export const suitFrameUrl = (set, i) => `/film/suit/${suitFrameName(set, i)}.${SUIT.ext}`;

@@ -1,4 +1,4 @@
-import { SUIT, suitFrameUrl, suitPosterUrl, suitPosterFirstUrl, suitFrameAt } from '../config/suit.js';
+import { SUIT, suitFrameUrl, suitPosterUrl, suitPosterFirstUrl, suitFrameAt, suitSetFor } from '../config/suit.js';
 
 // §36b beat 4 — the offline suit sequence. 2D canvas, cover, rAF only when the index changes.
 // ponytail: window ±2..+8 decoded <img>, no createImageBitmap/OffscreenCanvas (same call as ui/film.js);
@@ -17,7 +17,7 @@ export function createSuitFilm({ scroll, root } = {}) {
   let pauseCb = null;
 
   const pickSet = () => {
-    const s = innerWidth < 768 ? 'mobile' : 'desktop';
+    const s = suitSetFor(innerWidth);
     if (s === set) return false;
     gen += 1; set = s; n = SUIT[s].count; imgs = new Array(n).fill(null); ok = new Uint8Array(n);
     loaded = 0; held = 0; inflight = 0; drawn = -1; shown = -1; want = -1;

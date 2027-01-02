@@ -6,6 +6,7 @@ import { createMaterials, setSmudge } from '../src/gl/materials.js';
 import { POSES, cameraAt, PR, PY } from '../src/gl/keyframes.js';
 import { createWrist } from '../src/gl/models/wrist.js';
 import { CALLOUT_ITEMS, validateCalloutItems, calloutSlots, leaderPath, overlapArea, leaderDepth, leaderCross } from '../src/ui/callouts.js';
+import { suitSwapCam, suitSetFor } from '../src/config/suit.js';
 
 // --- minimal canvases so the procedural texture painters can run headless ---
 const gradient = { addColorStop() {} };
@@ -956,4 +957,18 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   const scene = readFileSync(new URL('../src/gl/scene/suit.js', import.meta.url), 'utf8');
   assert.ok(/__suitPose/.test(scene) && /__suitReady/.test(scene), 'capture scene exposes the pose hook');
   console.log('§36b suit scene isolated ok');
+}
+
+// --- §36b match-cut camera: the live pin and the baked frame 0 must be the same camera ---
+{
+  const dist = (c) => Math.hypot(c.pos[0] - c.look[0], c.pos[1] - c.look[1], c.pos[2] - c.look[2]);
+  const d = suitSwapCam(30, 'desktop'), m = suitSwapCam(30, 'mobile');
+  const k = dist(m) / dist(d);
+  assert.ok(Math.abs(k - 1.45) < 1e-6, `mobile dolly ${k}`);
+  // same direction and the same look target: only the distance changes, so the composition holds
+  for (const i of [0, 1, 2]) assert.ok(Math.abs((m.pos[i] - m.look[i]) / (d.pos[i] - d.look[i]) - 1.45) < 1e-6, 'dolly scales every axis');
+  assert.ok(Math.sign(m.look[0] * d.look[0]) > 0 && Math.abs(m.look[1] - d.look[1]) < 1e-9, 'same look height');
+  assert.equal(suitSetFor(375), 'mobile');
+  assert.equal(suitSetFor(768), 'desktop');
+  console.log('§36b swap camera ok');
 }

@@ -4,16 +4,14 @@ import { groundShadowOpacity, regGround } from '../finish.js';
 import { createOrigin } from '../models/origin.js';
 import { createWrist } from '../models/wrist.js';
 import { clamp, lerp, smoothstep, prefersReducedMotion } from '../../core/motion.js';
-import { SWAP_POSE, suitSwapCam } from '../../config/suit.js';
+import { SWAP_POSE, suitSwapCam, suitSetFor } from '../../config/suit.js';
 import { clockNow } from '../../core/horology.js';
 
 const TAN = Math.tan((15 * Math.PI) / 180);
 // §36b: the camera + pose the sequence's frame 0 was rendered from. The live world is pinned to
 // these at the end of the timeline, so the swap is a match-cut instead of a jump.
-const SWAP_CAM = suitSwapCam(30);
-const SWAP_CAM_POS = new THREE.Vector3().fromArray(SWAP_CAM.pos);
-const SWAP_CAM_LOOK = new THREE.Vector3().fromArray(SWAP_CAM.look);
-const lookT = new THREE.Vector3();
+const SWAP_CAMS = [suitSwapCam(30, 'desktop'), suitSwapCam(30, 'mobile')];
+const swapPos = new THREE.Vector3(), swapLook = new THREE.Vector3(), lookT = new THREE.Vector3();
 const BND = [0.30, 0.60, 0.85]; // beat boundaries
 const ZC = -0.95; // wrist centre depth (matches models/wrist.js)
 
@@ -158,8 +156,10 @@ export function createWorld(stage) {
     // the shared SWAP_POSE camera — exact at v = 1, which is where the sequence takes over.
     const pin = reduced ? 1 : smoothstep(0.88, 1, c);
     if (pin > 1e-4) {
-      camera.position.lerp(SWAP_CAM_POS, pin);
-      camera.lookAt(lookT.lerp(SWAP_CAM_LOOK, pin));
+      const cam = SWAP_CAMS[suitSetFor(innerWidth) === 'mobile' ? 1 : 0];
+      swapPos.fromArray(cam.pos);
+      camera.position.lerp(swapPos, pin);
+      camera.lookAt(lookT.lerp(swapLook.fromArray(cam.look), pin));
       camera.updateMatrixWorld();
       camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
     }

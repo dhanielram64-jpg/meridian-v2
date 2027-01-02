@@ -10,7 +10,7 @@ import { createWrist } from '../models/wrist.js';
 import { makeWeave, heightToNormal, makeSkin } from '../texturelab.js';
 import { clamp, lerp, smoothstep } from '../../core/motion.js';
 import { CAMPAIGN_TIME } from '../../core/horology.js';
-import { SWAP_POSE, suitSwapCam } from '../../config/suit.js';
+import { SWAP_POSE, suitSwapCam, suitSetFor } from '../../config/suit.js';
 
 const PAPER = 0xefeae0;
 const T0 = CAMPAIGN_TIME.h * 3600 + CAMPAIGN_TIME.m * 60 + CAMPAIGN_TIME.s;
@@ -42,7 +42,7 @@ function cam(look, dir, d, tx, fov = 30) {
   const ox = look[0] - rx * tx * hh, oz = look[2] - rz * tx * hh;
   return { pos: [ox + n[0] * d, look[1] + n[1] * d, oz + n[2] * d], look: [ox, look[1], oz], fov };
 }
-const A = suitSwapCam(30);
+const A = suitSwapCam(30, suitSetFor(innerWidth));
 const HERO = cam([-1.3, 1.6, -1.2], [0.30, 0.16, 0.94], 14, 0.16);
 
 export async function start() {
