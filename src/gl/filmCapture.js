@@ -19,7 +19,11 @@ const RUN = 8; // seconds the second hand walks across the whole film
 // ponytail: one constant tuned by eye; re-tune if the rig's proportions change
 const FILL = 0.58;
 const DPR = 2; // offline quality: supersampled, then downsampled to the frame size
-const AZ0 = 24; // start azimuth in degrees: 3/4 front, like the Coda settle pose
+const AZ0 = 24; // opening/closing azimuth in degrees: 3/4 front, like the Coda settle pose
+// §36 r1: swing the camera toward the dial and back instead of a full 360° orbit. ARC stays inside the
+// arc the studio wrist view already validates (§34 clamps the rig yaw to −24° ± 35° → az +59°…−11°), so
+// every frame keeps the case as the hero: no rear-of-arm frames, no sleeve bore, no cuff gap.
+const ARC = 34;
 const EL0 = 13, EL1 = 7;
 
 export async function start() {
@@ -68,10 +72,10 @@ export async function start() {
   window.__filmFrame = (p) => {
     const v = Math.max(0, Math.min(1, +p || 0));
     if (renderer.getPixelRatio() !== DPR) renderer.setPixelRatio(DPR); // stage.resize() may reset it
-    const az = THREE.MathUtils.degToRad(AZ0 - 360 * v); // 3/4 front → profile → 3/4 back → front
+    const az = THREE.MathUtils.degToRad(AZ0 - ARC * Math.sin(v * Math.PI)); // 3/4 front → dial → 3/4 front
     const el = THREE.MathUtils.degToRad(EL0 + EL1 * Math.sin(v * Math.PI));
-    // ease the camera back mid-orbit so the rear 3/4 reads as an arm shot, not a wall of skin
-    const d = dist * (1 + 0.22 * Math.sin(v * Math.PI));
+    // a breath of pull-back only: the case has to stay the subject of every frame
+    const d = dist * (1 + 0.06 * Math.sin(v * Math.PI));
     camera.position.set(
       target.x + d * Math.cos(el) * Math.sin(az),
       target.y + d * Math.sin(el),

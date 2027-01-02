@@ -45,6 +45,19 @@ jobs:
           print("matrix=" + json.dumps(vals, separators=(",", ":")))
           PY
 
+  # §36 r1: smoke runs on every push in its own light job (it needs no browser, no build)
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node test/smoke.mjs
+
   audit:
     needs: prepare
     runs-on: ubuntu-latest
@@ -217,8 +230,30 @@ jobs:
           name: audit-v4
           path: audit-out/
 
+  # §36 r1: re-render only when the rig/lighting/config actually changed, or on workflow_dispatch.
+  film-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: g
+        run: |
+          run=1
+          if [ "${{ github.event_name }}" = "push" ]; then
+            b="${{ github.event.before }}"
+            if git cat-file -e "${b}^{commit}" 2>/dev/null; then
+              git diff --name-only "$b" HEAD -- src/gl src/config/film.js tools/film | grep -q . || run=0
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   # §36: the film frames are captured here (Chromium + preview) and committed back to public/film/.
   film:
+    needs: film-gate
+    if: needs.film-gate.outputs.run == '1'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -262,7 +297,9 @@ jobs:
           git config user.name "meridian-film-bot"
           git config user.email "film-bot@users.noreply.github.com"
           git add public/film
-          if git diff --cached --quiet; then echo "no film changes"; exit 0; fi
+          # §36 r1: the mobile pass is not byte-stable under SwiftShader (f8aa5b0: 22 m-*.webp ±20 B while every
+          # d-*.webp was identical). The desktop set + its poster are the canary: no real change, no commit.
+          if git diff --cached --quiet -- 'public/film/d-*.webp' public/film/poster.webp; then echo "no film changes"; exit 0; fi
           git commit -m "§36 film frames: WebP sets + posters + manifest (CI render)"
           for i in 1 2 3; do git pull --rebase --autostash -q && git push -q && exit 0; sleep 5; done
           echo "push failed"; exit 1

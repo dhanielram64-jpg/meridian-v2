@@ -1,7 +1,6 @@
 {
   "version": 1,
   "ext": "webp",
-  "generated": "2027-01-01T22:07:47.071Z",
   "desktop": {
     "count": 96,
     "width": 1280,
@@ -23,7 +22,7 @@
     "first": "m-000.webp",
     "last": "m-047.webp",
     "poster": "poster-m.webp",
-    "posterBytes": 30944,
-    "totalBytes": 543270
+    "posterBytes": 30900,
+    "totalBytes": 543282
   }
 }

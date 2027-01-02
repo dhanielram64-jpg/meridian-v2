@@ -116,7 +116,7 @@ async function main() {
     };
   };
   const manifest = {
-    version: FILM.version, ext: FILM.ext, generated: new Date().toISOString(),
+    version: FILM.version, ext: FILM.ext, // no timestamp: the manifest must be byte-stable between renders
     desktop: entry('desktop'), mobile: entry('mobile'),
   };
   writeFileSync(resolve(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');

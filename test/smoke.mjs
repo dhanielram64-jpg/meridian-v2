@@ -824,6 +824,7 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   const man = JSON.parse(readFileSync(new URL('manifest.json', dir), 'utf8'));
   assert.equal(man.version, FILM.version, 'manifest version');
   assert.equal(man.ext, 'webp', 'manifest ext');
+  assert.ok(!('generated' in man), 'manifest is timestamp-free (byte-stable renders)');
   assert.equal(readdirSync(dir).filter((f) => f.endsWith('.png')).length, 0, 'no placeholder png left');
   for (const set of ['desktop', 'mobile']) {
     const cfg = FILM[set], m = man[set];
