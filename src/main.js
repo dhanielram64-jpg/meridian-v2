@@ -16,6 +16,8 @@ import './styles/states.css';
 // bundle never carries the capture module. tools/film/render.mjs drives it in CI.
 if (/[?&]capture=film\b/.test(location.search)) {
   import('./gl/filmCapture.js').then((m) => m.start());
+} else if (/[?&]capture=suit\b/.test(location.search)) {
+  import('./gl/scene/suit.js').then((m) => m.start());
 } else {
   import('./app.js');
 }

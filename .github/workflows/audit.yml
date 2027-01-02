@@ -304,3 +304,78 @@ jobs:
           for i in 1 2 3; do git pull --rebase --autostash -q && git push -q && exit 0; sleep 5; done
           echo "push failed"; exit 1
 
+  # §36b: the suit sequence for Coda beat 4 is captured here (Chromium + preview) and committed
+  # back to public/film/suit/. Same shape as film, its own path filter.
+  suit-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: g
+        run: |
+          run=0
+          if [ "${{ github.event_name }}" != "push" ]; then run=1; fi
+          if [ "${{ github.event_name }}" = "push" ]; then
+            b="${{ github.event.before }}"
+            if git cat-file -e "${b}^{commit}" 2>/dev/null; then
+              git diff --name-only "$b" HEAD -- src/gl/scene/suit.js src/config/suit.js tools/film/render-suit.mjs | grep -q . && run=1
+            fi
+          fi
+          git cat-file -e HEAD:public/film/suit/manifest.json 2>/dev/null || run=1
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  suit:
+    needs: suit-gate
+    if: needs.suit-gate.outputs.run == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.66.1
+      - run: npx playwright install --with-deps chromium
+      - run: python3 -m pip install --quiet pillow
+      - run: npm run build
+      - name: preview
+        run: |
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4173/ >/dev/null && break
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:4173/ >/dev/null
+      - run: npm run film:suit
+        env:
+          FILM_URL: http://127.0.0.1:4173
+      - run: node test/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suit-frames
+          path: public/film/suit/
+          retention-days: 7
+      - name: commit frames
+        run: |
+          git config user.name "meridian-film-bot"
+          git config user.email "film-bot@users.noreply.github.com"
+          git add public/film/suit
+          # desktop set + poster are the byte-stable canary (same call as §36 r1 for the mobile set)
+          if git diff --cached --quiet -- 'public/film/suit/d-*.webp' public/film/suit/poster.webp; then echo "no suit changes"; exit 0; fi
+          git commit -m "§36b suit frames: WebP sets + posters + manifest (CI render)"
+          for i in 1 2 3; do git pull --rebase --autostash -q && git push -q && exit 0; sleep 5; done
+          echo "push failed"; exit 1

@@ -7,7 +7,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "audit": "node tools/audit/run.mjs && python3 tools/audit/analyze.py",
-    "film:render": "node tools/film/render.mjs"
+    "film:render": "node tools/film/render.mjs",
+    "film:suit": "node tools/film/render-suit.mjs"
   },
   "keywords": [
     "threejs",
