@@ -373,7 +373,9 @@ html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opac
   position: absolute; inset: 0; z-index: 1; pointer-events: none;
   opacity: var(--suit-grade, 0);
   background:
-    linear-gradient(90deg, var(--field) 0%, var(--field) 34%, color-mix(in srgb, var(--field) 62%, transparent) 44%, transparent 56%),
+    /* §36b: the pinned 3D camera frames the wrist like sequence frame 0 (right of centre), and the
+       beat-4 copy runs to ~41% at l1024 — the wash has to clear that before it fades to the frame */
+    linear-gradient(90deg, var(--field) 0%, var(--field) 42%, color-mix(in srgb, var(--field) 62%, transparent) 52%, transparent 64%),
     radial-gradient(120% 100% at 50% 50%, transparent 58%, rgb(18 17 14 / 0.14) 100%);
 }
 /* glint / sleeve wipe across the crossfade only */
@@ -394,7 +396,7 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
   .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 44%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 72%, transparent 100%); }
   /* §36b: on a phone beat 4's copy spans the full width, so the desktop's left wash cannot clear
      it. The beat carries its own field plate (soft top edge) and the sequence reads above it. */
-  .coda-beat[data-beat='4'] {
+  html.js .coda-beat[data-beat='4'] {
     background: var(--field);
     box-shadow: 0 -36px 40px -18px var(--field);
   }

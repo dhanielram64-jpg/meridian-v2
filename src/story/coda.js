@@ -115,7 +115,9 @@ export function createCodaStory({ scroll, onActive, onProgress, getWorld, onPaus
       const k = clamp((q4 - s0) / (s1 - s0));
       const a = ph === '3d' ? 0 : ph === 'swap' ? smoothstep(0, 1, k) : 1;
       root.style.setProperty('--suit-a', a.toFixed(3));
-      root.style.setProperty('--suit-grade', smoothstep(0, s1, q4).toFixed(3));
+      // the wash is the copy's backdrop before the sequence arrives: at full strength through the
+      // 3d phase, then it eases as the frames take over (they carry their own cream field)
+      root.style.setProperty('--suit-grade', (q4 < s0 ? 1 : smoothstep(0, s1, q4)).toFixed(3));
       root.style.setProperty('--suit-wipe', k.toFixed(3));
       root.style.setProperty('--suit-wipe-o', Math.sin(Math.PI * k).toFixed(3));
       if (ph !== lastPhase) { lastPhase = ph; root.dataset.codaPhase = ph; }
