@@ -13,7 +13,9 @@ export const SUIT = {
     posterMaxBytes: 55 * 1024, maxBytes: 0.8 * 1048576,
   },
   ext: 'webp',
-  version: 1,
+  // bump when the frame contract changes (dims, count, quality, camera): the CI canary treats a
+  // manifest diff as "frames must be re-committed", so a mobile-only change is not swallowed
+  version: 2,
   // beat-4 local progress windows (q4 0..1): 3D → swap → film scrub → hold
   swap: [0.10, 0.16],
   scrub: [0.16, 0.86],
