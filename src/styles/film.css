@@ -73,7 +73,7 @@
     display: grid;
     z-index: 2;
   }
-  /* outgoing caption leaves at once: a crossfade can paint two captions on a slow renderer */
+  /* hard cut: only one caption is ever painted, so a slow renderer can never show two */
   html.js .film[data-film-state='scrub'] .film-beat {
     grid-area: 1 / 1;
     opacity: 0;
@@ -82,7 +82,6 @@
   html.js .film[data-film-state='scrub'] .film-beat.is-on {
     opacity: 1;
     visibility: visible;
-    transition: opacity 280ms var(--ease-out);
   }
 
   /* 1024–1200 landscape: the cover crop pushes the watch left, keep the column narrow */
