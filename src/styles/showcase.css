@@ -391,9 +391,13 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
 
 @media (max-width: 900px), (orientation: portrait) {
   html.js .coda { height: 490vh; }
-  /* §36b: beat 4's copy sits lower on a phone, so the field scrim reaches higher and stays
-     solid under the text — the portrait frames run edge to edge behind it */
-  .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 58%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 68%, color-mix(in srgb, var(--field) 70%, transparent) 85%, transparent 100%); }
+  .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 44%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 72%, transparent 100%); }
+  /* §36b: on a phone beat 4's copy spans the full width, so the desktop's left wash cannot clear
+     it. The beat carries its own field plate (soft top edge) and the sequence reads above it. */
+  .coda-beat[data-beat='4'] {
+    background: var(--field);
+    box-shadow: 0 -36px 40px -18px var(--field);
+  }
   html.js .coda-beat {
     align-items: flex-end;
     padding-bottom: calc(44px + env(safe-area-inset-bottom));

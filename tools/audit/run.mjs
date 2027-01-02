@@ -4719,7 +4719,14 @@ for (const [w, h, vp] of VPS) {
     watch(svp);
     await svp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
     await waitGl(svp);
-    await svp.evaluate(() => { const el = document.querySelector('.coda-beat[data-beat="4"]'); if (el) el.scrollIntoView(); });
+    // same beat-4 seek as the normal pass: scrollIntoView parks on the beat's top edge, which is
+    // still the 3d phase (poster opacity 0) on a phone
+    await svp.evaluate(({ B4, D4 }) => {
+      const el = document.querySelector('.coda');
+      const top = el.getBoundingClientRect().top + scrollY;
+      const rg = Math.max(0, el.getBoundingClientRect().height - innerHeight);
+      window.scrollTo(0, Math.round(top + rg * (B4 + 0.5 * D4)));
+    }, { B4, D4 });
     await svp.waitForFunction(() => { const i = document.querySelector('[data-suit-still]'); return !!i && i.naturalWidth > 0; }, null, { timeout: 12000, polling: 100 }).catch(() => {});
     await svp.waitForTimeout(500);
     const save = await rdSuit(svp);

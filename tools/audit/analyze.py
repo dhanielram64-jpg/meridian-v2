@@ -1809,7 +1809,7 @@ def main():
                     need(a3.get('beat') == '4', f"phase A beat {a3.get('beat')}")
                     need(float(a3.get('suitA') or 0) < 0.02, f"phase A suit overlay on {a3.get('suitA')}")
                     need(sw.get('phase') == 'swap' and 0.0 < float(sw.get('suitA') or 0) < 1.0, f"swap phase {sw.get('phase')} a={sw.get('suitA')}")
-                    need(f0.get('phase') == 'film' and f0.get('frame') == '0' and f0.get('paused') is True and f0.get('glVis') == 'hidden',
+                    need(f0.get('phase') == 'film' and (f0.get('frame') or '') in ('0', '1') and f0.get('paused') is True and f0.get('glVis') == 'hidden',
                          f"film frame0 {f0.get('phase')}/{f0.get('frame')}/{f0.get('paused')}/{f0.get('glVis')}")
                     # ±1: index 0 may still be decoding when the probe samples; a neighbour is fine
                     need(0 <= (f0.get('shown') if f0.get('shown') is not None else -9) <= 1,

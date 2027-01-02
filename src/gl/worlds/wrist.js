@@ -154,7 +154,7 @@ export function createWorld(stage) {
     }
     // §36b hand-over: both fits above are viewport-dependent, so beat 3 ends by blending into
     // the shared SWAP_POSE camera — exact at v = 1, which is where the sequence takes over.
-    const pin = reduced ? 1 : smoothstep(0.88, 1, c);
+    const pin = smoothstep(0.88, 1, c); // c, not v: reduced collapses v to 1 and would pin every beat
     if (pin > 1e-4) {
       const cam = SWAP_CAMS[suitSetFor(innerWidth) === 'mobile' ? 1 : 0];
       swapPos.fromArray(cam.pos);
@@ -193,7 +193,7 @@ export function createWorld(stage) {
     // one roll out and back inside the sweep window, level again by the beat's end pose
     const roll = reduced ? 0 : 0.13 * Math.sin(clamp((v - 0.85) / 0.075) * Math.PI);
     // §36b: land the pose exactly on SWAP_POSE.g too — rotation and lift are part of frame 0
-    const pin = reduced ? 1 : smoothstep(0.88, 1, v);
+    const pin = smoothstep(0.88, 1, c);
     g.rotation.x = lerp(-tilt + roll, SWAP_POSE.g.rx, pin);
     g.rotation.z = lerp(-0.28 * smoothstep(0.82, 0.96, v), SWAP_POSE.g.rz, pin);
     // §34: the assembled wrist lifts clear of the beat-3 copy block as it settles
