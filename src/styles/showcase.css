@@ -381,8 +381,8 @@ html.js .coda-beat.is-active { opacity: 1; visibility: visible; transition: opac
 /* §36b: the copy's backdrop, CSS-only. --suit-grade is written by coda.js, and the audit's
    hidden-UI shots render before that state exists (grade 0), so the wash is held by the layer
    itself: cream on cream for beats 0-3, and the field under the copy for beat 4. */
-.coda-beats::before {
-  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+.coda-stage::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
   background: linear-gradient(90deg, var(--field) 0, var(--field) 42%,
     color-mix(in srgb, var(--field) 62%, transparent) 52%, transparent 64%);
 }
@@ -406,7 +406,7 @@ html.is-coda .intertitle { opacity: 0; pointer-events: none; }
      not just under the last third — a single soft row under the headline reads contrast 1.0 */
   .coda-stage::before { content: ''; position: absolute; inset: auto 0 0 0; height: 60%; z-index: 1; pointer-events: none; background: linear-gradient(to top, var(--field) 0%, var(--field) 88%, transparent 100%); }
   /* the copy band on a phone starts ~338px down: solid field below it, the frame reads above */
-  .coda-beats::before { background: linear-gradient(to top, var(--field) 0%, var(--field) 60%, transparent 100%); }
+  .coda-stage::after { background: linear-gradient(to top, var(--field) 0%, var(--field) 60%, transparent 100%); }
   html.js .coda-beat {
     align-items: flex-end;
     padding-bottom: calc(44px + env(safe-area-inset-bottom));
