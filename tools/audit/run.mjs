@@ -4477,15 +4477,16 @@ for (const [w, h, vp] of VPS) {
       const head = r.querySelector('.film-title');
       const plate = box(r.querySelector('.film-plate')), headRect = box(head), beatRect = shownBeats.length ? shownBeats[0].r : null;
       const hit = (a, b) => (a && b ? Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) : 0);
+      const field = rgb(cs(r).backgroundColor); // phone layout puts captions below the media, over the field
       const contrast = (rect, el) => {
-        const q = rect ? back(rect) : null;
-        return q && el ? ratio(rgb(cs(el).color), q) : null;
+        const q = (rect ? back(rect) : null) || field;
+        return el ? ratio(rgb(cs(el).color), q) : null;
       };
       const pr = poster ? box(poster) : null;
       return {
         exists: true, state: f.state, static: !!f.static, active: !!f.active, set: f.set, total: f.total, ready: f.ready, frame: f.frame, shown: f.shown, p: f.p,
         poster: poster ? { nw: poster.naturalWidth, nh: poster.naturalHeight, src: (poster.getAttribute('src') || '').split('/').pop(), vis: cs(poster).visibility !== 'hidden' && cs(poster).display !== 'none' && poster.getBoundingClientRect().width > 1 } : null,
-        posterBox: pr, stage: box(stage), stagePos: stage ? cs(stage).position : null, secH: Math.round(r.getBoundingClientRect().height),
+        posterBox: pr, stage: box(stage), media: box(r.querySelector('.film-media')), stagePos: stage ? cs(stage).position : null, secH: Math.round(r.getBoundingClientRect().height),
         canvas: cr ? { l: Math.round(cr.left), t: Math.round(cr.top), w: Math.round(cr.width), h: Math.round(cr.height), cw: c.width, ch: c.height } : null,
         ink, sd, mean, white, inkBox, sig,
         beatsVisible: shownBeats.length, beatsOn: beats.filter((b) => b.classList.contains('is-on')).length,

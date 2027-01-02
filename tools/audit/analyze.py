@@ -1684,6 +1684,7 @@ def main():
                 # §36 The Film — sticky scrub section (additive gate, ids g26-film*)
                 pr = r.get('probe')
                 BUDGET = {'desktop': 4718592, 'mobile': 1258291}  # 4.5 MB / 1.2 MB, src/config/film.js
+                POSTERS = ('poster.webp', 'poster-m.webp')  # mobile set uses poster-m.webp
 
                 def sigdiff(a, b):
                     if not a or not b or len(a) != len(b):
@@ -1707,9 +1708,10 @@ def main():
                     need(b.get('exists') is True, "#film missing on home")
                     need(b.get('state') == 'scrub', f"film state {b.get('state')} (want scrub)")
                     po = b.get('poster') or {}
-                    need(po.get('vis') is True and po.get('src') == 'poster.webp', f"poster not shown before frames {po}")
+                    need(po.get('vis') is True and po.get('src') in POSTERS, f"poster not shown before frames {po}")
                     need(po.get('nw', 0) > 1, f"poster not decoded {po}")
-                    need(len(r.get('lazyReqs') or []) == 0, f"{len(r.get('lazyReqs') or [])} film requests before the section neared the viewport")
+                    early = [f for f in (r.get('lazyReqs') or []) if f not in POSTERS]
+                    need(not early, f"frames requested before the section neared the viewport: {early[:4]}")
                     for k, x in (('p0.15', s1), ('p0.65', s2)):
                         need(x.get('exists') is True, f"{k}: film missing")
                         need(x.get('total', 0) > 0 and x.get('ready') == x.get('total'), f"{k}: preload {x.get('ready')}/{x.get('total')}")
@@ -1717,9 +1719,12 @@ def main():
                         need((x.get('ink') or 0) > 0.05 and (x.get('sd') or 0) > 3, f"{k}: blank/flat canvas ink={x.get('ink')} sd={x.get('sd')}")
                         need((x.get('white') or 0) < 0.9, f"{k}: canvas mostly white ({x.get('white')})")
                         need(bool(x.get('inkBox')), f"{k}: no frame subject drawn")
-                        cv, st = x.get('canvas') or {}, x.get('stage') or {}
-                        need(cv.get('w', 0) >= st.get('r', 0) - st.get('l', 0) - 1 and cv.get('h', 0) >= st.get('b', 0) - st.get('t', 0) - 1,
-                             f"{k}: canvas {cv} does not cover stage {st}")
+                        cv, md = x.get('canvas') or {}, x.get('media') or {}
+                        need(bool(md), f"{k}: no .film-media box")
+                        need(abs(cv.get('l', 0) - md.get('l', 0)) <= 1 and abs(cv.get('t', 0) - md.get('t', 0)) <= 1
+                             and abs(cv.get('w', 0) - (md.get('r', 0) - md.get('l', 0))) <= 1 and abs(cv.get('h', 0) - (md.get('b', 0) - md.get('t', 0))) <= 1,
+                             f"{k}: canvas {cv} does not cover its media box {md}")
+                        need(md.get('l', 0) >= -1 and md.get('r', 0) <= x.get('cliW', 0) + 1, f"{k}: media box overflows the viewport {md} cliW={x.get('cliW')}")
                         need(cv.get('l', 0) >= -1 and cv.get('t', 0) >= -1 and cv.get('l', 0) + cv.get('w', 0) <= x.get('cliW', 0) + 1,
                              f"{k}: canvas overflows the viewport {cv} cliW={x.get('cliW')}")
                         need(x.get('docW', 0) <= x.get('cliW', 0) + 1, f"{k}: horizontal overflow {x.get('docW')} > {x.get('cliW')}")
@@ -1740,7 +1745,7 @@ def main():
                     need(not bad, f"wrong frame set loaded: {bad[:4]}")
                     fr = [f for f in files if f.startswith(want)]
                     need(len(fr) == (s2.get('total') or 0), f"loaded {len(fr)} frames, set has {s2.get('total')}")
-                    need('poster.webp' in files, f"poster.webp not loaded: {files[:6]}")
+                    need(any(f in POSTERS for f in files), f"poster not loaded: {files[:6]}")
                     tot = sum(f.get('s', 0) for f in (r.get('filmFiles') or []))
                     key = 'mobile' if r['vp'] == 'p375' else 'desktop'
                     need(tot <= BUDGET[key], f"film bytes {tot} > {BUDGET[key]}")
@@ -1752,7 +1757,7 @@ def main():
                     need(x.get('stagePos') not in ('sticky', 'fixed'), f"{label}: stage still pinned ({x.get('stagePos')})")
                     need(x.get('secH', 0) <= x.get('vh', 0) * 4, f"{label}: section still tall (scrub) h={x.get('secH')} vh={x.get('vh')}")
                     po = x.get('poster') or {}
-                    need(po.get('vis') is True and po.get('src') == 'poster.webp' and po.get('nw', 0) > 1, f"{label}: poster not shown {po}")
+                    need(po.get('vis') is True and po.get('src') in POSTERS and po.get('nw', 0) > 1, f"{label}: poster not shown {po}")
                     allb = x.get('beatsAll') or []
                     need(len(allb) == 5 and all(q.get('on') for q in allb), f"{label}: captions not all readable {[q.get('on') for q in allb]}")
                     for i in range(len(allb)):
@@ -1764,7 +1769,7 @@ def main():
                     files = [f.get('n', '') for f in (r.get('redFiles') if pr == 'reduced' else r.get('saveFiles') or [])]
                     frames = [f for f in files if f.startswith('d-') or f.startswith('m-')]
                     need(not frames, f"{label}: loaded {len(frames)} frames {frames[:3]}")
-                    need('poster.webp' in files, f"{label}: poster.webp not loaded {files[:6]}")
+                    need(any(f in POSTERS for f in files), f"{label}: poster not loaded {files[:6]}")
                 elif pr == 'route':
                     rt = r.get('routeFilm') or {}
                     for k in ('studio', 'atelier'):
