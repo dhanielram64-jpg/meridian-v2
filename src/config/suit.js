@@ -8,14 +8,14 @@ export const SUIT = {
     posterMaxBytes: 110 * 1024, maxBytes: 2.4 * 1048576,
   },
   mobile: {
-    count: 24, width: 540, height: 1170, prefix: 'm-', quality: 66, cam: 1.45,
+    count: 24, width: 540, height: 1170, prefix: 'm-', quality: 66, cam: 1.45, tx: 0,
     poster: 'poster-m.webp', posterFirst: 'poster-first-m.webp',
     posterMaxBytes: 55 * 1024, maxBytes: 0.8 * 1048576,
   },
   ext: 'webp',
   // bump when the frame contract changes (dims, count, quality, camera): the CI canary treats a
   // manifest diff as "frames must be re-committed", so a mobile-only change is not swallowed
-  version: 2,
+  version: 3,
   // beat-4 local progress windows (q4 0..1): 3D → swap → film scrub → hold
   swap: [0.10, 0.16],
   scrub: [0.16, 0.86],
@@ -34,8 +34,12 @@ export const SWAP_POSE = {
 // live camera is pinned to exactly this pose at the end of the timeline (the match-cut frame).
 // `cam` dollies the set out — a portrait frame is 2.3x taller than it is wide, so the same
 // distance crops the case off the right edge; a proportional dolly keeps the composition.
+// `tx` is the subject's off-axis push (see SWAP_POSE.tx).
 export function suitSwapCam(fov = 30, set = 'desktop') {
-  const { dir, look, tx } = SWAP_POSE;
+  const { dir, look } = SWAP_POSE;
+  // desktop pushes the subject right of centre (the strap runs off to the edge); a portrait frame
+  // has no room for that offset, so the mobile set composes on the axis instead
+  const tx = SUIT[set]?.tx ?? SWAP_POSE.tx;
   const l = Math.hypot(dir[0], dir[1], dir[2]);
   const d = l * (SUIT[set]?.cam ?? 1);
   const n = [dir[0] / l, dir[1] / l, dir[2] / l];

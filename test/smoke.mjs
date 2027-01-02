@@ -967,7 +967,8 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.ok(Math.abs(k - 1.45) < 1e-6, `mobile dolly ${k}`);
   // same direction and the same look target: only the distance changes, so the composition holds
   for (const i of [0, 1, 2]) assert.ok(Math.abs((m.pos[i] - m.look[i]) / (d.pos[i] - d.look[i]) - 1.45) < 1e-6, 'dolly scales every axis');
-  assert.ok(Math.sign(m.look[0] * d.look[0]) > 0 && Math.abs(m.look[1] - d.look[1]) < 1e-9, 'same look height');
+  assert.ok(Math.abs(m.look[1] - d.look[1]) < 1e-9, 'same look height');
+  assert.ok(Math.abs(m.look[0]) < 1e-9 && d.look[0] < -1e-6, 'portrait centres the subject, desktop pushes it right');
   assert.equal(suitSetFor(375), 'mobile');
   assert.equal(suitSetFor(768), 'desktop');
   console.log('§36b swap camera ok');
