@@ -1984,6 +1984,12 @@ def main():
                 if ov is not None and ov > VG:
                     viol.append(f"{tag}: scene behind coda CTA {ov}% > {VG}%")
 
+    # §36b ronde 2: a shard that died before emitting g26/g28 used to leave both gates vacuously green
+    for gid in ('g26-film', 'g28-suit'):
+        for vp in ('d1440', 'p375'):
+            if not any(r.get('id') == gid and r.get('vp') == vp for r in rows):
+                viol.append(f"{vp} {gid}: row missing — gate did not run")
+
     # §36b ronde 1: one probe per coda beat — a probe regression (two shots on the same beat)
     # silently dropped beats 2 and 3, so assert the beat ids and that every beat has its own rect
     for vp in sorted({r.get('vp') for r in rows if r.get('vp')}):
