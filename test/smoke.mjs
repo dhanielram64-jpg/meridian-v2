@@ -794,6 +794,18 @@ import { createDepth, createOrbit, createSplit, createVeil } from '../src/gl/mod
   assert.equal(filmFrameAt(NaN, 96), 0, 'NaN-safe');
   assert.equal(filmFrameAt(0.5, 0), 0, 'n=0 guard');
   assert.equal(filmFrameAt(0.5, 1), 0, 'single frame');
+  assert.equal(filmFrameAt(Infinity, 96), 95, 'Infinity clamps high');
+  assert.equal(filmFrameAt(-Infinity, 96), 0, 'Infinity clamps low');
+  assert.equal(filmFrameAt(undefined, 96), 0, 'undefined-safe');
+  for (const n of [96, 48]) {
+    let prev = -1;
+    for (let i = 0; i <= 200; i++) {
+      const f = filmFrameAt(i / 200, n);
+      assert.ok(Number.isInteger(f) && f >= prev && f <= n - 1, `monotonic n=${n} p=${i / 200} → ${f}`);
+      prev = f;
+    }
+    assert.equal(filmFrameAt(1, n), n - 1, `n=${n} last frame`);
+  }
   console.log('motion §36 film config ok');
 }
 

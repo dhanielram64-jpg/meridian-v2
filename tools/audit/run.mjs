@@ -4408,6 +4408,186 @@ for (const [w, h, vp] of VPS) {
     console.log(vp, 'g25-turn', JSON.stringify({ mid: samples[4] && { t: samples[4].turn?.t, cloud: samples[4].turn?.cloud, sa: samples[4].turn?.solidA, sb: samples[4].turn?.solidB, mix: samples[4].themeMix, it: samples[4].it, name: samples[4].name },
       antic: antic.turn?.cloud, settle: settle.turn?.cloud, cloudN: samples[4].cloud, red: rSamples[1] && { cloud: rSamples[1].turn?.cloud, sa: rSamples[1].turn?.solidA, sb: rSamples[1].turn?.solidB } }));
   }
+
+  /* ---------------- §36 The Film: sticky scrub section (g26, additive) ---------------- */
+  if (NEW && (vp === 'd1440' || vp === 'p375')) {
+    // the film keeps its captions in the shot (they are the point); only the site chrome is hidden
+    const FILM_HIDE = '.site-head,.hud,.rail,.intertitle > *,.skip-link,.site-foot,.index-overlay,.tray-panel,.tray-scrim,.callout-layer,.callout-layer *{visibility:hidden !important}';
+    const rdFilm = (page) => page.evaluate(() => {
+      const r = document.getElementById('film');
+      if (!r) return { exists: false };
+      const f = window.__film || {};
+      const cs = (e) => getComputedStyle(e);
+      const box = (e) => { if (!e) return null; const q = e.getBoundingClientRect(); return { l: Math.round(q.left), t: Math.round(q.top), r: Math.round(q.right), b: Math.round(q.bottom) }; };
+      const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const Lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+      const rgb = (s) => (s.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+      const ratio = (a, b) => +((Math.max(Lum(a), Lum(b)) + 0.05) / (Math.min(Lum(a), Lum(b)) + 0.05)).toFixed(2);
+      const c = r.querySelector('[data-film-canvas]'), poster = r.querySelector('[data-film-poster]');
+      const stage = r.querySelector('.film-stage');
+      const cr = c ? c.getBoundingClientRect() : null;
+      const cg = c && c.width > 2 ? c.getContext('2d') : null;
+      let ink = null, sd = null, mean = null, white = null, inkBox = null, sig = null;
+      if (cg) {
+        const W = c.width, H = c.height;
+        const d = cg.getImageData(0, 0, W, H).data;
+        const bgc = [d[0], d[1], d[2]];
+        const acc = new Float64Array(32 * 3), cnt = new Float64Array(32);
+        let n = 0, hit = 0, w = 0, sum = 0, sum2 = 0, minx = W, maxx = -1, miny = H, maxy = -1;
+        for (let y = 0; y < H; y += 4) for (let x = 0; x < W; x += 4) {
+          const i = (y * W + x) * 4;
+          const R = d[i], G = d[i + 1], B = d[i + 2];
+          const k = Math.min(3, Math.floor((x / W) * 4)) + 4 * Math.min(7, Math.floor((y / H) * 8));
+          acc[k * 3] += R; acc[k * 3 + 1] += G; acc[k * 3 + 2] += B; cnt[k] += 1;
+          n += 1;
+          const lum = 0.299 * R + 0.587 * G + 0.114 * B;
+          sum += lum; sum2 += lum * lum;
+          if (Math.abs(R - bgc[0]) + Math.abs(G - bgc[1]) + Math.abs(B - bgc[2]) > 36) {
+            hit += 1;
+            if (x < minx) minx = x; if (x > maxx) maxx = x;
+            if (y < miny) miny = y; if (y > maxy) maxy = y;
+          }
+          if (R > 250 && G > 250 && B > 250) w += 1;
+        }
+        ink = +(hit / n).toFixed(3);
+        white = +(w / n).toFixed(3);
+        mean = Math.round(sum / n);
+        sd = +Math.sqrt(Math.max(0, sum2 / n - (sum / n) ** 2)).toFixed(1);
+        sig = [];
+        for (let k = 0; k < 32; k++) for (let j = 0; j < 3; j++) sig.push(cnt[k] ? Math.round(acc[k * 3 + j] / cnt[k]) : 0);
+        if (hit) {
+          const sx = cr.width / W, sy = cr.height / H;
+          inkBox = { l: Math.round(cr.left + minx * sx), t: Math.round(cr.top + miny * sy), r: Math.round(cr.left + maxx * sx), b: Math.round(cr.top + maxy * sy) };
+        }
+      }
+      const back = (q) => { // median canvas colour behind a viewport rect
+        if (!cg || !q) return null;
+        const sx = c.width / cr.width, sy = c.height / cr.height;
+        const x0 = Math.max(0, Math.floor((q.l - cr.left) * sx)), x1 = Math.min(c.width, Math.ceil((q.r - cr.left) * sx));
+        const y0 = Math.max(0, Math.floor((q.t - cr.top) * sy)), y1 = Math.min(c.height, Math.ceil((q.b - cr.top) * sy));
+        if (x1 - x0 < 2 || y1 - y0 < 2) return null;
+        const d = cg.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+        const ch = [[], [], []];
+        for (let i = 0; i < d.length; i += 16) { ch[0].push(d[i]); ch[1].push(d[i + 1]); ch[2].push(d[i + 2]); }
+        return ch.map((a) => a.sort((p, q2) => p - q2)[a.length >> 1]);
+      };
+      const beats = [...r.querySelectorAll('[data-film-beat]')];
+      const bInfo = beats.map((b) => { const s = cs(b); const on = s.visibility === 'visible' && +s.opacity > 0.5; return { on, r: box(b), text: (b.textContent || '').trim() }; });
+      const shownBeats = bInfo.filter((b) => b.on);
+      const head = r.querySelector('.film-title');
+      const plate = box(r.querySelector('.film-plate')), headRect = box(head), beatRect = shownBeats.length ? shownBeats[0].r : null;
+      const hit = (a, b) => (a && b ? Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) : 0);
+      const contrast = (rect, el) => {
+        const q = rect ? back(rect) : null;
+        return q && el ? ratio(rgb(cs(el).color), q) : null;
+      };
+      const pr = poster ? box(poster) : null;
+      return {
+        exists: true, state: f.state, static: !!f.static, active: !!f.active, set: f.set, total: f.total, ready: f.ready, frame: f.frame, shown: f.shown, p: f.p,
+        poster: poster ? { nw: poster.naturalWidth, nh: poster.naturalHeight, src: (poster.getAttribute('src') || '').split('/').pop(), vis: cs(poster).visibility !== 'hidden' && cs(poster).display !== 'none' && poster.getBoundingClientRect().width > 1 } : null,
+        posterBox: pr, stage: box(stage), stagePos: stage ? cs(stage).position : null, secH: Math.round(r.getBoundingClientRect().height),
+        canvas: cr ? { l: Math.round(cr.left), t: Math.round(cr.top), w: Math.round(cr.width), h: Math.round(cr.height), cw: c.width, ch: c.height } : null,
+        ink, sd, mean, white, inkBox, sig,
+        beatsVisible: shownBeats.length, beatsOn: beats.filter((b) => b.classList.contains('is-on')).length,
+        beatText: shownBeats.length ? shownBeats[0].text : null, beatsAll: bInfo.map((b) => ({ on: b.on, r: b.r })),
+        plate, headRect, beatRect,
+        overlap: { plate: hit(plate, inkBox), beat: hit(beatRect, inkBox) },
+        contrast: { head: contrast(headRect, head), beat: contrast(beatRect, shownBeats.length ? beats.find((b) => cs(b).visibility === 'visible' && +cs(b).opacity > 0.5) : null) },
+        docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth, vh: innerHeight,
+      };
+    });
+    const filmPerf = (page) => page.evaluate(() => performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/')).map((e) => ({ n: e.name.split('/').pop(), s: e.encodedBodySize })));
+    const filmSeek = async (page, p) => {
+      await page.evaluate((q) => { const s = document.getElementById('film'); const top = s.getBoundingClientRect().top + scrollY; const rg = Math.max(0, s.getBoundingClientRect().height - innerHeight); window.scrollTo(0, Math.round(top + rg * q)); }, p);
+      await page.waitForFunction((q) => { const f = window.__film; return !!f && Math.abs(f.p - q) < 0.01 && f.shown === f.frame && f.shown >= 0; }, p, { timeout: 10000, polling: 100 }).catch(() => {});
+      await page.waitForTimeout(450);
+    };
+    const g26e0 = errs.length; // env row was already emitted: report this block's console errors on its own row
+    const readyWait = (page) => page.waitForFunction(() => { const f = window.__film; return !!f && f.total > 0 && f.ready >= f.total; }, null, { timeout: 150000, polling: 300 }).catch(() => {});
+
+    // A — home: poster first, lazy preload, two scrub samples, sticky, following section
+    const fp = await ctx.newPage();
+    await fp.bringToFront();
+    watch(fp);
+    const fcdp = await ctx.newCDPSession(fp);
+    await fp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(fp);
+    const before = await rdFilm(fp);
+    const lazyReqs = await filmPerf(fp);
+    await fp.evaluate(() => { const s = document.getElementById('film'); window.scrollTo(0, Math.round(s.getBoundingClientRect().top + scrollY + innerHeight * 0.25)); });
+    await readyWait(fp);
+    await fp.waitForTimeout(400);
+    await filmSeek(fp, 0.15);
+    const s15 = await rdFilm(fp);
+    const shots = [];
+    await shot(fp, fcdp, vp, 'film-start', FILM_HIDE, true, null, null); shots.push(`${vp}-film-start-full.jpg`);
+    await filmSeek(fp, 0.65);
+    const s65 = await rdFilm(fp);
+    await shot(fp, fcdp, vp, 'film-mid', FILM_HIDE, true, null, null); shots.push(`${vp}-film-mid-full.jpg`);
+    // sticky: pinned at the viewport top mid-section, released after, next section never covered
+    await fp.evaluate(() => { const r = document.getElementById('film'); const top = r.getBoundingClientRect().top + scrollY; window.scrollTo(0, Math.round(top + r.getBoundingClientRect().height - innerHeight)); });
+    await fp.waitForTimeout(700);
+    const atEnd = await fp.evaluate(() => { const r = document.getElementById('film'), st = r.querySelector('.film-stage').getBoundingClientRect(), coda = document.querySelector('.coda').getBoundingClientRect(); return { p: window.__film.p, stageTop: Math.round(st.top), stageBottom: Math.round(st.bottom), codaTop: Math.round(coda.top), vh: innerHeight }; });
+    await fp.evaluate(() => { const r = document.getElementById('film'); const top = r.getBoundingClientRect().top + scrollY; window.scrollTo(0, Math.round(top + r.getBoundingClientRect().height + innerHeight * 0.25)); });
+    await fp.waitForTimeout(700);
+    const afterEnd = await fp.evaluate(() => { const r = document.getElementById('film'), st = r.querySelector('.film-stage').getBoundingClientRect(), coda = document.querySelector('.coda').getBoundingClientRect(); return { p: window.__film.p, stageTop: Math.round(st.top), stageBottom: Math.round(st.bottom), codaTop: Math.round(coda.top), vh: innerHeight, docW: document.documentElement.scrollWidth, cliW: document.documentElement.clientWidth }; });
+    const filmFiles = await filmPerf(fp);
+    await fp.close();
+
+    // B — reduced motion: no pin/scrub, poster + every caption in flow, no frame set
+    const rc = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    const rp = await rc.newPage();
+    await rp.bringToFront();
+    watch(rp);
+    await rp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(rp);
+    await rp.waitForTimeout(700);
+    const red = await rdFilm(rp);
+    const redFiles = await filmPerf(rp);
+    if (vp === 'd1440') {
+      const el = await rp.$('#film');
+      if (el) await el.screenshot({ path: path.join(OUT, `${vp}-film-reduced-full.jpg`), type: 'jpeg', quality: 82 });
+    }
+    await rc.close();
+
+    // C — reduced data (saveData stub): poster + captions, zero frame requests
+    const sc = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+    await sc.addInitScript(() => { try { Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true }); } catch {} });
+    const sp = await sc.newPage();
+    await sp.bringToFront();
+    watch(sp);
+    await sp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(sp);
+    await sp.waitForTimeout(700);
+    const save = await rdFilm(sp);
+    const saveFiles = await filmPerf(sp);
+    await sc.close();
+
+    // D — other routes load no film asset and keep the film inactive; back on / it works again
+    const xc = await browser.newContext({ viewport: { width: w, height: h }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1 });
+    const xp = await xc.newPage();
+    await xp.bringToFront();
+    watch(xp);
+    const routeFilm = {};
+    for (const key of ['studio', 'atelier']) {
+      await xp.goto(URL + '/' + key + '/', { waitUntil: 'load', timeout: 90000 });
+      await waitGl(xp);
+      await xp.waitForTimeout(700);
+      routeFilm[key] = await xp.evaluate(() => ({ files: performance.getEntriesByType('resource').filter((e) => e.name.includes('/film/')).map((e) => e.name.split('/').pop()), active: !!(window.__film && window.__film.active), state: (window.__film && window.__film.state) || null }));
+    }
+    await xp.goto(URL + '/', { waitUntil: 'load', timeout: 90000 });
+    await waitGl(xp);
+    await xp.evaluate(() => { const s = document.getElementById('film'); window.scrollTo(0, Math.round(s.getBoundingClientRect().top + scrollY + innerHeight * 0.25)); });
+    await readyWait(xp);
+    routeFilm.back = await rdFilm(xp);
+    await xc.close();
+
+    emit({ vp, id: 'g26-film', section: 'gate', gate: 26, probe: 'film', before, lazyReqs, s15, s65, shots, atEnd, afterEnd, filmFiles, errs: [...new Set(errs.slice(g26e0))] });
+    emit({ vp, id: 'g26-film-reduced', section: 'gate', gate: 26, probe: 'reduced', red, redFiles });
+    emit({ vp, id: 'g26-film-save', section: 'gate', gate: 26, probe: 'save', save, saveFiles });
+    emit({ vp, id: 'g26-film-route', section: 'gate', gate: 26, probe: 'route', routeFilm });
+    console.log(vp, 'g26-film', JSON.stringify({ before: { st: before.state, ready: before.ready, poster: before.poster && before.poster.src, lazy: lazyReqs.length }, s15: s15.frame, s65: s65.frame, ready: s65.ready, total: s65.total, ink: [s15.ink, s65.ink], ov: [s15.overlap, s65.overlap], con: [s15.contrast, s65.contrast], beats: [s15.beatsVisible, s65.beatsVisible], end: atEnd, after: afterEnd, files: filmFiles.length, bytes: filmFiles.reduce((a, e) => a + e.s, 0), red: { st: red.state, pos: red.stagePos, ready: red.ready, files: redFiles.length, beats: red.beatsVisible }, save: { st: save.state, files: saveFiles.length, poster: save.poster && save.poster.src, beats: save.beatsVisible }, routes: { studio: routeFilm.studio, atelier: routeFilm.atelier, back: { active: routeFilm.back.active, ready: routeFilm.back.ready } } }));
+  }
   await ctx.close();
 }
 

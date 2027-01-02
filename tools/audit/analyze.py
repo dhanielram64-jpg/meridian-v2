@@ -1680,6 +1680,103 @@ def main():
                 need((r.get('clientRoute') or {}).get('overlay') is False, "a client route re-showed the loader")
                 if r['vp'] == 'd1440':
                     need(os.path.exists(os.path.join(OUT, 'd1440-boot-mid.jpg')), "d1440-boot-mid.jpg missing")
+            elif g == 26:
+                # §36 The Film — sticky scrub section (additive gate, ids g26-film*)
+                pr = r.get('probe')
+                BUDGET = {'desktop': 4718592, 'mobile': 1258291}  # 4.5 MB / 1.2 MB, src/config/film.js
+
+                def sigdiff(a, b):
+                    if not a or not b or len(a) != len(b):
+                        return 0.0
+                    return round(sum(abs(x - y) for x, y in zip(a, b)) / len(a), 1)
+
+                def caps(x, label):
+                    need(x.get('beatsVisible') == 1, f"{label}: {x.get('beatsVisible')} captions visible (want 1)")
+                    need(x.get('beatsOn') == 1, f"{label}: {x.get('beatsOn')} captions .is-on (want 1)")
+                    ov = x.get('overlap') or {}
+                    need(ov.get('plate') == 0, f"{label}: caption sits on the plate/heading box ({ov.get('plate')})")
+                    need(ov.get('beat') == 0, f"{label}: caption sits on the frame subject box ({ov.get('beat')})")
+                    co = x.get('contrast') or {}
+                    for k in ('head', 'beat'):
+                        need(co.get(k) is not None and co.get(k) >= MC, f"{label}: caption contrast {k}={co.get(k)} < {MC}")
+
+                if pr == 'film':
+                    b, s1, s2 = r.get('before') or {}, r.get('s15') or {}, r.get('s65') or {}
+                    e, a2 = r.get('atEnd') or {}, r.get('afterEnd') or {}
+                    need(not (r.get('errs') or []), f"console errors: {(r.get('errs') or [])[:3]}")
+                    need(b.get('exists') is True, "#film missing on home")
+                    need(b.get('state') == 'scrub', f"film state {b.get('state')} (want scrub)")
+                    po = b.get('poster') or {}
+                    need(po.get('vis') is True and po.get('src') == 'poster.webp', f"poster not shown before frames {po}")
+                    need(po.get('nw', 0) > 1, f"poster not decoded {po}")
+                    need(len(r.get('lazyReqs') or []) == 0, f"{len(r.get('lazyReqs') or [])} film requests before the section neared the viewport")
+                    for k, x in (('p0.15', s1), ('p0.65', s2)):
+                        need(x.get('exists') is True, f"{k}: film missing")
+                        need(x.get('total', 0) > 0 and x.get('ready') == x.get('total'), f"{k}: preload {x.get('ready')}/{x.get('total')}")
+                        need(x.get('shown') == x.get('frame') and x.get('frame', -1) >= 0, f"{k}: frame not drawn {x.get('frame')}/{x.get('shown')}")
+                        need((x.get('ink') or 0) > 0.05 and (x.get('sd') or 0) > 3, f"{k}: blank/flat canvas ink={x.get('ink')} sd={x.get('sd')}")
+                        need((x.get('white') or 0) < 0.9, f"{k}: canvas mostly white ({x.get('white')})")
+                        need(bool(x.get('inkBox')), f"{k}: no frame subject drawn")
+                        cv, st = x.get('canvas') or {}, x.get('stage') or {}
+                        need(cv.get('w', 0) >= st.get('r', 0) - st.get('l', 0) - 1 and cv.get('h', 0) >= st.get('b', 0) - st.get('t', 0) - 1,
+                             f"{k}: canvas {cv} does not cover stage {st}")
+                        need(cv.get('l', 0) >= -1 and cv.get('t', 0) >= -1 and cv.get('l', 0) + cv.get('w', 0) <= x.get('cliW', 0) + 1,
+                             f"{k}: canvas overflows the viewport {cv} cliW={x.get('cliW')}")
+                        need(x.get('docW', 0) <= x.get('cliW', 0) + 1, f"{k}: horizontal overflow {x.get('docW')} > {x.get('cliW')}")
+                        caps(x, k)
+                    need(s1.get('frame') != s2.get('frame'), f"frame index did not change {s1.get('frame')} -> {s2.get('frame')}")
+                    sd = sigdiff(s1.get('sig'), s2.get('sig'))
+                    need(sd > 4, f"canvas pixels barely changed between 0.15 and 0.65 (mean |d|={sd})")
+                    need(s1.get('beatText') != s2.get('beatText'), f"caption did not advance: {s1.get('beatText')!r} -> {s2.get('beatText')!r}")
+                    need(e.get('p', 0) >= 0.99 and abs(e.get('stageTop', 99)) <= 1, f"stage not pinned at top at end of section {e}")
+                    need(abs(e.get('codaTop', 0) - e.get('vh', 0)) <= 1, f"stage covers the next section at section end (codaTop={e.get('codaTop')} vh={e.get('vh')})")
+                    need(a2.get('stageTop', 0) < 0, f"stage still pinned after the section {a2}")
+                    need(a2.get('codaTop', 99) < a2.get('vh', 0), f"next section not visible after the film {a2}")
+                    need(a2.get('docW', 0) <= a2.get('cliW', 0) + 1, f"horizontal overflow after the film {a2}")
+                    files = [f.get('n', '') for f in (r.get('filmFiles') or [])]
+                    need(len(files) > 0, "no film asset requested")
+                    want, other = ('m-', 'd-') if r['vp'] == 'p375' else ('d-', 'm-')
+                    bad = [f for f in files if f.startswith(other)]
+                    need(not bad, f"wrong frame set loaded: {bad[:4]}")
+                    fr = [f for f in files if f.startswith(want)]
+                    need(len(fr) == (s2.get('total') or 0), f"loaded {len(fr)} frames, set has {s2.get('total')}")
+                    need('poster.webp' in files, f"poster.webp not loaded: {files[:6]}")
+                    tot = sum(f.get('s', 0) for f in (r.get('filmFiles') or []))
+                    key = 'mobile' if r['vp'] == 'p375' else 'desktop'
+                    need(tot <= BUDGET[key], f"film bytes {tot} > {BUDGET[key]}")
+                elif pr in ('reduced', 'save'):
+                    x = (r.get('red') if pr == 'reduced' else r.get('save')) or {}
+                    label = 'reduced-motion' if pr == 'reduced' else 'saveData'
+                    need(x.get('exists') is True, f"{label}: film missing")
+                    need(x.get('state') == 'static', f"{label}: film state {x.get('state')} (want static)")
+                    need(x.get('stagePos') not in ('sticky', 'fixed'), f"{label}: stage still pinned ({x.get('stagePos')})")
+                    need(x.get('secH', 0) <= x.get('vh', 0) * 4, f"{label}: section still tall (scrub) h={x.get('secH')} vh={x.get('vh')}")
+                    po = x.get('poster') or {}
+                    need(po.get('vis') is True and po.get('src') == 'poster.webp' and po.get('nw', 0) > 1, f"{label}: poster not shown {po}")
+                    allb = x.get('beatsAll') or []
+                    need(len(allb) == 5 and all(q.get('on') for q in allb), f"{label}: captions not all readable {[q.get('on') for q in allb]}")
+                    for i in range(len(allb)):
+                        for j in range(i + 1, len(allb)):
+                            q, p2 = allb[i].get('r'), allb[j].get('r')
+                            if q and p2 and max(0, min(q['r'], p2['r']) - max(q['l'], p2['l'])) * max(0, min(q['b'], p2['b']) - max(q['t'], p2['t'])) > 0:
+                                need(False, f"{label}: captions {i} and {j} overlap")
+                    need(x.get('docW', 0) <= x.get('cliW', 0) + 1, f"{label}: horizontal overflow {x.get('docW')} > {x.get('cliW')}")
+                    files = [f.get('n', '') for f in (r.get('redFiles') if pr == 'reduced' else r.get('saveFiles') or [])]
+                    frames = [f for f in files if f.startswith('d-') or f.startswith('m-')]
+                    need(not frames, f"{label}: loaded {len(frames)} frames {frames[:3]}")
+                    need('poster.webp' in files, f"{label}: poster.webp not loaded {files[:6]}")
+                elif pr == 'route':
+                    rt = r.get('routeFilm') or {}
+                    for k in ('studio', 'atelier'):
+                        x = rt.get(k) or {}
+                        need(not x.get('files'), f"/{k}: film assets requested {x.get('files')}")
+                        need(x.get('active') is False, f"/{k}: film still active")
+                    bk = rt.get('back') or {}
+                    need(bk.get('active') is True, "film not active after returning to /")
+                    need(bk.get('state') == 'scrub', f"film state after returning to / = {bk.get('state')}")
+                    need(bk.get('total', 0) > 0 and bk.get('ready') == bk.get('total'), f"film did not reload on return {bk.get('ready')}/{bk.get('total')}")
+                else:
+                    need(False, f"unknown g26 probe {pr}")
             elif g == 'p3-overlay-tray':
                 need(r.get('indexOpen') is False, "index overlay still open when tray opens")
                 need(r.get('trayOpen') is True and r.get('panel') is True, "tray did not open from overlay")

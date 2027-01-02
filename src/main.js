@@ -3,6 +3,7 @@ import './styles/base.css';
 import './styles/views.css';
 import './styles/motion.css';
 import './styles/showcase.css';
+import './styles/film.css';
 import './styles/studio.css';
 import './styles/atelier.css';
 import './styles/callouts.css';

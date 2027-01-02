@@ -1,0 +1,121 @@
+/* §36 The Film — static layout by default (no-JS, reduced motion, reduced data, tier low),
+   scrub layout only when the runtime marks the section data-film-state="scrub". */
+
+.film {
+  position: relative;
+  background: var(--field);
+  color: var(--fg);
+  padding: clamp(64px, 12vh, 140px) var(--pad-x) clamp(48px, 10vh, 120px);
+}
+
+.film-stage { display: flex; flex-direction: column; gap: clamp(24px, 4vh, 48px); }
+
+.film-plate { order: 1; max-width: 46rem; }
+.film-kicker { margin: 0; }
+.film-title {
+  margin: 0.6rem 0 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2rem, 4.4vw, 3.6rem);
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.film-media {
+  order: 2;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 72svh;
+  overflow: hidden;
+  background: var(--field);
+}
+.film-poster, .film-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.film-poster { object-fit: cover; }
+.film-fallback { position: absolute; inset: 0; display: grid; place-items: center; }
+.film-fallback svg { width: min(78vw, 520px); height: auto; }
+.film-poster[src] + .film-fallback { display: none; }
+
+.film-beats { order: 3; display: grid; gap: clamp(12px, 2vh, 20px); margin: 0; padding: 0; list-style: none; }
+.film-beat { font-family: var(--font-body); font-size: clamp(1rem, 1.3vw, 1.2rem); line-height: 1.4; }
+
+/* ---- scrub: sticky stage over a ~240vh wrapper, no GSAP pin ---- */
+@media (prefers-reduced-motion: no-preference) {
+  html.js .film[data-film-state='scrub'] { height: 240vh; padding: 0; }
+  html.js .film[data-film-state='scrub'] .film-stage {
+    position: sticky;
+    top: 0;
+    height: 100svh;
+    display: block;
+    overflow: clip;
+  }
+  html.js .film[data-film-state='scrub'] .film-media {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    aspect-ratio: auto;
+    max-height: none;
+  }
+  html.js .film[data-film-state='scrub'] .film-plate {
+    position: absolute;
+    left: var(--pad-x);
+    top: calc(var(--header-h) + clamp(16px, 4vh, 40px));
+    max-width: min(26vw, 21rem);
+    z-index: 2;
+  }
+  html.js .film[data-film-state='scrub'] .film-title { font-size: clamp(2rem, 3.4vw, 3.2rem); }
+  html.js .film[data-film-state='scrub'] .film-beats {
+    position: absolute;
+    left: var(--pad-x);
+    bottom: clamp(40px, 9vh, 96px);
+    max-width: min(24vw, 19rem);
+    display: grid;
+    z-index: 2;
+  }
+  /* stacked in one cell: the incoming beat fades in over 280ms, the outgoing one drops in 160ms
+     so the two opacities are never both above 0.5 (one caption visible at a time) */
+  html.js .film[data-film-state='scrub'] .film-beat {
+    grid-area: 1 / 1;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 160ms linear, visibility 0s linear 160ms;
+  }
+  html.js .film[data-film-state='scrub'] .film-beat.is-on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 280ms var(--ease-out), visibility 0s;
+  }
+
+  /* 1024–1200 landscape: the cover crop pushes the watch left, keep the column narrow */
+  @media (min-width: 768px) and (max-width: 1200px) and (orientation: landscape) {
+    html.js .film[data-film-state='scrub'] .film-plate,
+    html.js .film[data-film-state='scrub'] .film-beats { max-width: min(20vw, 16rem); }
+  }
+
+  /* phone / portrait: stage stacks plate → media → caption (the watch fills the width) */
+  @media (max-width: 767px), (orientation: portrait) {
+    html.js .film[data-film-state='scrub'] { height: 220vh; }
+    html.js .film[data-film-state='scrub'] .film-stage {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: clamp(12px, 2vh, 24px);
+    }
+    html.js .film[data-film-state='scrub'] .film-plate { position: static; order: 1; max-width: none; padding: 0 var(--pad-x); }
+    html.js .film[data-film-state='scrub'] .film-title { font-size: clamp(1.7rem, 5.4vw, 2.4rem); }
+    html.js .film[data-film-state='scrub'] .film-media {
+      position: relative;
+      inset: auto;
+      order: 2;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+    }
+    html.js .film[data-film-state='scrub'] .film-beats {
+      position: static;
+      order: 3;
+      max-width: none;
+      padding: 0 var(--pad-x);
+    }
+  }
+}

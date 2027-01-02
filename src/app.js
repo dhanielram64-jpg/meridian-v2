@@ -6,6 +6,7 @@ import { mountBlueprints } from './ui/blueprint.js';
 import { initIndexOverlay } from './ui/indexOverlay.js';
 import { createShowcaseStory } from './story/showcase.js';
 import { createCodaStory } from './story/coda.js';
+import { createFilm } from './ui/film.js';
 import { createAtelierStory } from './story/atelier.js';
 import { initDrawer } from './ui/drawer.js';
 import { initStudio } from './ui/studio.js';
@@ -136,6 +137,9 @@ const coda = createCodaStory({
   },
 });
 
+// §36 film: image-sequence scrub on the home route only (enable/disable with the router).
+const film = createFilm({ scroll });
+
 // Story lifecycle: Showcase owns a ScrollTrigger only while its route is current (V2.3).
 const atelier = createAtelierStory({
   scroll,
@@ -180,6 +184,8 @@ window.addEventListener('meridian:route', (e) => {
     studio.leave();
     if (drawer.isOpen()) drawer.close();
   }
+  if (on) film.enable();
+  else film.disable();
   if (key !== 'showcase') html.classList.remove('is-ended');
   if (glRef) glRef.prefetch?.(key === 'showcase' ? 'studio' : key === 'studio' ? 'showcase' : key);
   scroll.ScrollTrigger.refresh();
