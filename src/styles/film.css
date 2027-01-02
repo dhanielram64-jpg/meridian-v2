@@ -73,18 +73,16 @@
     display: grid;
     z-index: 2;
   }
-  /* stacked in one cell: the incoming beat fades in over 280ms, the outgoing one drops in 160ms
-     so the two opacities are never both above 0.5 (one caption visible at a time) */
+  /* outgoing caption leaves at once: a crossfade can paint two captions on a slow renderer */
   html.js .film[data-film-state='scrub'] .film-beat {
     grid-area: 1 / 1;
     opacity: 0;
     visibility: hidden;
-    transition: opacity 160ms linear, visibility 0s linear 160ms;
   }
   html.js .film[data-film-state='scrub'] .film-beat.is-on {
     opacity: 1;
     visibility: visible;
-    transition: opacity 280ms var(--ease-out), visibility 0s;
+    transition: opacity 280ms var(--ease-out);
   }
 
   /* 1024–1200 landscape: the cover crop pushes the watch left, keep the column narrow */
