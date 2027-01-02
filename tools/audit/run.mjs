@@ -4763,8 +4763,11 @@ for (const [w, h, vp] of VPS) {
     emit({ ...base28, id: 'g28-suit-reduced', probe: 'reduced', red, redReqs });
     emit({ ...base28, id: 'g28-suit-save', probe: 'save', save, saveReqs });
     emit({ ...base28, id: 'g28-suit-route', probe: 'route', routeSuit });
-    emit({ ...base28, ...sTie, id: 'coda-suit-tie', section: 'coda', file: `${vp}-coda-suit-tie-watch.jpg`, c: null });
-    emit({ ...base28, ...sHero, id: 'coda-suit-hero', section: 'coda', file: `${vp}-coda-suit-hero-watch.jpg`, c: null });
+    // frame evidence, not a copy shot: the rect is zeroed so analyze() skips overlap/contrast —
+    // beat 4's copy is measured by coda-2, these two only prove the sequence canvas advanced
+    const NO_RECT = { l: 0, t: 0, r: 0, b: 0 };
+    emit({ ...base28, ...sTie, rect: NO_RECT, id: 'coda-suit-tie', section: 'coda', file: `${vp}-coda-suit-tie-watch.jpg`, c: null });
+    emit({ ...base28, ...sHero, rect: NO_RECT, id: 'coda-suit-hero', section: 'coda', file: `${vp}-coda-suit-hero-watch.jpg`, c: null });
     console.log(vp, 'g28-suit', JSON.stringify({
       lazy: lazyReqs.length, ph: [s3d.phase, sSwap.phase, s0.phase, sTie.phase, sHero.phase, sBack.phase, sAgain.phase],
       paused: [s3d.paused, sSwap.paused, s0.paused, sHero.paused, sBack.paused], gl: [s3d.glVis, s0.glVis],
